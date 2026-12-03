@@ -264,22 +264,74 @@ def test_preview_frames_writes_pngs(tmp_path, stack_timeline):
             assert im.size == (1920, 1080)
 
 
-@pytest.mark.parametrize("n", [1, 4])
-def test_caveats_fit_the_frame(n):
-    """Caveats that do not fit one row are all set smaller, and every one
-    is drawn inside the margins; one that fits keeps the 18 px type."""
-    fig = fr.new_figure()
-    notes = [f"caveat number {k}: experimental, not validated, qualitative only" for k in range(n)]
-    fr.draw_caveats(fig, notes)
-    drawn = [t for t in fig.texts if t.get_gid() == fr.CAVEAT_GID]
-    assert [t.get_text() for t in drawn] == notes
-    fig.canvas.draw()
-    right = max(t.get_window_extent().x1 for t in drawn) * 100.0 / fig.dpi
-    assert right <= fr.W - fr.MARGIN + 1
-    sizes = {round(t.get_fontsize(), 6) for t in drawn}
-    assert sizes == ({round(fr.pt(18), 6)} if n == 1 else {max(sizes)})
-    if n == 4:
-        assert max(sizes) < fr.pt(18)
+def _drawn_caveats(notes):
+    """The caveat labels of ``notes`` as the scenes draw them: in the frame
+    style (DejaVu Sans, the same on every platform), with their boxes in
+    design pixels from the top left."""
+    with fr.style_context():
+        fig = fr.new_figure()
+        fr.draw_caveats(fig, notes)
+        drawn = [t for t in fig.texts if t.get_gid() == fr.CAVEAT_GID]
+        fig.canvas.draw()
+        scale = 100.0 / fig.dpi
+        boxes = [t.get_window_extent() for t in drawn]
+        boxes = [
+            (b.x0 * scale, fr.H - b.y1 * scale, b.x1 * scale, fr.H - b.y0 * scale) for b in boxes
+        ]
+        sizes = [t.get_fontsize() for t in drawn]
+        return [t.get_text() for t in drawn], boxes, sizes
+
+
+def _assert_inside_caveat_band(boxes):
+    for left, top, right, bottom in boxes:
+        assert left >= fr.MARGIN - 1 and right <= fr.W - fr.MARGIN + 1
+        assert top >= fr.TITLE_BAND_BOTTOM and bottom <= fr.CONTENT_TOP + 1
+
+
+def test_one_caveat_keeps_the_full_type():
+    texts, boxes, sizes = _drawn_caveats(["TAI: not validated (one measured condition)"])
+    assert texts == ["TAI: not validated (one measured condition)"]
+    assert sizes == [pytest.approx(fr.pt(18))]
+    _assert_inside_caveat_band(boxes)
+
+
+def test_the_longest_scene_caveats_fit_one_row():
+    """The fe3d load ramp of a biaxial tension case carries the most text:
+    it is set smaller, but stays on one row at 13 px or more."""
+    notes = [
+        "Biaxial load σy/σx = -0.5: experimental, not validated",
+        "TAI: not validated (one measured condition)",
+        "fe3d: qualitative; linear elastic to first-ply failure, no progressive damage",
+    ]
+    texts, boxes, sizes = _drawn_caveats(notes)
+    assert texts == notes
+    assert len({round(s, 6) for s in sizes}) == 1
+    assert fr.pt(13) <= sizes[0] < fr.pt(18)
+    assert len({round(top) for _, top, _, _ in boxes}) == 1
+    _assert_inside_caveat_band(boxes)
+
+
+def test_caveats_too_long_for_one_row_wrap_to_two():
+    """Caveats that do not fit one row at 13 px wrap onto a second row:
+    every one is drawn in full, inside the margins, clear of the title
+    band and of the content."""
+    notes = [f"caveat number {k}: experimental, not validated, qualitative only" for k in range(4)]
+    texts, boxes, sizes = _drawn_caveats(notes)
+    assert texts == notes
+    assert {round(s, 6) for s in sizes} == {round(fr.pt(13), 6)}
+    assert len({round(top) for _, top, _, _ in boxes}) == 2
+    _assert_inside_caveat_band(boxes)
+
+
+def test_a_caveat_wider_than_the_frame_is_shrunk_to_fit():
+    texts, boxes, sizes = _drawn_caveats(["an overlong caveat " * 20])
+    assert len(texts) == 1
+    assert sizes[0] < fr.pt(13)
+    _assert_inside_caveat_band(boxes)
+
+
+def test_no_caveats_draws_nothing():
+    assert _drawn_caveats([]) == ([], [], [])
 
 
 def test_layup_label():

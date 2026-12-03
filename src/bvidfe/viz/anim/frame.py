@@ -201,29 +201,86 @@ def draw_title_band(
     hline_px(fig, TITLE_BAND_BOTTOM)
 
 
+_CAVEAT_PX = 18.0
+_CAVEAT_MIN_PX = 13.0
+_CAVEAT_ROW_PX = 18.0  # distance between the two rows when the caveats wrap
+
+
+def _caveat_widths(fig: Figure, caveats: Sequence[str], size: float) -> list[float]:
+    """Width in design pixels of each caveat's block (mark and label) at
+    ``size`` px type."""
+    widths = []
+    for note in caveats:
+        t = text_px(fig, 0, CAVEAT_Y, note, size, TEXT, weight="bold", ha="left")
+        widths.append(24 + (text_width_px(fig, t) or 0.6 * size * len(note)))
+        t.remove()
+    return widths
+
+
+def _caveat_rows(widths: Sequence[float], gap: float, room: float) -> list[list[int]]:
+    """Indices of the caveats on each row, packed left to right."""
+    rows: list[list[int]] = [[]]
+    used = 0.0
+    for k, width in enumerate(widths):
+        need = width if not rows[-1] else used + gap + width
+        if rows[-1] and need > room:
+            rows.append([k])
+            used = width
+        else:
+            rows[-1].append(k)
+            used = need
+    return rows
+
+
 def draw_caveats(fig: Figure, caveats: Sequence[str]) -> None:
     """Honest labels on the caveat row, each after a status-coloured mark
-    (the text stays in ink: the mark is the icon). When they do not fit
-    the width of the frame, every label is set smaller (down to 13 px)."""
-    size = 18.0
+    (the text stays in ink: the mark is the icon).
+
+    Every caveat is always drawn in full, inside the page margins:
+
+    * on one row at 18 px type when they fit;
+    * else all set smaller, down to 13 px, to fit one row;
+    * else at 13 px on two rows, between the title band and the content;
+    * a single caveat wider than the frame at 13 px is shrunk to fit.
+    """
+    if not caveats:
+        return
     room = float(W - 2 * MARGIN)
-    for attempt in range(3):
+    size = _CAVEAT_PX
+    widths = _caveat_widths(fig, caveats, size)
+    total = sum(widths) + 48 * (len(widths) - 1)
+    if total > room:
+        size = max(_CAVEAT_MIN_PX, size * room / total * 0.99)
+        widths = _caveat_widths(fig, caveats, size)
+    gap = 48 * size / _CAVEAT_PX
+    rows = _caveat_rows(widths, gap, room)
+    if len(rows) > 2:
+        # More than two rows of 13 px type do not fit above the content:
+        # keep two rows and let the second run on; fit_width shrinks it.
+        rows = [rows[0], [k for row in rows[1:] for k in row]]
+    top = CAVEAT_Y - _CAVEAT_ROW_PX / 2 * (len(rows) - 1)
+    for r, row in enumerate(rows):
+        y = top + r * _CAVEAT_ROW_PX
+        row_width = sum(widths[k] for k in row) + gap * (len(row) - 1)
+        scale = min(1.0, room / row_width)
         x = float(MARGIN)
-        texts = []
-        for k, note in enumerate(caveats):
+        for k in row:
             colour = STATUS["critical"] if k == 0 else STATUS["serious"]
-            mark = text_px(fig, x, CAVEAT_Y, "▲", size * 16 / 18, colour, ha="left")
+            text_px(fig, x, y, "▲", size * scale * 16 / 18, colour, ha="left")
             t = text_px(
-                fig, x + 24, CAVEAT_Y, note, size, TEXT, weight="bold", ha="left", gid=CAVEAT_GID
+                fig,
+                x + 24,
+                y,
+                caveats[k],
+                size * scale,
+                TEXT,
+                weight="bold",
+                ha="left",
+                gid=CAVEAT_GID,
             )
-            texts += [mark, t]
-            x += 24 + (text_width_px(fig, t) or 0.6 * size * len(note)) + 48 * size / 18
-        used = x - 48 * size / 18 - MARGIN
-        if used <= room or size <= 13.0 or attempt == 2:
-            return
-        for t in texts:
-            t.remove()
-        size = max(13.0, size * room / used * 0.99)
+            if scale < 1.0:
+                fit_width(fig, t, max(1.0, MARGIN + room - (x + 24)), min_px=1.0)
+            x += (widths[k] - 24) * scale + 24 + gap * scale
 
 
 def draw_footer(fig: Figure, summary: str) -> None:
