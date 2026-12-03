@@ -46,9 +46,12 @@ PNG output need no ffmpeg.
 
 ## Energy sweep
 
-![Energy sweep preview: the delaminations grow with the impact energy, beside the damage area, dent depth and knockdown curves](animations/energy_sweep.gif)
+<video src="../animations/energy_sweep.mp4" controls autoplay loop muted playsinline width="100%">
+  Energy sweep preview (MP4): docs/animations/energy_sweep.mp4
+</video>
 
-*Preview (640 × 360, 12 fps). The 1080p MP4 is about 1.8 MB for 10 s.*
+*Preview: 1920 × 1080, 30 fps, 10 s, 0.7 MB (full screen shows every pixel).
+The MP4 the command writes is about 1.8 MB.*
 
 ```bash
 bvidfe-animate energy-sweep --material IM7/8552 \
@@ -56,8 +59,8 @@ bvidfe-animate energy-sweep --material IM7/8552 \
     --thickness 0.152 --panel 150x100 --energy-max 40 --out energy_sweep.mp4
 ```
 
-The preview above is the same command with
-`--format gif --duration 8 --out docs/animations/energy_sweep.gif`.
+The preview above is that MP4, re-encoded smaller for the web with
+`ffmpeg -i energy_sweep.mp4 -c:v libx264 -crf 26 -preset veryslow -tune animation -pix_fmt yuv420p -movflags +faststart -an docs/animations/energy_sweep.mp4`.
 
 What the frame shows:
 
@@ -85,11 +88,12 @@ tier is refused: it would solve two finite-element models per energy.
 
 ## Damage stack
 
-<video src="../animations/damage_stack.webm" autoplay loop muted playsinline width="640">
-  Damage stack preview (WebM): docs/animations/damage_stack.webm
+<video src="../animations/damage_stack.mp4" controls autoplay loop muted playsinline width="100%">
+  Damage stack preview (MP4): docs/animations/damage_stack.mp4
 </video>
 
-*Preview (640 × 360 WebM). The 1080p MP4 is about 4.5 MB for 10 s.*
+*Preview: 1920 × 1080, 30 fps, 10 s, 1.7 MB. The MP4 the command writes is
+about 4.5 MB.*
 
 ```bash
 bvidfe-animate damage-stack --material IM7/8552 \
@@ -97,8 +101,8 @@ bvidfe-animate damage-stack --material IM7/8552 \
     --thickness 0.152 --panel 150x100 --energy 30 --out damage_stack.mp4
 ```
 
-The preview above was made from that MP4 with
-`ffmpeg -i damage_stack.mp4 -vf scale=640:-2:flags=lanczos -c:v libvpx-vp9 -crf 40 -b:v 0 -an docs/animations/damage_stack.webm`.
+The preview above is that MP4, re-encoded smaller for the web with
+`ffmpeg -i damage_stack.mp4 -c:v libx264 -crf 26 -preset veryslow -tune animation -pix_fmt yuv420p -movflags +faststart -an docs/animations/damage_stack.mp4`.
 
 What the frame shows:
 
@@ -120,11 +124,12 @@ instead of the impact model's (a C-scan has no impactor, so none is drawn).
 
 ## fe3d load ramp
 
-<video src="../animations/cai_ramp.webm" autoplay loop muted playsinline width="640">
-  fe3d load ramp preview (WebM): docs/animations/cai_ramp.webm
+<video src="../animations/cai_ramp.mp4" controls autoplay loop muted playsinline width="100%">
+  fe3d load ramp preview (MP4): docs/animations/cai_ramp.mp4
 </video>
 
-*Preview (640 × 360 WebM). The 1080p MP4 is about 1.7 MB for 10 s.*
+*Preview: 1920 × 1080, 30 fps, 10 s, 0.7 MB. The MP4 the command writes is
+about 1.7 MB.*
 
 ```bash
 bvidfe-animate cai-ramp --material IM7/8552 \
@@ -133,8 +138,8 @@ bvidfe-animate cai-ramp --material IM7/8552 \
     --out cai_ramp.mp4
 ```
 
-The preview above was made from that MP4 with
-`ffmpeg -i cai_ramp.mp4 -vf scale=640:-2:flags=lanczos -c:v libvpx-vp9 -crf 40 -b:v 0 -an docs/animations/cai_ramp.webm`.
+The preview above is that MP4, re-encoded smaller for the web with
+`ffmpeg -i cai_ramp.mp4 -c:v libx264 -crf 26 -preset veryslow -tune animation -pix_fmt yuv420p -movflags +faststart -an docs/animations/cai_ramp.mp4`.
 The render takes about 1.5 min on one core: about 12 s for the two fe3d
 solves, then 0.25 s per frame.
 
@@ -279,8 +284,9 @@ and still-preview functions.
   from the impact mapping's template, not a measured or simulated shape.
   A C-scan input is drawn as supplied.
 - **The same inputs give the same frames** on a given platform.
-  Videos are made on demand and are not kept in the repository; the
-  previews on this page are reduced-size copies.
+  Videos are made on demand and are not kept in the repository. The
+  previews on this page are full 1080p clips, re-encoded at a lower
+  bitrate (H.264 CRF 26 instead of 18) to keep them small.
 
 ## Citation
 
