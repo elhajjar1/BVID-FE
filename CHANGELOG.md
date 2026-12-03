@@ -46,7 +46,8 @@ All notable changes to BVID-FE are documented in this file.
     `build_damage_stack` the model outputs, without encoding.
   - ffmpeg comes from the new optional extra `anim` (`imageio-ffmpeg`, also
     in `dev`), a system ffmpeg, or `BVIDFE_FFMPEG`. See
-    [Animations](docs/animations.md).
+    [Animations](docs/animations.md), which plays a 1080p preview of each
+    scene (`docs/animations/*.mp4`, 0.7–1.7 MB each).
 
 - `validation/plot_validation.py`: predicted-against-measured plots for
   every measured coupon, each with the 1:1 line and a ±15% band.

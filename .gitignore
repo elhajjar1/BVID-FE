@@ -129,8 +129,10 @@ examples/*.nbconvert.ipynb
 site/
 
 # Rendered animations (bvidfe-animate): made on demand, never committed.
-# The small docs previews are docs/animations/*.gif and *.webm.
+# The exception is the docs previews, docs/animations/*.mp4 (1080p clips
+# re-encoded smaller; see docs/animations.md).
 *.mp4
+!docs/animations/*.mp4
 *_frames/
 
 # ---- Claude Code / superpowers / subagent outputs ----
