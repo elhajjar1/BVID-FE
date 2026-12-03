@@ -465,6 +465,11 @@ def _fit_zoom(
     ax.set_box_aspect(aspect, zoom=0.94 * min(box_px[0] / w, box_px[1] / h))
 
 
+# A fully transparent face: Poly3DCollection(facecolors="none") cannot be
+# depth-sorted by matplotlib 3.10 (it has no face colour to sort with).
+_NO_FILL = (0.0, 0.0, 0.0, 0.0)
+
+
 def _draw_3d(fig: Figure, tl: CaiRampTimeline, stress: float, failed: bool) -> None:
     f, v = tl.fields, tl.view
     d = f.damaged
@@ -509,12 +514,12 @@ def _draw_3d(fig: Figure, tl: CaiRampTimeline, stress: float, failed: bool) -> N
         linewidths=fr.lw(0.8),
     )
     polys.set_zorder(1)
-    ax.add_collection3d(polys)
+    fr.add_collection3d(ax, polys)
     # The block's silhouette edges, in ink.
     outline = _block_outline(tl, nodes)
     rim = Line3DCollection(outline, colors=[to_rgba(TEXT_2, 0.8)], linewidths=fr.lw(1.4))
     rim.set_zorder(2)
-    ax.add_collection3d(rim)
+    fr.add_collection3d(ax, rim)
 
     # The damage zone on the impact face (z = 0), following the deformation.
     for xy, uz in zip(v.zone_xy, v.zone_u_ref):
@@ -536,22 +541,22 @@ def _draw_3d(fig: Figure, tl: CaiRampTimeline, stress: float, failed: bool) -> N
     if hot.any():
         ring = Poly3DCollection(
             nodes[v.faces[hot]],
-            facecolors="none",
+            facecolors=[_NO_FILL],
             edgecolors=[_CRITICAL],
             linewidths=fr.lw(3.5),
         )
         ring.set_zorder(4)
-        ax.add_collection3d(ring)
+        fr.add_collection3d(ax, ring)
     first = (v.parent == d.fpf_element) & ~hot
     if first.any():
         ring = Poly3DCollection(
             nodes[v.faces[first]],
-            facecolors="none",
+            facecolors=[_NO_FILL],
             edgecolors=[TEXT],
             linewidths=fr.lw(2.0),
         )
         ring.set_zorder(4)
-        ax.add_collection3d(ring)
+        fr.add_collection3d(ax, ring)
 
     _annotate_3d(ax, tl, nodes, failed)
 

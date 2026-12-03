@@ -18,6 +18,7 @@ frames do not depend on the host's fonts.
 
 from __future__ import annotations
 
+import inspect
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, Iterator, Optional, Sequence, Tuple, Union, cast
@@ -296,6 +297,19 @@ def draw_footer(fig: Figure, summary: str) -> None:
     text_px(fig, MARGIN, 1030, frame_credit(), CAPTION_PX, TEXT_2, ha="left", gid=CITATION_GID)
     t = text_px(fig, MARGIN, 1058, summary, CAPTION_PX, MUTED, ha="left", gid=SUMMARY_GID)
     fit_width(fig, t, W - 2 * MARGIN)
+
+
+def add_collection3d(ax: Any, collection: Any) -> None:
+    """Add a 3D collection to ``ax`` without touching the axes limits.
+
+    The scenes set their own limits. Left to itself, matplotlib 3.10
+    autoscales on ``add_collection3d`` and raises on a line collection
+    whose lines differ in length; 3.9 does not autoscale there and has no
+    ``autolim`` parameter."""
+    if "autolim" in inspect.signature(ax.add_collection3d).parameters:
+        ax.add_collection3d(collection, autolim=False)
+    else:
+        ax.add_collection3d(collection)
 
 
 def style_axes(ax: Axes, grid: bool = True) -> None:

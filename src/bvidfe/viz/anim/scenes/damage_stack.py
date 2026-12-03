@@ -396,7 +396,7 @@ def _draw_3d(fig: Figure, tl: DamageStackTimeline, t: float) -> None:
         )
         sheet.set_zorder(order)
         order += 1
-        ax.add_collection3d(sheet)
+        fr.add_collection3d(ax, sheet)
         if tl.layup_deg is not None:
             for box, wgt in zip(corner_boxes(lx, ly), weights):
                 if wgt <= 0.01:
@@ -411,7 +411,7 @@ def _draw_3d(fig: Figure, tl: DamageStackTimeline, t: float) -> None:
                 )
                 square.set_zorder(order)
                 order += 1
-                ax.add_collection3d(square)
+                fr.add_collection3d(ax, square)
                 segs = fibre_segments(tl.layup_deg[k], (bx0, by0, bx1, by1), (bx1 - bx0) / 4.0)
                 lines = Line3DCollection(
                     [[(a[0], a[1], z), (b[0], b[1], z)] for a, b in segs],
@@ -420,7 +420,7 @@ def _draw_3d(fig: Figure, tl: DamageStackTimeline, t: float) -> None:
                 )
                 lines.set_zorder(order)
                 order += 1
-                ax.add_collection3d(lines)
+                fr.add_collection3d(ax, lines)
         if k == tl.n_plies - 1 and tl.damage.fiber_break_radius_mm > 0 and tl.impact_point_mm:
             cx, cy = tl.impact_point_mm
             th = np.linspace(0, 2 * np.pi, 48, endpoint=False)
@@ -433,7 +433,7 @@ def _draw_3d(fig: Figure, tl: DamageStackTimeline, t: float) -> None:
             )
             disc.set_zorder(order)
             order += 1
-            ax.add_collection3d(disc)
+            fr.add_collection3d(ax, disc)
         # The interface above ply k (between ply k - 1 and k): shown once
         # the ply above it is in place.
         i = k - 1
@@ -453,7 +453,7 @@ def _draw_3d(fig: Figure, tl: DamageStackTimeline, t: float) -> None:
                 )
                 poly.set_zorder(order)
                 order += 1
-                ax.add_collection3d(poly)
+                fr.add_collection3d(ax, poly)
 
     # The dent on the impact face and the impactor above it.
     p_top = _ply_progress(tl, t, 0)
