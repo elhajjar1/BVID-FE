@@ -31,7 +31,18 @@ All notable changes to BVID-FE are documented in this file.
     fe3d solves (four biaxial), then linear scaling; CAI and TAI. A cap of
     12,000 drawn faces, checked before solving, and
     `estimate_render_seconds` for render times.
-  - The Streamlit app's new **Animate** tab renders the three scenes from
+  - `blister` (`render_blister`): the film over the weakest delamination
+    (`--interface` for another) as the load rises: flat, then buckled
+    into a blister, until its energy release rate reaches `G_c` and the
+    delamination grows. The film in 3D, its height exaggerated by a
+    printed factor and the front it hides left out; a section across the
+    axis that grows; `G_a` and `G_b` against `G_c`; the blister height
+    against the film thickness; and the buckling and growth stresses with
+    `run()`'s residual strength and the bound that sets it. About 270
+    states of semi_analytical's post-buckled film, each frame one of
+    them. Lobes the model pushes below the substrate (it has no contact)
+    are drawn in yellow, with a caveat.
+  - The Streamlit app's new **Animate** tab renders the four scenes from
     the sidebar's config at 1080p: preview stills with a render-time
     estimate, then an MP4 with a progress bar, a player and a download
     button; one render at a time per session; the fe3d ramp behind the
@@ -58,6 +69,13 @@ All notable changes to BVID-FE are documented in this file.
   - Output: figures and a CSV of every point in `docs/validation_plots/`.
     The overview figure is on the docs home page and in
     `validation/README.md`.
+- `bvidfe.analysis.blister_fields.blister_film` (internal, for the
+  blister animation): the post-buckled film of one delaminated interface,
+  its state (film force, `G_a`, `G_b`, Ritz coefficients) at any laminate
+  stress and its deflection at any point of the ellipse. Its growth
+  stress is `sublaminate_growth_stress`'s, and its strengths `run()`'s
+  with `tier="semi_analytical"`. The film code gained a deflection
+  evaluator and the record of its basis; no result changes.
 - `bvidfe.analysis.fe_fields.fe3d_field_history` (internal, for the
   fe3d load-ramp animation): the fe3d fields of the damaged and the
   undamaged mesh.

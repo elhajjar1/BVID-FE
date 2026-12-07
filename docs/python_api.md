@@ -404,14 +404,32 @@ print(round(ramp.max_ratio(ramp.end_stress_MPa), 9))   # 1.0: the first element 
 print(ramp.view.n_faces, round(estimate_render_seconds(ramp)))   # 1124 88
 ```
 
+The blister solves the post-buckled film of the weakest delamination at
+every keyframe stress, from zero to the stress at which it grows (the
+config's `tier` is not read; the film is `semi_analytical`'s):
+
+```python
+from bvidfe.viz.anim import build_blister
+
+blister = build_blister(cfg, n_buckled=40)       # 30 flat states, then 40 buckled
+f = blister.film                                 # bvidfe.analysis.blister_fields.BlisterFilm
+print(f.interface_index, f.film_plies, f.side, round(f.h_mm, 3))   # 1 (0, 1) impact 0.304
+print(round(f.sigma_cr_MPa, 1), round(f.sigma_g_MPa, 1), f.growth.growth_axis)
+# 130.3 372.6 minor: it buckles at 130.3 MPa and grows along its minor axis at 372.6
+print(f.governing, round(f.residual_strength_MPa, 1))   # soutis 193.5: run()'s
+k = blister.keyframes[-1]                        # the state at growth
+print(round(k.G_b / f.G_c, 6), round(k.w_max_mm, 3))   # 1.0 0.335
+```
+
 Rendering a clip takes one to two minutes at 1080p (0.2–0.3 s per frame):
 
-<!-- docs-test: skip (renders four videos, about four minutes, and needs ffmpeg) -->
+<!-- docs-test: skip (renders five videos, about five minutes, and needs ffmpeg) -->
 ```python
 import numpy as np
 from bvidfe import load_cscan_json
 from bvidfe.viz.anim import (
     AnimationSpec,
+    render_blister,
     render_cai_ramp,
     render_damage_stack,
     render_energy_sweep,
@@ -423,6 +441,7 @@ render_damage_stack(load_cscan_json("examples/sample_cscan.json"),
                     layup_deg=[0, 45, -45, 90, 90, -45, 45, 0], ply_thickness_mm=0.152,
                     path="cscan_stack.gif", spec=AnimationSpec(format="gif"))
 render_cai_ramp(cfg, path="cai_ramp.mp4")
+render_blister(cfg, path="blister.mp4")
 ```
 
 - `render_energy_sweep(cfg, energies=None, path="energy_sweep.mp4", spec=None, *, energy_min=None, energy_max=None, n_energies=None, progress=None)`
@@ -439,6 +458,16 @@ render_cai_ramp(cfg, path="cai_ramp.mp4")
   `ValueError` when the 3D view would draw more than
   `bvidfe.viz.anim.scenes.cai_ramp.MAX_FACES` faces (12,000; checked before
   solving), `FE3DSizeError` above the fe3d size cap.
+- `render_blister(cfg, path="blister.mp4", spec=None, *, interface_index=None, progress=None)`
+  and `build_blister(cfg, interface_index=None, *, n_buckled=240)`: the
+  delamination blister. The timeline (`BlisterTimeline`) holds the film
+  (`film`, a `BlisterFilm` with the buckling and growth stresses, `G_c`
+  and `run()`'s residual strength) and one keyframe per solved state
+  (`keyframes`: the stress, `G_a`, `G_b`, the peak deflection and the
+  deflection on the drawing grid); `stress_at(t)` and `keyframe_at(t)`
+  map the clip time onto them. `ValueError` when there is no
+  delamination, `interface_index` is not delaminated, or no film buckles
+  under the load (uniaxial tension).
 - `estimate_render_seconds(timeline, spec=None, frame_seconds=None)`: a
   rough wall time for `encode_timeline`, from the scene's measured frame
   time or the `frame_seconds` you timed (the app times its stills).
