@@ -1,6 +1,6 @@
 """``bvidfe-animate``: render the BVID-FE animations from the command line.
 
-Three subcommands, ``energy-sweep``, ``damage-stack`` and ``cai-ramp``,
+Four subcommands, ``energy-sweep``, ``damage-stack``, ``cai-ramp`` and ``blister``,
 take the analysis options of ``bvidfe`` (``--material``, ``--layup``,
 ``--thickness``, ``--panel``, ``--energy`` or ``--cscan``, ...; ``cai-ramp``
 also the fe3d mesh options ``--in-plane-size`` and ``--elements-per-ply``)
@@ -15,6 +15,8 @@ Examples::
         --thickness 0.152 --panel 150x100 --energy 20 --preview --out stack.png
     bvidfe-animate cai-ramp --material IM7/8552 --layup 0,45,-45,90,90,-45,45,0 \\
         --thickness 0.152 --panel 150x100 --energy 20 --in-plane-size 5 --out ramp.mp4
+    bvidfe-animate blister --material IM7/8552 --layup 0,45,-45,90,90,-45,45,0 \\
+        --thickness 0.152 --panel 150x100 --energy 20 --out blister.mp4
 """
 
 from __future__ import annotations
@@ -37,7 +39,7 @@ from bvidfe.cli import (
 from bvidfe.viz.anim.spec import AnimationSpec
 
 PROG = "bvidfe-animate"
-_SUBCOMMANDS = ("energy-sweep", "damage-stack", "cai-ramp")
+_SUBCOMMANDS = ("energy-sweep", "damage-stack", "cai-ramp", "blister")
 
 
 def _non_negative(spec: str) -> float:
@@ -168,7 +170,37 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     _add_output_arguments(cr, "cai_ramp.mp4")
     cr.set_defaults(subparser=cr)
+    bl = sub.add_parser(
+        "blister",
+        help="The film over a delamination buckling into a blister, until it grows",
+        description="The thinner sublaminate over the weakest delamination, a "
+        "film clamped along the delamination front, as the load rises: flat, "
+        "then buckled into a blister whose energy release rate climbs to the "
+        "toughness G_c, where the delamination grows. semi_analytical's "
+        "post-buckled film whatever the analysis tier; about 270 solved states.",
+        formatter_class=_HelpFormatter,
+    )
+    _add_config_arguments(bl, tier=False, mesh=False)
+    bl.add_argument(
+        "--interface",
+        type=_non_negative_int,
+        metavar="N",
+        help="Delaminated interface to show (default: the weakest, whose growth "
+        "stress is lowest)",
+    )
+    _add_output_arguments(bl, "blister.mp4")
+    bl.set_defaults(subparser=bl)
     return p
+
+
+def _non_negative_int(spec: str) -> int:
+    try:
+        v = int(spec)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"expected an integer (got {spec!r})") from exc
+    if v < 0:
+        raise argparse.ArgumentTypeError(f"must be >= 0 (got {v})")
+    return v
 
 
 def _spec(parser: argparse.ArgumentParser, args: argparse.Namespace) -> AnimationSpec:
@@ -219,13 +251,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             )
     if args.scene == "cai-ramp":
         args.tier = ["fe3d"]  # the ramp is fe3d's; the mesh options apply
+    if args.scene == "blister":
+        args.tier = ["semi_analytical"]  # the film is semi_analytical's
     _check_config_args(sub, args)
     spec = _spec(sub, args)
     cfg = _config_from_args(sub, args)
 
     from bvidfe.viz.anim import encode_timeline, preview_frames
     from bvidfe.analysis.fe_tier import FE3DSizeError
-    from bvidfe.viz.anim.scenes import cai_ramp, damage_stack, energy_sweep
+    from bvidfe.viz.anim.scenes import blister, cai_ramp, damage_stack, energy_sweep
     from bvidfe.viz.anim.timeline import Timeline
 
     tl: Timeline
@@ -239,6 +273,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             )
         elif args.scene == "damage-stack":
             tl = damage_stack.build_timeline(cfg, intro=not args.no_intro)
+        elif args.scene == "blister":
+            tl = blister.build_timeline(cfg, args.interface)
         else:
             tl = cai_ramp.build_timeline(cfg, ratio="pointwise" if args.pointwise else "averaged")
     except (ValueError, FE3DSizeError) as exc:

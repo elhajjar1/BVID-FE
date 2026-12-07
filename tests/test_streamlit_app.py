@@ -834,7 +834,7 @@ def _tiny_encode(monkeypatch) -> list:
     return asked
 
 
-def test_animate_tab_offers_three_scenes(_no_stats) -> None:
+def test_animate_tab_offers_four_scenes(_no_stats) -> None:
     at = _app_test()
     _no_exception(at)
     scene = at.radio(key="anim_scene")
@@ -842,6 +842,7 @@ def test_animate_tab_offers_three_scenes(_no_stats) -> None:
         "Damage vs impact energy",
         "Exploded delamination stack",
         "fe3d load ramp to first-ply failure",
+        "Delamination blister, buckling to growth",
     ]
     assert scene.value == "Damage vs impact energy"
     # The energy sweep picks its own fast tier; nothing runs before a click.
@@ -948,3 +949,22 @@ def test_animate_fe3d_ramp_preview(_no_stats) -> None:
     assert len(at.image) == 3
     scene, config_json = at.session_state["anim_preview"]["key"]
     assert scene == "cai-ramp" and json.loads(config_json)["tier"] == "fe3d"
+
+
+def test_animate_blister_preview(_no_stats) -> None:
+    at = _anim_scene(_app_test(), "Delamination blister, buckling to growth")
+    assert any("thin film on a rigid substrate" in c.value for c in at.caption)
+    at = _click(at, "Preview stills")
+    _no_exception(at)
+    assert not at.error, [e.value for e in at.error]
+    assert len(at.image) == 3
+    scene, config_json = at.session_state["anim_preview"]["key"]
+    assert scene == "blister" and json.loads(config_json)["tier"] == "semi_analytical"
+
+
+def test_animate_blister_says_why_it_cannot_animate(_no_stats) -> None:
+    at = _anim_scene(_app_test({"ld": "tension"}), "Delamination blister, buckling to growth")
+    at = _click(at, "Preview stills")
+    _no_exception(at)
+    (err,) = [e.value for e in at.error]
+    assert err.startswith("Cannot animate this configuration: no delamination grows")

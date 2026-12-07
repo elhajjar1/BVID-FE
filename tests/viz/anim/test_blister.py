@@ -1,0 +1,299 @@
+"""A4, the delamination blister: timeline invariants (flat up to buckling,
+``G_c`` reached at the growth stress, every frame a solved state), frames,
+the CLI and the encode. The 8-ply coupon keeps the film solves near a
+second; the full 10 s render of the 16-ply panel is slow."""
+
+from __future__ import annotations
+
+import hashlib
+from dataclasses import replace
+
+import numpy as np
+import pytest
+from matplotlib.text import Text
+from PIL import Image
+
+from bvidfe import BvidAnalysis, ImpactEvent, PanelGeometry, load_cscan_json
+from bvidfe.citation import frame_credit
+from bvidfe.viz.anim import (
+    AnimationSpec,
+    encode_timeline,
+    estimate_render_seconds,
+    list_animations,
+    render_blister,
+)
+from bvidfe.viz.anim import frame as fr
+from bvidfe.viz.anim.cli import main
+from bvidfe.viz.anim.scenes import blister
+from tests.viz.anim._anim_helpers import needs_ffmpeg, probe, small_config
+from tests.viz.anim.test_scenes import SAMPLE_CSCAN
+
+TIMES = (0.0, 0.5, 1.0)
+N = 24  # buckled keyframes in the fast timelines
+
+
+def _cfg(**kw):
+    return small_config(**{"impact": ImpactEvent(energy_J=10.0), **kw})
+
+
+@pytest.fixture(scope="module")
+def tl():
+    return blister.build_timeline(_cfg(), n_buckled=N)
+
+
+def _texts(fig) -> list[str]:
+    return [t.get_text() for t in fig.findobj(Text)]
+
+
+def _render(tl, t: float) -> tuple[np.ndarray, list[str]]:
+    fig = fr.new_figure()
+    tl.draw(fig, t)
+    return fr.render_rgba(fig), _texts(fig)
+
+
+# ---- Timeline --------------------------------------------------------------------------
+
+
+def test_keyframes_run_from_zero_to_growth(tl):
+    f = tl.film
+    s = tl.stresses
+    assert len(tl.keyframes) == blister.N_FLAT + N
+    assert s[0] == 0.0 and np.all(np.diff(s) > 0)
+    assert s[-1] == f.sigma_g_MPa == f.sigma_max_MPa
+    # Flat to buckling, then rising to G_c at growth.
+    flat = s <= f.sigma_cr_MPa
+    assert flat.sum() == blister.N_FLAT + 1
+    assert np.all(tl.series("w_max_mm")[flat] == 0.0) and np.all(tl.series("G_a")[flat] == 0.0)
+    G = np.maximum(tl.series("G_a"), tl.series("G_b"))
+    assert np.all(np.diff(G[~flat]) > 0) and np.all(np.diff(tl.series("w_max_mm")[~flat]) > 0)
+    assert G[-1] == pytest.approx(f.G_c, rel=1e-6)
+
+
+def test_keyframes_are_the_film_s_states(tl):
+    """Each keyframe's numbers and fields are the film's state at its
+    stress, with one sign for every frame: the last state's largest lobe
+    drawn up."""
+    f = tl.film
+    xi, eta = blister._grid()
+    end = f.deflection(f.state(tl.end_stress_MPa), xi, eta)
+    sign = 1.0 if end.flat[int(np.argmax(np.abs(end)))] > 0 else -1.0
+    for k in (tl.keyframes[-5], tl.keyframes[blister.N_FLAT + 2]):
+        st = f.state(k.sigma_MPa)
+        assert (k.G_a, k.G_b) == (st.G_a, st.G_b)
+        w = f.deflection(st, xi, eta)
+        np.testing.assert_array_equal(k.surface, sign * w)
+        assert k.w_max_mm == float(np.max(sign * w)) > 0
+        assert k.surface.flags.writeable is False
+    np.testing.assert_array_equal(tl.keyframes[-1].surface, sign * end)
+
+
+def test_schedule_maps_frames_onto_keyframes(tl):
+    f = tl.film
+    assert tl.stress_at(0.0) == 0.0
+    assert tl.stress_at(tl.schedule.bounds("load")[1]) == pytest.approx(f.sigma_cr_MPa)
+    assert tl.stress_at(1.0) == tl.end_stress_MPa
+    # The buckled keyframes are spaced as the eased frames: every frame of
+    # a 300-frame clip is within half a keyframe step of one.
+    t = np.linspace(0, 1, 300)
+    want = np.array([tl.stress_at(v) for v in t])
+    got = np.array([tl.keyframe_at(v).sigma_MPa for v in t])
+    step = np.diff(tl.stresses).max()
+    assert np.all(np.abs(got - want) <= 0.5 * step + 1e-9)
+
+
+def test_scales_and_dips(tl):
+    assert blister.height_scale(tl) >= 1 and blister.section_scale(tl) > 0
+    for v in (blister.height_scale(tl), blister.section_scale(tl)):
+        mantissa = v / 10 ** np.floor(np.log10(v))
+        assert mantissa == pytest.approx(round(mantissa))  # one significant digit
+    assert not blister.dips_below(tl)
+    assert blister._nice_floor(8.99) == 8 and blister._nice_floor(30.0) == 30
+    assert blister._nice_floor(0.47) == pytest.approx(0.4)
+
+
+def test_front_hides_behind_a_tall_blister(tl):
+    """Flat, the whole front is seen; buckled, the blister hides the part
+    of it behind the film's peak from the camera."""
+    _, _, seen = blister.front_visibility(tl, tl.keyframes[0], blister.AZIM_START)
+    assert seen.all()
+    _, _, seen = blister.front_visibility(tl, tl.keyframes[-1], blister.AZIM_START)
+    assert 0 < seen.sum() < seen.size
+
+
+def test_render_estimate_and_listing(tl):
+    est = estimate_render_seconds(tl, AnimationSpec())
+    assert est == pytest.approx(300 * (tl.frame_seconds_estimate() + 0.04))
+    assert "blister" in list_animations()
+
+
+def test_tier_is_not_read(tl):
+    other = blister.build_timeline(replace(tl.config, tier="fe3d"), n_buckled=N)
+    assert other.film.sigma_g_MPa == tl.film.sigma_g_MPa
+    assert other.tier == "semi_analytical"
+
+
+# ---- Frames ----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("t", TIMES)
+def test_frame_is_1080p_with_citation(tl, t):
+    rgba, texts = _render(tl, t)
+    assert rgba.shape == (1080, 1920, 4) and rgba.dtype == np.uint8
+    assert (rgba[..., 3] == 255).all()
+    assert rgba[..., :3].std() > 10
+    assert frame_credit() in texts
+
+
+def test_numbers_on_screen_are_the_model_s(tl):
+    f = tl.film
+    r = BvidAnalysis(replace(tl.config, tier="semi_analytical")).run()
+    _, texts = _render(tl, 1.0)
+    joined = " ".join(texts)
+    assert f"{tl.end_stress_MPa:.1f} MPa" in texts  # the title readout
+    assert f"{f.G_c:.3f} N/mm" in texts and "100% of G_c" in texts
+    assert f"G reaches G_c at {f.sigma_g_MPa:.1f} MPa" in joined
+    assert f"{r.residual_strength_MPa:.1f} MPa, Soutis bound governs" in texts
+    assert f"{f.sigma_cr_MPa:.1f} MPa" in texts
+    assert f"interface {r.critical_sublaminate} " in joined and "the weakest" in joined
+    _, texts = _render(tl, 0.0)
+    assert "0.0 MPa" in texts and "0.000 N/mm" in texts and "0.000 mm" in texts
+    assert any(s.startswith("Flat: below the film's buckling stress") for s in texts)
+    _, texts = _render(tl, 0.6)
+    assert any(s.startswith("Buckled: the film lifts off") for s in texts)
+
+
+def test_frame_labels_the_caveats_and_scales(tl):
+    fig = fr.new_figure()
+    tl.draw(fig, 0.5)
+    caveats = fr.find_text(fig, fr.CAVEAT_GID)
+    assert any("Thin film on a rigid substrate" in c and "growth onset only" in c for c in caveats)
+    assert not any("No contact" in c for c in caveats)
+    joined = " ".join(_texts(fig))
+    assert f"Heights ×{blister.height_scale(tl):g}, the plan to scale" in joined
+    assert "semi_analytical tier" in " ".join(fr.find_text(fig, fr.SUMMARY_GID))
+
+
+def test_biaxial_and_dipping_film_frames():
+    """A biaxial load carries its caveat; this film buckles in lobes, one
+    of them below the substrate (the model has no contact), and says so."""
+    tl = blister.build_timeline(
+        small_config(layup_deg=[0, 45, -45, 90] * 4, transverse_stress_ratio=0.5), n_buckled=N
+    )
+    assert blister.dips_below(tl)
+    fig = fr.new_figure()
+    tl.draw(fig, 1.0)
+    caveats = fr.find_text(fig, fr.CAVEAT_GID)
+    assert any("experimental, not validated" in c for c in caveats)
+    assert any("No contact in the model" in c for c in caveats)
+    assert "yellow below the substrate" in " ".join(_texts(fig))
+
+
+def test_cscan_and_chosen_interface_frames(tl):
+    cfg = small_config(impact=None, damage=load_cscan_json(SAMPLE_CSCAN))
+    c = blister.build_timeline(cfg, n_buckled=N)
+    _, texts = _render(c, 0.5)
+    assert any("damage as supplied" in s for s in texts)
+    other = next(
+        d.interface_index
+        for d in tl.film.damage.delaminations
+        if d.interface_index != tl.film.interface_index
+    )
+    o = blister.build_timeline(tl.config, other, n_buckled=N)
+    _, texts = _render(o, 0.5)
+    assert any(f"interface {other} (plies {other}/{other + 1}), chosen" in s for s in texts)
+
+
+def test_errors():
+    with pytest.raises(ValueError, match="below the damage onset"):
+        blister.build_timeline(_cfg(impact=ImpactEvent(energy_J=0.3)))
+    with pytest.raises(ValueError, match="no delamination grows"):
+        blister.build_timeline(_cfg(loading="tension"))
+    with pytest.raises(ValueError, match="n_buckled must be an integer >= 2"):
+        blister.build_timeline(_cfg(), n_buckled=1)
+    with pytest.raises(ValueError, match="expected an AnalysisConfig"):
+        blister.build_timeline("config")  # type: ignore[arg-type]
+
+
+def test_frames_are_deterministic(tl):
+    a, _ = _render(tl, 0.63)
+    b, _ = _render(tl, 0.63)
+    assert hashlib.sha256(a.tobytes()).hexdigest() == hashlib.sha256(b.tobytes()).hexdigest()
+
+
+# ---- Encode and CLI --------------------------------------------------------------------
+
+
+def test_mp4_smoke_encode(tl, tmp_path):
+    needs_ffmpeg()
+    result = encode_timeline(tl, tmp_path / "b.mp4", AnimationSpec(duration_s=1.0, fps=4))
+    info = probe(result.path)
+    assert info["codec"] == "h264" and (info["width"], info["height"]) == (1920, 1080)
+    assert info["frames"] == 4 and info["pix_fmt"] == "yuv420p"
+
+
+def test_render_blister_gif(tmp_path):
+    progress = []
+    tl = render_blister(
+        _cfg(),
+        tmp_path / "b.gif",
+        AnimationSpec(format="gif", duration_s=1, fps=2, width=320),
+        progress=lambda i, n: progress.append(i),
+    )
+    assert progress == [1, 2] and isinstance(tl, blister.BlisterTimeline)
+    with Image.open(tmp_path / "b.gif") as im:
+        assert im.size == (320, 180)
+
+
+CLI_ARGS = [
+    "blister",
+    "--material",
+    "IM7/8552",
+    "--layup",
+    "0,45,-45,90,90,-45,45,0",
+    "--thickness",
+    "0.152",
+    "--panel",
+    "150x100",
+    "--energy",
+    "10",
+]
+
+
+def test_cli_preview(tmp_path, capsys):
+    rc = main([*CLI_ARGS, "--preview", "--out", str(tmp_path / "b.mp4")])
+    assert rc == 0
+    printed = capsys.readouterr().out.split()
+    assert printed == [str(tmp_path / f"b_t{t}.png") for t in ("0.00", "0.50", "1.00")]
+    for p in printed:
+        with Image.open(p) as im:
+            assert im.size == (1920, 1080)
+
+
+def test_cli_errors(tmp_path, capsys):
+    out = ["--preview", "--out", str(tmp_path / "e.mp4")]
+    assert main([*CLI_ARGS, "--interface", "99", *out]) == 1
+    assert "interface 99 has no delamination" in capsys.readouterr().err
+    assert main([*CLI_ARGS[:-1], "0.3", *out]) == 1
+    assert "below the damage onset" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as exc:
+        main([*CLI_ARGS, "--interface", "-1"])
+    assert exc.value.code == 2
+    assert "must be >= 0" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as exc:
+        main([*CLI_ARGS, "--tier", "fe3d"])
+    assert exc.value.code == 2
+
+
+# ---- Full render (slow) ----------------------------------------------------------------
+
+
+@pytest.mark.slow
+def test_full_10s_1080p_render(tmp_path):
+    needs_ffmpeg()
+    cfg = small_config(layup_deg=[0, 45, -45, 90] * 4, panel=PanelGeometry(150.0, 100.0))
+    path = tmp_path / "blister.mp4"
+    tl = render_blister(cfg, path)
+    info = probe(path)
+    assert info["codec"] == "h264" and (info["width"], info["height"]) == (1920, 1080)
+    assert info["frames"] == 300 and info["fps"] == 30
+    assert len(tl.keyframes) == blister.N_FLAT + blister.N_BUCKLED

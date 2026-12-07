@@ -811,12 +811,15 @@ class _FilmBasis:
     ``(1 - xi^2 - eta^2)^2 P_i(xi) P_j(eta)`` with ``i + j`` of one parity,
     ``memb_x`` and ``memb_y`` the first derivatives of the in-plane
     displacement trial functions ``(1 - xi^2 - eta^2) P_i(xi) P_j(eta)``
-    with ``i + j`` odd, each of shape ``(n_functions, n_points)``."""
+    with ``i + j`` odd, each of shape ``(n_functions, n_points)``.
+    ``xi`` and ``eta`` are the quadrature points."""
 
     weights: np.ndarray
     bend: dict[str, np.ndarray]
     memb_x: np.ndarray
     memb_y: np.ndarray
+    xi: np.ndarray
+    eta: np.ndarray
 
 
 def _ritz_indices(p_x: int, p_y: int) -> list[tuple[int, int]]:
@@ -878,6 +881,8 @@ def _clamped_film_basis(p_x: int, p_y: int, parity: int) -> _FilmBasis:
         bend=bend,
         memb_x=-2.0 * xi * n0 + g * Px[1, ii] * Py[0, jj],
         memb_y=-2.0 * eta * n0 + g * Px[0, ii] * Py[1, jj],
+        xi=xi,
+        eta=eta,
     )
 
 
@@ -939,6 +944,7 @@ class _PostbuckledFilm:
             if mu[0] > best_mu:
                 best_mu = float(mu[0])
                 self._basis, self._f, self._K, self._G = basis, fields, K, G
+                self._degrees, self._parity = (p_x, p_y), parity
                 self._mode = v[:, 0] / math.sqrt(best_mu)  # mode . G . mode = 1
         if best_mu <= 0.0:
             return
@@ -1100,6 +1106,20 @@ class _PostbuckledFilm:
             self._states.append((N_to, c))
             N_from, c_from = N_to, c
         return c_from
+
+    def deflection(self, c: np.ndarray, xi: np.ndarray, eta: np.ndarray) -> np.ndarray:
+        """The deflection (mm) of the Ritz state ``c`` (from :meth:`_state`)
+        at the points ``(xi, eta) = (x'/a, y'/b)`` of the unit disk: the
+        ellipse's frame scaled by its semi-axes. Zero outside the disk;
+        ``xi`` and ``eta`` broadcast together."""
+        p_x, p_y = self._degrees
+        idx = [(i, j) for i, j in _ritz_indices(p_x, p_y) if (i + j) % 2 == self._parity]
+        ii, jj = np.array([i for i, _ in idx]), np.array([j for _, j in idx])
+        X, Y = np.broadcast_arrays(np.asarray(xi, dtype=float), np.asarray(eta, dtype=float))
+        x, y = X.ravel(), Y.ravel()
+        g = np.clip(1.0 - x**2 - y**2, 0.0, None)
+        trial = legendre.legvander(x, p_x)[:, ii] * legendre.legvander(y, p_y)[:, jj]
+        return np.asarray((g * g * (trial @ np.asarray(c, dtype=float))).reshape(X.shape))
 
     def release_rates(self, N: float) -> tuple[float, float]:
         """``(G_a, G_b)`` (N/mm) at the load ``N`` (N/mm): the energy
@@ -1337,6 +1357,22 @@ def _growth_stress_lower_bound(terms: _GrowthTerms, G_c: float) -> float:
     return _strip_growth_film_stress(sigma_c, terms.E_x_film, G_c, terms.h) / terms.k
 
 
+def _growth_film(
+    lam: Laminate, ellipse: DelaminationEllipse, terms: _GrowthTerms
+) -> _PostbuckledFilm:
+    """The post-buckled film whose growth :func:`_growth_from_terms` solves,
+    under the unit film load of ``terms`` (1 along ``terms.axis``; at the
+    laminate stress ``sigma`` the film force is ``sigma * k * h``).
+    ``terms.N_cr`` must be finite."""
+    film_terms = _sublaminate_film(lam, ellipse)
+    assert film_terms is not None  # N_cr is finite
+    D_star, A_sub, a, b, (n_xx, n_yy, n_xy) = film_terms
+    if terms.film_load is not None:
+        # Biaxial (#115): the film load along both axes, 1 along terms.axis.
+        n_xx, n_yy, n_xy = terms.film_load
+    return _PostbuckledFilm(D_star, A_sub, a, b, n_xx, n_yy, n_xy)
+
+
 def _growth_from_terms(
     lam: Laminate,
     ellipse: DelaminationEllipse,
@@ -1354,13 +1390,7 @@ def _growth_from_terms(
         return SublaminateGrowth(
             i, N_cr, N_cr / h, math.inf, math.inf, None, terms.axis, terms.ratio
         )
-    film_terms = _sublaminate_film(lam, ellipse)
-    assert film_terms is not None  # N_cr is finite
-    D_star, A_sub, a, b, (n_xx, n_yy, n_xy) = film_terms
-    if terms.film_load is not None:
-        # Biaxial (#115): the film load along both axes, 1 along terms.axis.
-        n_xx, n_yy, n_xy = terms.film_load
-    film = _PostbuckledFilm(D_star, A_sub, a, b, n_xx, n_yy, n_xy)
+    film = _growth_film(lam, ellipse, terms)
     N_g, axis = film.growth_load(mixed_mode_toughness(lam.material), N_cap=cap_MPa * k * h)
     sigma_g = N_g / h
     return SublaminateGrowth(

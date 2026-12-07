@@ -1,6 +1,6 @@
 """1080p animations of what BVID-FE computes.
 
-Three scenes, each in two steps: ``build_timeline`` runs the model once and
+Four scenes, each in two steps: ``build_timeline`` runs the model once and
 keeps its outputs; ``draw_frame(fig, timeline, t)`` draws the frame at clip
 time ``t`` (0 to 1) without calling the model.
 
@@ -11,6 +11,10 @@ time ``t`` (0 to 1) without calling the model.
 * ``cai-ramp`` (:func:`render_cai_ramp`): the fe3d load ramp of the damaged
   panel to its residual strength, each element coloured by its load ratio
   to local failure (two fe3d solves, then linear scaling).
+* ``blister`` (:func:`render_blister`): the film over the weakest
+  delamination buckling into a blister as the load rises, until its energy
+  release rate reaches the toughness and the delamination grows
+  (semi_analytical's post-buckled film, one solved state per frame).
 
 Every frame carries the citation of BVID-FE and its version in the footer
 (:mod:`bvidfe.citation`). MP4 output needs ffmpeg: ``pip install
@@ -32,6 +36,8 @@ from bvidfe.analysis.config import AnalysisConfig
 from bvidfe.core.geometry import PanelGeometry
 from bvidfe.damage.state import DamageState
 from bvidfe.viz.anim.frame import new_figure, render_rgba, save_png
+from bvidfe.viz.anim.scenes.blister import BlisterTimeline
+from bvidfe.viz.anim.scenes.blister import build_timeline as build_blister
 from bvidfe.viz.anim.scenes.cai_ramp import CaiRampTimeline, RatioKind
 from bvidfe.viz.anim.scenes.cai_ramp import build_timeline as build_cai_ramp
 from bvidfe.viz.anim.scenes.damage_stack import DamageStackTimeline
@@ -55,6 +61,7 @@ SCENES: Dict[str, str] = {
     "energy-sweep": "Damage growing with impact energy, with area, dent and knockdown curves",
     "damage-stack": "Exploded 3D stack of the delaminations, camera orbiting",
     "cai-ramp": "fe3d load ramp to failure, elements coloured by their load ratio",
+    "blister": "The film over a delamination buckling into a blister, until it grows",
 }
 
 # Encoding one 1080p frame on top of drawing it (s): the RGBA buffer piped
@@ -63,6 +70,7 @@ _ENCODE_S_PER_FRAME = 0.04
 
 __all__ = [
     "AnimationSpec",
+    "BlisterTimeline",
     "CaiRampTimeline",
     "DamageStackTimeline",
     "EnergySweepTimeline",
@@ -71,6 +79,7 @@ __all__ = [
     "RenderResult",
     "SCENES",
     "Timeline",
+    "build_blister",
     "build_cai_ramp",
     "build_damage_stack",
     "build_energy_sweep",
@@ -79,6 +88,7 @@ __all__ = [
     "find_ffmpeg",
     "list_animations",
     "preview_frames",
+    "render_blister",
     "render_cai_ramp",
     "render_damage_stack",
     "render_energy_sweep",
@@ -227,5 +237,28 @@ def render_cai_ramp(
     above the fe3d size cap.
     """
     tl = build_cai_ramp(cfg, damage, ratio=ratio)
+    encode_timeline(tl, path, spec, progress)
+    return tl
+
+
+def render_blister(
+    cfg: AnalysisConfig,
+    path: PathLike = "blister.mp4",
+    spec: Optional[AnimationSpec] = None,
+    *,
+    interface_index: Optional[int] = None,
+    progress: Optional[ProgressCallback] = None,
+) -> BlisterTimeline:
+    """Render the blister animation of ``cfg`` to ``path`` and return its
+    timeline.
+
+    The film over the weakest delamination (``interface_index`` to choose
+    another delaminated interface) is semi_analytical's post-buckled film
+    whatever ``cfg.tier``; it is solved at every keyframe stress from zero
+    to the growth stress (about 270 states, a few seconds). Raises
+    ``ValueError`` when there is no delamination or the film does not
+    buckle under the load (e.g. uniaxial tension).
+    """
+    tl = build_blister(cfg, interface_index)
     encode_timeline(tl, path, spec, progress)
     return tl

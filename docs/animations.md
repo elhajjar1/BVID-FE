@@ -1,7 +1,7 @@
 # Animations
 
 BVID-FE renders 1920 × 1080 videos of the damage it predicts, for talks,
-reports and teaching. Three scenes are available:
+reports and teaching. Four scenes are available:
 
 - **Energy sweep**: the delaminations of every interface growing as the
   impact energy rises, beside the damage area, the dent depth and the
@@ -11,6 +11,9 @@ reports and teaching. Three scenes are available:
 - **fe3d load ramp**: the damaged panel loaded to its residual strength in
   the fe3d model, each element coloured by how close it is to failing,
   until the first ply fails.
+- **Delamination blister**: the thin film over the weakest delamination,
+  flat, then buckled into a blister as the load rises, until it releases
+  enough energy for the delamination to grow.
 
 Each is rendered by the `bvidfe-animate` command, from Python, or in the
 Streamlit app's **Animate** tab. The
@@ -189,9 +192,67 @@ a finer mesh is refused before solving, with the fe3d size cap
 (`BVIDFE_FE3D_MAX_DOF`) as for `bvidfe`. Frame time hardly depends on the
 mesh: 0.26 s at 5 and at 2.5 mm, 0.30 s at 5,200 faces.
 
+## Delamination blister
+
+<video src="../animations/blister.mp4" controls autoplay loop muted playsinline width="100%">
+  Delamination blister preview (MP4): docs/animations/blister.mp4
+</video>
+
+*Preview: 1920 × 1080, 30 fps, 10 s, 0.6 MB. The MP4 the command writes is
+about 1.5 MB.*
+
+```bash
+bvidfe-animate blister --material IM7/8552 \
+    --layup 0,45,-45,90,0,45,-45,90,0,45,-45,90,0,45,-45,90 \
+    --thickness 0.152 --panel 150x100 --energy 20 --out blister.mp4
+```
+
+The preview above is that MP4, re-encoded smaller for the web with
+`ffmpeg -i blister.mp4 -c:v libx264 -crf 26 -preset veryslow -tune animation -pix_fmt yuv420p -movflags +faststart -an docs/animations/blister.mp4`.
+The model part takes about 3 s, then about 0.3 s per frame.
+
+In compression the `semi_analytical` tier lets a delamination grow when
+the thinner sublaminate over it, buckled into a blister, releases the
+delamination toughness `G_c` (see [Physics models](physics_models.md#semi-analytical-tier)). The
+clip loads the panel from zero to that growth stress. It shows the
+weakest delamination, the one whose growth stress is lowest and which
+`bvidfe` reports; `--interface N` shows another delaminated interface.
+The film is always `semi_analytical`'s, so `--tier` is not an option. It
+works for an impact or a C-scan, and for a biaxial load. Under uniaxial
+tension no film is compressed, so the command stops with an error that
+says so.
+
+What the frame shows:
+
+- **Left, in 3D**: the film over the delamination on the flat laminate
+  face, the camera turning slowly. Its height is exaggerated by the
+  printed factor; the plan is to scale. The colour is the height, light
+  where the film is flat. The dashed outline is the delamination front,
+  where the film stays clamped; the part the blister hides is not drawn.
+  It turns red when the delamination grows.
+- **Left, below**: a section through the centre along the axis that
+  grows: the film lifting off the rest of the laminate, at true scale
+  unless the axis label says otherwise.
+- **Right**: the energy release rates for growing the major axis (`G_a`)
+  and the minor axis (`G_b`) against `G_c`, the blister's peak height
+  against the film thickness, and the film and the tier's results: the
+  buckling and growth stresses, and the residual strength with the bound
+  that sets it.
+- **Top**: the laminate stress |σx|, rising frame by frame, and the
+  interface.
+
+The clip holds unloaded briefly, rises to the buckling stress with the
+film flat, then follows the buckled film to the growth stress (eased) and
+holds 1.5 s there, the front in red. Each frame draws one of about 270
+solved states of the film, with no interpolation between them.
+
+Where another bound is lower than the growth stress (the Soutis bound,
+on every measured coupon), the frames past it say that the panel fails
+there first; the blister is the model's all the same.
+
 ## In the app
 
-The Streamlit app's **Animate** tab renders the same three scenes from the
+The Streamlit app's **Animate** tab renders the same four scenes from the
 sidebar's configuration, at 1080p:
 
 1. Pick the scene: *Damage vs impact energy* (Impact event mode; the tab
@@ -199,7 +260,9 @@ sidebar's configuration, at 1080p:
    delamination stack* (impact or C-scan) or *fe3d load ramp to first-ply
    failure* (the sidebar config solved with fe3d, on the sidebar's fe3d
    mesh when the tier is fe3d and the 5 mm default otherwise; the same
-   mesh cap as an fe3d run).
+   mesh cap as an fe3d run) or *Delamination blister, buckling to growth*
+   (the weakest delamination of the sidebar config; compression, or a
+   biaxial load that compresses a film).
 2. **Preview stills** runs the model and shows the frames at t = 0, 0.5
    and 1, with an estimate of the render time timed on the server.
 3. **Render 1080p MP4** encodes the 10 s clip with a progress bar, then
@@ -215,7 +278,7 @@ says how to install it; the stills work regardless.
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `--out PATH` | `energy_sweep.mp4`, `damage_stack.mp4`, `cai_ramp.mp4` | Output file. A PNG sequence goes into `<stem>_frames/` (or `PATH` itself when it has no suffix) |
+| `--out PATH` | `energy_sweep.mp4`, `damage_stack.mp4`, `cai_ramp.mp4`, `blister.mp4` | Output file. A PNG sequence goes into `<stem>_frames/` (or `PATH` itself when it has no suffix) |
 | `--format` | `mp4` | `mp4`, `gif` (a preview), `png` (one file per frame) or `auto` (MP4 if ffmpeg is found, else PNG) |
 | `--fps N` | 30 (GIF 12) | Frames per second |
 | `--duration S` | 10 | Clip length in seconds |
@@ -224,6 +287,7 @@ says how to install it; the stills work regardless.
 | `--energy-min`, `--energy-max`, `--n-energies` | see above | The keyframe energies of `energy-sweep` |
 | `--no-intro` | off | `damage-stack` without the assembly intro |
 | `--pointwise` | off | `cai-ramp` coloured by the lowest Gauss point of each element |
+| `--interface N` | the weakest | `blister`: the delaminated interface to show |
 
 The analysis options are those of `bvidfe` (`--material`, `--layup`,
 `--thickness`, `--panel`, `--boundary`, `--loading`,
@@ -239,6 +303,7 @@ energy for `semi_analytical`). Smaller frames render faster.
 ```python
 from bvidfe.viz.anim import (
     AnimationSpec,
+    render_blister,
     render_cai_ramp,
     render_damage_stack,
     render_energy_sweep,
@@ -247,6 +312,7 @@ from bvidfe.viz.anim import (
 render_energy_sweep(config, path="energy_sweep.mp4")
 render_damage_stack(config, path="damage_stack.mp4", spec=AnimationSpec(duration_s=8))
 render_cai_ramp(config, path="cai_ramp.mp4")
+render_blister(config, path="blister.mp4")
 ```
 
 See [Python API → Animations](python_api.md#animations) for the timeline
@@ -272,6 +338,13 @@ and still-preview functions.
   factor printed), so the residual strength and knockdown on the frame are
   `BvidAnalysis(config).run()`'s with `tier="fe3d"`. The deformation and the
   thickness are exaggerated by the printed factors.
+- **The blister is a thin film on a rigid substrate** (Chai & Babcock
+  1985): the rest of the laminate does not deform, and the model has no
+  contact. A long, narrow film can buckle in lobes, some of them into
+  the substrate; the frames draw those in yellow and say so. Its energy
+  release rate is that of a semi-axis growing with the ellipse's shape
+  kept, and the clip stops where growth starts: nothing after it is
+  modelled.
 - **Below the onset energy** the plan view says "below damage onset
   (x.x J)", and so does the stack when there is no delamination.
 - **Biaxial loads** (`--transverse-stress-ratio`, β ≠ 0) carry

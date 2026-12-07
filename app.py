@@ -89,6 +89,7 @@ from bvidfe.viz.plots_2d import (  # noqa: E402
 )
 from bvidfe.viz.plotly_3d import mesh_damage_figure  # noqa: E402
 import bvidfe.viz.anim as anim  # noqa: E402
+from bvidfe.viz.anim.scenes import blister as anim_blister  # noqa: E402
 from bvidfe.viz.anim.scenes import cai_ramp as anim_cai_ramp  # noqa: E402
 from bvidfe.viz.anim.scenes import damage_stack as anim_damage_stack  # noqa: E402
 from bvidfe.viz.anim.scenes import energy_sweep as anim_energy_sweep  # noqa: E402
@@ -2059,6 +2060,7 @@ ANIM_SCENES: dict[str, str] = {
     "Damage vs impact energy": "energy-sweep",
     "Exploded delamination stack": "damage-stack",
     "fe3d load ramp to first-ply failure": "cai-ramp",
+    "Delamination blister, buckling to growth": "blister",
 }
 ANIM_SWEEP_TIERS: list[str] = list(anim_energy_sweep.SUPPORTED_TIERS)
 ANIM_PREVIEW_TIMES = (0.0, 0.5, 1.0)
@@ -2081,6 +2083,8 @@ def _anim_timeline_cached(scene: str, config_json: str) -> anim.Timeline:
         return anim_energy_sweep.build_timeline(cfg)
     if scene == "damage-stack":
         return anim_damage_stack.build_timeline(cfg)
+    if scene == "blister":
+        return anim_blister.build_timeline(cfg)
     return anim_cai_ramp.build_timeline(cfg)
 
 
@@ -2096,6 +2100,8 @@ def _anim_config(scene: str, base: dict, sweep_tier: str) -> tuple[dict | None, 
                 "take a C-scan."
             )
         d["tier"] = sweep_tier
+    elif scene == "blister":
+        d["tier"] = "semi_analytical"  # the film is semi_analytical's
     elif scene == "cai-ramp":
         d["tier"] = "fe3d"
         if d.get("mesh") is None:
@@ -2212,7 +2218,11 @@ with tabs[8]:
             "**fe3d load ramp to first-ply failure**: the damaged panel cut open "
             "through the first element to fail, each element coloured by its load "
             "ratio to local failure as the load rises to the residual strength (the "
-            "sidebar config solved with fe3d: two solves)."
+            "sidebar config solved with fe3d: two solves).\n\n"
+            "**Delamination blister, buckling to growth**: the film over the weakest "
+            "delamination, flat, then buckled into a blister as the load rises, until "
+            "its energy release rate reaches the toughness and the delamination grows "
+            "(semi_analytical's post-buckled film; impact or C-scan, compression)."
         ),
     )
     anim_scene = ANIM_SCENES[anim_label]
@@ -2231,6 +2241,12 @@ with tabs[8]:
         anim_cfg_dict, anim_problem = None, "Complete the sidebar configuration to animate it."
     if anim_problem:
         st.info(anim_problem)
+    if anim_cfg_dict is not None and anim_scene == "blister":
+        st.caption(
+            "semi_analytical's thin film on a rigid substrate (Chai & Babcock), "
+            "followed from buckling to the onset of growth; the residual strength "
+            "can be set by another bound first, and the frames say so."
+        )
     if anim_cfg_dict is not None and anim_scene == "cai-ramp":
         anim_cfg = _config_from_dict(anim_cfg_dict)
         mesh_note = (
