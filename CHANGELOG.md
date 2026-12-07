@@ -42,7 +42,15 @@ All notable changes to BVID-FE are documented in this file.
     states of semi_analytical's post-buckled film, each frame one of
     them. Lobes the model pushes below the substrate (it has no contact)
     are drawn in yellow, with a caveat.
-  - The Streamlit app's new **Animate** tab renders the four scenes from
+  - `tier-comparison` (`render_tier_comparison`): the residual strength
+    against the impact energy, mechanism by mechanism (the empirical
+    Soutis bound, the stress at which the weakest delamination grows, and
+    with `--fe3d-points N` fe3d at a few energies) and tier by tier
+    (`semi_analytical` the lower of the first two, exactly as `run()`
+    computes it). It marks the energies at which the governing mechanism
+    changes and the barely visible range (damaged, the dent below 0.30 mm),
+    both bisected. An empirical run and a growth solve per energy.
+  - The Streamlit app's new **Animate** tab renders the five scenes from
     the sidebar's config at 1080p: preview stills with a render-time
     estimate, then an MP4 with a progress bar, a player and a download
     button; one render at a time per session; the fe3d ramp behind the

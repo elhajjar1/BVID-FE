@@ -1,6 +1,7 @@
 """``bvidfe-animate``: render the BVID-FE animations from the command line.
 
-Four subcommands, ``energy-sweep``, ``damage-stack``, ``cai-ramp`` and ``blister``,
+Five subcommands, ``energy-sweep``, ``damage-stack``, ``cai-ramp``, ``blister`` and
+``tier-comparison``,
 take the analysis options of ``bvidfe`` (``--material``, ``--layup``,
 ``--thickness``, ``--panel``, ``--energy`` or ``--cscan``, ...; ``cai-ramp``
 also the fe3d mesh options ``--in-plane-size`` and ``--elements-per-ply``)
@@ -39,7 +40,7 @@ from bvidfe.cli import (
 from bvidfe.viz.anim.spec import AnimationSpec
 
 PROG = "bvidfe-animate"
-_SUBCOMMANDS = ("energy-sweep", "damage-stack", "cai-ramp", "blister")
+_SUBCOMMANDS = ("energy-sweep", "damage-stack", "cai-ramp", "blister", "tier-comparison")
 
 
 def _non_negative(spec: str) -> float:
@@ -190,6 +191,42 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     _add_output_arguments(bl, "blister.mp4")
     bl.set_defaults(subparser=bl)
+    tc = sub.add_parser(
+        "tier-comparison",
+        help="Residual strength against energy by tier, and the mechanism that sets it",
+        description="The residual strength against the impact energy, mechanism by "
+        "mechanism: the empirical bound (Soutis in compression), the stress at which "
+        "the weakest delamination grows, and optionally fe3d at a few energies; then "
+        "semi_analytical as the lower of the first two, with the energies at which "
+        "the governing mechanism changes and the barely visible range (damaged, the "
+        "dent below 0.30 mm). An empirical run and a growth solve per energy; the "
+        "tier is not an option. The fe3d mesh options apply to --fe3d-points.",
+        formatter_class=_HelpFormatter,
+    )
+    _add_config_arguments(tc, tier=False)
+    g = tc.add_argument_group("tier comparison")
+    g.add_argument(
+        "--energy-max",
+        type=_positive_float,
+        metavar="J",
+        help="Last keyframe energy in J (default: --energy)",
+    )
+    g.add_argument(
+        "--n-energies",
+        type=_positive_int,
+        metavar="N",
+        help="Number of keyframe energies, from half the onset energy (default: 32)",
+    )
+    g.add_argument(
+        "--fe3d-points",
+        type=_non_negative_int,
+        default=0,
+        metavar="N",
+        help="Add fe3d at N energies (energy-max x k / N; two fe3d solves each, "
+        "about 9 s on a 16-ply panel at 5 mm); at most 8",
+    )
+    _add_output_arguments(tc, "tier_comparison.mp4")
+    tc.set_defaults(subparser=tc)
     return p
 
 
@@ -253,13 +290,27 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         args.tier = ["fe3d"]  # the ramp is fe3d's; the mesh options apply
     if args.scene == "blister":
         args.tier = ["semi_analytical"]  # the film is semi_analytical's
+    if args.scene == "tier-comparison":
+        if args.cscan is not None:
+            sub.error("--cscan has no impact energy to sweep; give --energy or --energy-max")
+        if args.energy is None:
+            if args.energy_max is None:
+                sub.error("give --energy or --energy-max (the last energy of the sweep)")
+            args.energy = args.energy_max
+        args.tier = ["fe3d"]  # the mesh options apply to --fe3d-points
     _check_config_args(sub, args)
     spec = _spec(sub, args)
     cfg = _config_from_args(sub, args)
 
     from bvidfe.viz.anim import encode_timeline, preview_frames
     from bvidfe.analysis.fe_tier import FE3DSizeError
-    from bvidfe.viz.anim.scenes import blister, cai_ramp, damage_stack, energy_sweep
+    from bvidfe.viz.anim.scenes import (
+        blister,
+        cai_ramp,
+        damage_stack,
+        energy_sweep,
+        tier_comparison,
+    )
     from bvidfe.viz.anim.timeline import Timeline
 
     tl: Timeline
@@ -275,6 +326,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             tl = damage_stack.build_timeline(cfg, intro=not args.no_intro)
         elif args.scene == "blister":
             tl = blister.build_timeline(cfg, args.interface)
+        elif args.scene == "tier-comparison":
+            tl = tier_comparison.build_timeline(
+                cfg,
+                energy_max=args.energy_max,
+                n_energies=args.n_energies or tier_comparison.DEFAULT_N_ENERGIES,
+                fe3d_points=args.fe3d_points,
+            )
         else:
             tl = cai_ramp.build_timeline(cfg, ratio="pointwise" if args.pointwise else "averaged")
     except (ValueError, FE3DSizeError) as exc:

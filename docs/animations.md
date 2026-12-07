@@ -1,7 +1,7 @@
 # Animations
 
 BVID-FE renders 1920 × 1080 videos of the damage it predicts, for talks,
-reports and teaching. Four scenes are available:
+reports and teaching. Five scenes are available:
 
 - **Energy sweep**: the delaminations of every interface growing as the
   impact energy rises, beside the damage area, the dent depth and the
@@ -14,6 +14,10 @@ reports and teaching. Four scenes are available:
 - **Delamination blister**: the thin film over the weakest delamination,
   flat, then buckled into a blister as the load rises, until it releases
   enough energy for the delamination to grow.
+- **Tier comparison**: the residual strength against the impact energy,
+  mechanism by mechanism and tier by tier, with the energies at which the
+  governing mechanism changes and the range in which the damage is barely
+  visible.
 
 Each is rendered by the `bvidfe-animate` command, from Python, or in the
 Streamlit app's **Animate** tab. The
@@ -250,9 +254,70 @@ Where another bound is lower than the growth stress (the Soutis bound,
 on every measured coupon), the frames past it say that the panel fails
 there first; the blister is the model's all the same.
 
+## Tier comparison
+
+<video src="../animations/tier_comparison.mp4" controls autoplay loop muted playsinline width="100%">
+  Tier comparison preview (MP4): docs/animations/tier_comparison.mp4
+</video>
+
+*Preview: 1920 × 1080, 30 fps, 10 s, 0.3 MB. The MP4 the command writes is
+about 0.6 MB.*
+
+```bash
+bvidfe-animate tier-comparison --material IM7/8552 \
+    --layup 0,45,-45,90,90,-45,45,0 \
+    --thickness 0.152 --panel 150x100 --energy 30 --fe3d-points 4 \
+    --out tier_comparison.mp4
+```
+
+The preview above is that MP4, re-encoded smaller for the web with
+`ffmpeg -i tier_comparison.mp4 -c:v libx264 -crf 26 -preset veryslow -tune animation -pix_fmt yuv420p -movflags +faststart -an docs/animations/tier_comparison.mp4`.
+The model part takes about 17 s for the closed-form tiers on this 8-ply
+panel (10 s on the 16-ply one), plus about 4 s per fe3d point at 5 mm
+(9 s on the 16-ply panel).
+
+The three tiers bound the residual strength by different mechanisms:
+
+- `empirical`: the Soutis bound on the projected damage area (in
+  tension, the fibre-damage hole);
+- `semi_analytical`: the lower of that bound and the stress at which the
+  weakest delamination grows (the buckled film reaching `G_c`, see
+  [Delamination blister](#delamination-blister));
+- `fe3d`: the lower of first-ply failure in the 3D model and the same
+  growth stress.
+
+The clip draws them against the impact energy in that order: the
+empirical bound, the growth stress, the fe3d points (with
+`--fe3d-points N`, at the energies `energy-max × k / N`), then the
+`semi_analytical` tier as the lower of the first two. On this panel
+delamination growth governs just above the onset and the Soutis bound
+from 4.0 J on. On the 16-ply `[0/45/-45/90]4` the Soutis bound governs at
+every energy, so `semi_analytical` equals `empirical` there.
+
+What the frame shows:
+
+- **Left**: the residual strength (MPa, knockdown on the right axis)
+  against the impact energy, the pristine strength dashed. The grey band
+  is the *barely visible* range: damaged, the dent still below the 0.30 mm
+  detectability threshold (`BVID_DENT_THRESHOLD_MM`). The dashed vertical
+  lines are the crossovers, where the governing mechanism changes.
+- **Below the plot**: what sets the `semi_analytical` strength, energy by
+  energy.
+- **Right**: at the frame's energy, the damage area and dent, each
+  mechanism's strength, and each tier's residual strength with the
+  mechanism that sets it.
+
+The keyframes are one `empirical` run and one growth solve per energy:
+`--n-energies` (default 32) from half the onset energy to `--energy-max`
+(default `--energy`), plus the onset. `semi_analytical` is exactly the
+lower of the two, as `run()` computes it. The crossovers and the energy at
+which the dent reaches the threshold are refined by bisection, so every
+number printed is a model output. A C-scan has no energy to sweep; the
+fe3d mesh options apply to the fe3d points.
+
 ## In the app
 
-The Streamlit app's **Animate** tab renders the same four scenes from the
+The Streamlit app's **Animate** tab renders the same five scenes from the
 sidebar's configuration, at 1080p:
 
 1. Pick the scene: *Damage vs impact energy* (Impact event mode; the tab
@@ -260,9 +325,12 @@ sidebar's configuration, at 1080p:
    delamination stack* (impact or C-scan) or *fe3d load ramp to first-ply
    failure* (the sidebar config solved with fe3d, on the sidebar's fe3d
    mesh when the tier is fe3d and the 5 mm default otherwise; the same
-   mesh cap as an fe3d run) or *Delamination blister, buckling to growth*
+   mesh cap as an fe3d run), *Delamination blister, buckling to growth*
    (the weakest delamination of the sidebar config; compression, or a
-   biaxial load that compresses a film).
+   biaxial load that compresses a film) or *Strength by tier, and the
+   mechanism that sets it* (Impact event mode, from half the onset energy
+   to the sidebar's energy; **Add fe3d at 4 energies** adds fe3d, about
+   35 s on a 16-ply panel, under the fe3d mesh cap).
 2. **Preview stills** runs the model and shows the frames at t = 0, 0.5
    and 1, with an estimate of the render time timed on the server.
 3. **Render 1080p MP4** encodes the 10 s clip with a progress bar, then
@@ -278,22 +346,24 @@ says how to install it; the stills work regardless.
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `--out PATH` | `energy_sweep.mp4`, `damage_stack.mp4`, `cai_ramp.mp4`, `blister.mp4` | Output file. A PNG sequence goes into `<stem>_frames/` (or `PATH` itself when it has no suffix) |
+| `--out PATH` | `energy_sweep.mp4`, `damage_stack.mp4`, `cai_ramp.mp4`, `blister.mp4`, `tier_comparison.mp4` | Output file. A PNG sequence goes into `<stem>_frames/` (or `PATH` itself when it has no suffix) |
 | `--format` | `mp4` | `mp4`, `gif` (a preview), `png` (one file per frame) or `auto` (MP4 if ffmpeg is found, else PNG) |
 | `--fps N` | 30 (GIF 12) | Frames per second |
 | `--duration S` | 10 | Clip length in seconds |
 | `--width`, `--height` | 1920 × 1080 (GIF 640 × 360) | Frame size: 16:9, even. Give one, and the other follows |
 | `--preview` | off | Write three stills (t = 0, 0.5 and 1) as `<stem>_t0.00.png` ... instead of the clip |
-| `--energy-min`, `--energy-max`, `--n-energies` | see above | The keyframe energies of `energy-sweep` |
+| `--energy-min`, `--energy-max`, `--n-energies` | see above | The keyframe energies of `energy-sweep` (`tier-comparison`: `--energy-max` and `--n-energies`) |
 | `--no-intro` | off | `damage-stack` without the assembly intro |
 | `--pointwise` | off | `cai-ramp` coloured by the lowest Gauss point of each element |
 | `--interface N` | the weakest | `blister`: the delaminated interface to show |
+| `--fe3d-points N` | 0 | `tier-comparison`: add fe3d at N energies (at most 8) |
 
 The analysis options are those of `bvidfe` (`--material`, `--layup`,
 `--thickness`, `--panel`, `--boundary`, `--loading`,
 `--transverse-stress-ratio`, `--energy` or `--cscan`, `--impactor-*`,
 `--mass`, `--location`; `--tier` for `energy-sweep`, the fe3d mesh
-options `--in-plane-size` and `--elements-per-ply` for `cai-ramp`), with
+options `--in-plane-size` and `--elements-per-ply` for `cai-ramp` and
+`tier-comparison`), with
 the same validation. Rendering takes about 0.2 s per 1080p frame, so about a minute
 for 10 s at 30 fps, plus a few seconds for the analyses (about 0.4 s per
 energy for `semi_analytical`). Smaller frames render faster.
@@ -307,12 +377,14 @@ from bvidfe.viz.anim import (
     render_cai_ramp,
     render_damage_stack,
     render_energy_sweep,
+    render_tier_comparison,
 )
 
 render_energy_sweep(config, path="energy_sweep.mp4")
 render_damage_stack(config, path="damage_stack.mp4", spec=AnimationSpec(duration_s=8))
 render_cai_ramp(config, path="cai_ramp.mp4")
 render_blister(config, path="blister.mp4")
+render_tier_comparison(config, path="tier_comparison.mp4", fe3d_points=4)
 ```
 
 See [Python API → Animations](python_api.md#animations) for the timeline

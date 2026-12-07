@@ -1,6 +1,6 @@
 """1080p animations of what BVID-FE computes.
 
-Four scenes, each in two steps: ``build_timeline`` runs the model once and
+Five scenes, each in two steps: ``build_timeline`` runs the model once and
 keeps its outputs; ``draw_frame(fig, timeline, t)`` draws the frame at clip
 time ``t`` (0 to 1) without calling the model.
 
@@ -15,6 +15,11 @@ time ``t`` (0 to 1) without calling the model.
   delamination buckling into a blister as the load rises, until its energy
   release rate reaches the toughness and the delamination grows
   (semi_analytical's post-buckled film, one solved state per frame).
+* ``tier-comparison`` (:func:`render_tier_comparison`): the residual
+  strength against the impact energy, mechanism by mechanism (the
+  empirical bound, the delamination growth stress, fe3d at a few
+  energies) and tier by tier, with the energies at which the governing
+  mechanism changes and the barely visible range.
 
 Every frame carries the citation of BVID-FE and its version in the footer
 (:mod:`bvidfe.citation`). MP4 output needs ffmpeg: ``pip install
@@ -44,6 +49,8 @@ from bvidfe.viz.anim.scenes.damage_stack import DamageStackTimeline
 from bvidfe.viz.anim.scenes.damage_stack import build_timeline as build_damage_stack
 from bvidfe.viz.anim.scenes.energy_sweep import EnergySweepTimeline
 from bvidfe.viz.anim.scenes.energy_sweep import build_timeline as build_energy_sweep
+from bvidfe.viz.anim.scenes.tier_comparison import TierComparisonTimeline
+from bvidfe.viz.anim.scenes.tier_comparison import build_timeline as build_tier_comparison
 from bvidfe.viz.anim.spec import AnimationSpec
 from bvidfe.viz.anim.timeline import Timeline
 from bvidfe.viz.anim.writer import (
@@ -62,6 +69,7 @@ SCENES: Dict[str, str] = {
     "damage-stack": "Exploded 3D stack of the delaminations, camera orbiting",
     "cai-ramp": "fe3d load ramp to failure, elements coloured by their load ratio",
     "blister": "The film over a delamination buckling into a blister, until it grows",
+    "tier-comparison": "Residual strength against energy by tier, and the mechanism that sets it",
 }
 
 # Encoding one 1080p frame on top of drawing it (s): the RGBA buffer piped
@@ -78,11 +86,13 @@ __all__ = [
     "FFmpegNotFoundError",
     "RenderResult",
     "SCENES",
+    "TierComparisonTimeline",
     "Timeline",
     "build_blister",
     "build_cai_ramp",
     "build_damage_stack",
     "build_energy_sweep",
+    "build_tier_comparison",
     "encode_timeline",
     "estimate_render_seconds",
     "find_ffmpeg",
@@ -92,6 +102,7 @@ __all__ = [
     "render_cai_ramp",
     "render_damage_stack",
     "render_energy_sweep",
+    "render_tier_comparison",
 ]
 
 
@@ -260,5 +271,32 @@ def render_blister(
     buckle under the load (e.g. uniaxial tension).
     """
     tl = build_blister(cfg, interface_index)
+    encode_timeline(tl, path, spec, progress)
+    return tl
+
+
+def render_tier_comparison(
+    cfg: AnalysisConfig,
+    path: PathLike = "tier_comparison.mp4",
+    spec: Optional[AnimationSpec] = None,
+    *,
+    energy_max: Optional[float] = None,
+    n_energies: int = 32,
+    fe3d_points: int = 0,
+    progress: Optional[ProgressCallback] = None,
+) -> TierComparisonTimeline:
+    """Render the tier comparison of ``cfg`` (impact-driven; ``cfg.tier``
+    is not read) to ``path`` and return its timeline.
+
+    One empirical run and one growth solve per keyframe energy, from half
+    the onset energy to ``energy_max`` (default the config's energy);
+    ``fe3d_points`` (0 to 8) adds fe3d runs at ``energy_max * k / n``
+    (two fe3d solves each, on ``cfg.mesh`` or the 5 mm default). The
+    semi_analytical tier is the lower of the empirical bound and the growth
+    stress, as ``run()`` computes it.
+    """
+    tl = build_tier_comparison(
+        cfg, energy_max=energy_max, n_energies=n_energies, fe3d_points=fe3d_points
+    )
     encode_timeline(tl, path, spec, progress)
     return tl
