@@ -413,7 +413,10 @@ and still-preview functions.
 - **The blister is a thin film on a rigid substrate** (Chai & Babcock
   1985): the rest of the laminate does not deform, and the model has no
   contact. A long, narrow film can buckle in lobes, some of them into
-  the substrate; the frames draw those in yellow and say so. Its energy
+  the substrate; the frames draw those in yellow and say so. Contact
+  would raise the growth stress of such a film, by up to about 14% on
+  the films studied (see
+  [Physics models](physics_models.md#semi-analytical-tier)). Its energy
   release rate is that of a semi-axis growing with the ellipse's shape
   kept, and the clip stops where growth starts: nothing after it is
   modelled.

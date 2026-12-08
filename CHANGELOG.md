@@ -100,6 +100,16 @@ All notable changes to BVID-FE are documented in this file.
 
 ### Changed
 
+- Docs: the semi_analytical buckled film's lack of contact with the
+  substrate is documented, with a study of its effect
+  (`docs/physics_models.md`, Semi-analytical tier).
+  - How often: the governing film dips into the substrate on 257 of the
+    374 measured CAI coupons, 232 of them in an antisymmetric mode.
+  - The effect: on six dipping films, contact raised the growth stress by
+    0.6% to 13.7%, so the model is conservative there.
+  - What it changes: no validated result, since the Soutis bound governs
+    every measured coupon.
+  - No model change.
 - The light-surface tokens and categorical colours of the validation plots
   moved to `bvidfe.viz.style` (`SURFACE`, `TEXT`, `CATEGORICAL`, ...), shared
   with the animations; `validation/plot_validation.py` imports them, and its
