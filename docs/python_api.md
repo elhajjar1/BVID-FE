@@ -423,7 +423,7 @@ print(round(k.G_b / f.G_c, 6), round(k.w_max_mm, 3))   # 1.0 0.335
 
 Rendering a clip takes one to two minutes at 1080p (0.2–0.3 s per frame):
 
-<!-- docs-test: skip (renders five videos, about five minutes, and needs ffmpeg) -->
+<!-- docs-test: skip (renders six videos, about six minutes, and needs ffmpeg) -->
 ```python
 import numpy as np
 from bvidfe import load_cscan_json
@@ -433,6 +433,7 @@ from bvidfe.viz.anim import (
     render_cai_ramp,
     render_damage_stack,
     render_energy_sweep,
+    render_tier_comparison,
 )
 
 render_energy_sweep(cfg, energies=np.linspace(2, 40, 80), path="energy_sweep.mp4")
@@ -442,6 +443,7 @@ render_damage_stack(load_cscan_json("examples/sample_cscan.json"),
                     path="cscan_stack.gif", spec=AnimationSpec(format="gif"))
 render_cai_ramp(cfg, path="cai_ramp.mp4")
 render_blister(cfg, path="blister.mp4")
+render_tier_comparison(cfg, path="tier_comparison.mp4", fe3d_points=4)
 ```
 
 - `render_energy_sweep(cfg, energies=None, path="energy_sweep.mp4", spec=None, *, energy_min=None, energy_max=None, n_energies=None, progress=None)`
@@ -468,6 +470,16 @@ render_blister(cfg, path="blister.mp4")
   map the clip time onto them. `ValueError` when there is no
   delamination, `interface_index` is not delaminated, or no film buckles
   under the load (uniaxial tension).
+- `render_tier_comparison(cfg, path="tier_comparison.mp4", spec=None, *, energy_max=None, n_energies=32, fe3d_points=0, progress=None)`
+  and `build_tier_comparison(cfg, *, energy_max=None, n_energies=32, fe3d_points=0)`:
+  the residual strength by mechanism and tier against the impact energy.
+  The timeline (`TierComparisonTimeline`) holds one keyframe per energy
+  (`keyframes`: the empirical bound, the growth stress and its interface,
+  `semi_MPa` and the mechanism that sets it, the damage area and dent),
+  the `crossovers` (J), `visible_J` (where the dent reaches the
+  detectability threshold) and the optional `fe3d` points. `ValueError`
+  for a C-scan config or `fe3d_points` outside 0 to 8; `FE3DSizeError`
+  above the fe3d size cap.
 - `estimate_render_seconds(timeline, spec=None, frame_seconds=None)`: a
   rough wall time for `encode_timeline`, from the scene's measured frame
   time or the `frame_seconds` you timed (the app times its stills).
