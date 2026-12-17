@@ -315,6 +315,31 @@ which the dent reaches the threshold are refined by bisection, so every
 number printed is a model output. A C-scan has no energy to sweep; the
 fe3d mesh options apply to the fe3d points.
 
+## Validation build-up (repository tool)
+
+<video src="../animations/validation.mp4" controls autoplay loop muted playsinline width="100%">
+  Validation build-up preview (MP4): docs/animations/validation.mp4
+</video>
+
+*Preview: 1920 × 1080, 30 fps, 12 s, 0.3 MB.*
+
+For talks, a clip of the validation: predicted against measured residual
+strength, one measured dataset at a time, with the 1:1 line and the ±15%
+band. A table beside it fills in with each dataset's coupon count and
+mean absolute error, then the fe3d points join as open markers. It is a
+script in the repository, not part of the package, because the datasets
+ship with the repository:
+
+```bash
+python validation/animate_validation.py --out validation.mp4
+```
+
+It reads the per-coupon CSV of `validation/plot_validation.py`
+(`docs/validation_plots/validation_points.csv`, or `--points`), so its
+numbers are that run's, the ones in `validation/README.md`. The frames
+carry the same caveats: the gated MAEs are in-sample (`soutis_k_s` is
+fitted to the two gated datasets), and fe3d is qualitative.
+
 ## In the app
 
 The Streamlit app's **Animate** tab renders the same five scenes from the

@@ -68,6 +68,14 @@ All notable changes to BVID-FE are documented in this file.
     [Animations](docs/animations.md), which plays a 1080p preview of each
     scene (`docs/animations/*.mp4`, 0.7–1.7 MB each).
 
+- `validation/animate_validation.py`: a 1080p clip of the validation for
+  talks. It shows predicted against measured residual strength one
+  measured dataset at a time, with the ±15% band and a table of each
+  dataset's coupon count and MAE, then the fe3d points.
+  - It reads the per-coupon CSV of `plot_validation.py`, so its numbers
+    are the validation run's.
+  - Every frame carries the citation.
+  - A preview is on the Animations page.
 - `validation/plot_validation.py`: predicted-against-measured plots for
   every measured coupon, each with the 1:1 line and a ±15% band.
   - Panels: residual strength (closed-form tiers, and fe3d with
