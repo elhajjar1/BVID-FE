@@ -50,7 +50,14 @@ All notable changes to BVID-FE are documented in this file.
     computes it). It marks the energies at which the governing mechanism
     changes and the barely visible range (damaged, the dent below 0.30 mm),
     both bisected. An empirical run and a growth solve per energy.
-  - The Streamlit app's new **Animate** tab renders the five scenes from
+  - `biaxial-envelope` (`render_biaxial_envelope`), experimental and not
+    validated: the failure stress in the (σx, σy) plane, pristine and
+    damaged per tier (`empirical` and `semi_analytical`), traced by a load
+    ray σy/σx from −1 to 1 in tension, then in compression, with each
+    ray's σx, σy and knockdown and a note where the tiers differ.
+    `sweep_transverse_ratios` once per tier and loading (`--n-ratios`,
+    default 21).
+  - The Streamlit app's new **Animate** tab renders the six scenes from
     the sidebar's config at 1080p: preview stills with a render-time
     estimate, then an MP4 with a progress bar, a player and a download
     button; one render at a time per session; the fe3d ramp behind the
@@ -66,7 +73,7 @@ All notable changes to BVID-FE are documented in this file.
   - ffmpeg comes from the new optional extra `anim` (`imageio-ffmpeg`, also
     in `dev`), a system ffmpeg, or `BVIDFE_FFMPEG`. See
     [Animations](docs/animations.md), which plays a 1080p preview of each
-    scene (`docs/animations/*.mp4`, 0.7–1.7 MB each).
+    scene (`docs/animations/*.mp4`, 0.3–1.7 MB each).
 
 - `validation/animate_validation.py`: a 1080p clip of the validation for
   talks. It shows predicted against measured residual strength one

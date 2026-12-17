@@ -138,6 +138,30 @@ def test_fe3d_points_are_run_s():
     assert np.array_equal(tc.fe3d_energies(3.0, 10.0, 4), [5.0, 7.5, 10.0])
 
 
+def test_default_last_energy():
+    cfg = small_config(impact=ImpactEvent(energy_J=10.0))
+    onset = tc.onset_energy_J(cfg)
+    assert tc.default_energy_max(cfg) == 10.0
+    near = small_config(impact=ImpactEvent(energy_J=1.02 * onset))
+    assert tc.default_energy_max(near) == pytest.approx(4.0 * onset)
+    assert tc.energy_grid(near, n_energies=3)[-1] == pytest.approx(4.0 * onset)
+
+
+def test_cli_says_when_the_sweep_does_not_end_at_energy(tmp_path, capsys):
+    onset = tc.onset_energy_J(small_config())
+    out = ["--preview", "--out", str(tmp_path / "n.mp4"), "--n-energies", "2"]
+    assert main([*CLI_ARGS, "--energy", f"{1.02 * onset:.6f}", *out]) == 0
+    err = capsys.readouterr().err
+    assert "is not more than 5% above the onset energy; the sweep ends at 4 x the onset" in err
+
+
+def test_fe3d_points_with_none_above_the_onset_are_refused():
+    cfg = small_config()
+    onset = tc.onset_energy_J(cfg)
+    with pytest.raises(ValueError, match="none of the 1 fe3d energies .* is above the onset"):
+        tc.build_timeline(cfg, energy_max=0.9 * onset, n_energies=2, fe3d_points=1)
+
+
 def test_errors():
     with pytest.raises(ValueError, match="needs an impact-driven config"):
         tc.build_timeline(small_config(impact=None, damage=load_cscan_json(SAMPLE_CSCAN)))
@@ -189,7 +213,7 @@ def test_all_soutis_summary_and_caveats():
     assert any("experimental, not validated" in c for c in fr.find_text(fig, fr.CAVEAT_GID))
     texts = _texts(fig)
     assert any(s.startswith("The Soutis bound governs at every energy") for s in texts)
-    assert "fe3d not run (add --fe3d-points N)" in texts
+    assert "fe3d not run in this clip" in texts
 
 
 def test_tension_names_the_hole_model():

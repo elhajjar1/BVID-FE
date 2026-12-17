@@ -423,7 +423,7 @@ print(round(k.G_b / f.G_c, 6), round(k.w_max_mm, 3))   # 1.0 0.335
 
 Rendering a clip takes one to two minutes at 1080p (0.2–0.3 s per frame):
 
-<!-- docs-test: skip (renders six videos, about six minutes, and needs ffmpeg) -->
+<!-- docs-test: skip (renders seven videos, about seven minutes, and needs ffmpeg) -->
 ```python
 import numpy as np
 from bvidfe import load_cscan_json
@@ -434,6 +434,7 @@ from bvidfe.viz.anim import (
     render_damage_stack,
     render_energy_sweep,
     render_tier_comparison,
+    render_biaxial_envelope,
 )
 
 render_energy_sweep(cfg, energies=np.linspace(2, 40, 80), path="energy_sweep.mp4")
@@ -444,6 +445,7 @@ render_damage_stack(load_cscan_json("examples/sample_cscan.json"),
 render_cai_ramp(cfg, path="cai_ramp.mp4")
 render_blister(cfg, path="blister.mp4")
 render_tier_comparison(cfg, path="tier_comparison.mp4", fe3d_points=4)
+render_biaxial_envelope(cfg, path="biaxial_envelope.mp4")
 ```
 
 - `render_energy_sweep(cfg, energies=None, path="energy_sweep.mp4", spec=None, *, energy_min=None, energy_max=None, n_energies=None, progress=None)`
@@ -480,6 +482,17 @@ render_tier_comparison(cfg, path="tier_comparison.mp4", fe3d_points=4)
   detectability threshold) and the optional `fe3d` points. `ValueError`
   for a C-scan config or `fe3d_points` outside 0 to 8; `FE3DSizeError`
   above the fe3d size cap.
+- `render_biaxial_envelope(cfg, path="biaxial_envelope.mp4", spec=None, *, tiers=("empirical", "semi_analytical"), n_ratios=21, progress=None)`
+  and `build_biaxial_envelope(cfg, tiers=("empirical", "semi_analytical"), *, n_ratios=21)`:
+  the biaxial failure envelope, pristine and damaged (experimental, not
+  validated). `sweep_transverse_ratios` runs once per tier and loading;
+  `cfg.loading`, `cfg.tier` and `cfg.transverse_stress_ratio` are not
+  read. The timeline (`BiaxialEnvelopeTimeline`) holds the `rays` by
+  angle, each with its `loading`, `beta`, the `pristine` failure point,
+  the `damaged` point and `knockdown` per tier (points are signed
+  (σx, σy) in MPa); `angle_at(t)` and `ray_at(t)` give the ray drawn and
+  the ray whose numbers are printed. `ValueError` for `fe3d` or no tier,
+  or `n_ratios` below 3.
 - `estimate_render_seconds(timeline, spec=None, frame_seconds=None)`: a
   rough wall time for `encode_timeline`, from the scene's measured frame
   time or the `frame_seconds` you timed (the app times its stills).

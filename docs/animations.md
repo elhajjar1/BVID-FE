@@ -1,7 +1,7 @@
 # Animations
 
 BVID-FE renders 1920 × 1080 videos of the damage it predicts, for talks,
-reports and teaching. Five scenes are available:
+reports and teaching. Six scenes are available:
 
 - **Energy sweep**: the delaminations of every interface growing as the
   impact energy rises, beside the damage area, the dent depth and the
@@ -18,6 +18,9 @@ reports and teaching. Five scenes are available:
   mechanism by mechanism and tier by tier, with the energies at which the
   governing mechanism changes and the range in which the damage is barely
   visible.
+- **Biaxial envelope** (experimental): the failure stress in the
+  (σx, σy) plane, pristine and damaged, traced by a load ray σy/σx from
+  −1 to 1, first in tension, then in compression.
 
 Each is rendered by the `bvidfe-animate` command, from Python, or in the
 Streamlit app's **Animate** tab. The
@@ -88,7 +91,8 @@ What the frame shows:
 
 The sweep runs one `BvidAnalysis` per keyframe energy: by default 60
 (`empirical`) or 40 (`semi_analytical`) energies from 0.8 × the onset
-energy to `--energy-max` (or `--energy`), plus the onset energy itself.
+energy to `--energy-max` (or `--energy`; when that is not more than 5%
+above the onset, 4 × the onset energy), plus the onset energy itself.
 `--energy-min`, `--energy-max` and `--n-energies` change the grid. The clip
 holds at the first energy, sweeps to the last and holds there. The `fe3d`
 tier is refused: it would solve two finite-element models per energy.
@@ -309,11 +313,65 @@ What the frame shows:
 
 The keyframes are one `empirical` run and one growth solve per energy:
 `--n-energies` (default 32) from half the onset energy to `--energy-max`
-(default `--energy`), plus the onset. `semi_analytical` is exactly the
+(default `--energy`; when that is not more than 5% above the onset, there
+is little damage to compare, so 4 × the onset energy, and the command
+says so), plus the onset. fe3d points that would all fall at or below the
+onset are refused with an error, not left out silently. `semi_analytical` is exactly the
 lower of the two, as `run()` computes it. The crossovers and the energy at
 which the dent reaches the threshold are refined by bisection, so every
 number printed is a model output. A C-scan has no energy to sweep; the
 fe3d mesh options apply to the fe3d points.
+
+## Biaxial envelope
+
+<video src="../animations/biaxial_envelope.mp4" controls autoplay loop muted playsinline width="100%">
+  Biaxial envelope preview (MP4): docs/animations/biaxial_envelope.mp4
+</video>
+
+*Preview: 1920 × 1080, 30 fps, 10 s, 0.3 MB. The MP4 the command writes is
+about 0.5 MB.*
+
+```bash
+bvidfe-animate biaxial-envelope --material IM7/8552 \
+    --layup 0,45,-45,90,0,45,-45,90,0,45,-45,90,0,45,-45,90 \
+    --thickness 0.152 --panel 150x100 --energy 20 \
+    --out biaxial_envelope.mp4
+```
+
+The preview above is that MP4, re-encoded smaller for the web with
+`ffmpeg -i biaxial_envelope.mp4 -c:v libx264 -crf 26 -preset veryslow -tune animation -pix_fmt yuv420p -movflags +faststart -an docs/animations/biaxial_envelope.mp4`.
+
+**Experimental, not validated.** No biaxial residual-strength data
+exist to check this against, and every frame says so. In tension the
+residual strength is TAI, also not validated.
+
+A load ray σy/σx = β turns counterclockwise through the (σx, σy) plane:
+the tension half (σx > 0, β from −1 to 1), then the compression half
+(σx < 0, β from −1 to 1). Along each ray the clip draws the failure
+points of `sweep_transverse_ratios`:
+
+- **pristine** (dashed): the undamaged laminate's, the same for every
+  tier;
+- **damaged**, one curve per tier (`--tiers`, default `empirical` and
+  `semi_analytical`; fe3d would solve four finite-element models per
+  ratio).
+
+The grey sectors, where |σy| > |σx|, are outside the ratio range the
+model takes (β in [−1, 1]); the ray crosses them without data. Beside the
+plot, the frame prints the ray's β and, for the pristine laminate and
+each tier, σx, σy and the knockdown, with a note where the tiers differ.
+On this 16-ply panel at 20 J they agree on every ray but two: in
+compression at β = 0.9 and 1 (near equibiaxial compression) the
+delamination grows before the Soutis bound, and `semi_analytical`'s
+knockdown falls to 0.329 at β = 1, against 0.375 for `empirical`.
+
+The keyframes are `--n-ratios` load ratios per half (default 21), one
+analysis per ratio, tier and half: 84 by default, about 40 s on this
+panel, most of it the `semi_analytical` compression half (a biaxial
+growth solve per ratio). Between two rays only the traced curve is
+interpolated; every number printed is the nearest ray's.
+`--loading` and `--transverse-stress-ratio` are not read, since the
+clip sweeps both. A C-scan (`--cscan`) works as well.
 
 ## Validation build-up (repository tool)
 
@@ -342,7 +400,7 @@ fitted to the two gated datasets), and fe3d is qualitative.
 
 ## In the app
 
-The Streamlit app's **Animate** tab renders the same five scenes from the
+The Streamlit app's **Animate** tab renders the same six scenes from the
 sidebar's configuration, at 1080p:
 
 1. Pick the scene: *Damage vs impact energy* (Impact event mode; the tab
@@ -354,8 +412,11 @@ sidebar's configuration, at 1080p:
    (the weakest delamination of the sidebar config; compression, or a
    biaxial load that compresses a film) or *Strength by tier, and the
    mechanism that sets it* (Impact event mode, from half the onset energy
-   to the sidebar's energy; **Add fe3d at 4 energies** adds fe3d, about
-   35 s on a 16-ply panel, under the fe3d mesh cap).
+   to the sidebar's energy, or 4 × the onset when that energy is not more
+   than 5% above it; **Add fe3d at 4 energies** adds fe3d, about
+   35 s on a 16-ply panel, under the fe3d mesh cap) or *Biaxial failure
+   envelope (experimental)* (both closed-form tiers, 21 ratios per half;
+   the sidebar's loading and transverse ratio are not used).
 2. **Preview stills** runs the model and shows the frames at t = 0, 0.5
    and 1, with an estimate of the render time timed on the server.
 3. **Render 1080p MP4** encodes the 10 s clip with a progress bar, then
@@ -371,7 +432,7 @@ says how to install it; the stills work regardless.
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `--out PATH` | `energy_sweep.mp4`, `damage_stack.mp4`, `cai_ramp.mp4`, `blister.mp4`, `tier_comparison.mp4` | Output file. A PNG sequence goes into `<stem>_frames/` (or `PATH` itself when it has no suffix) |
+| `--out PATH` | `energy_sweep.mp4`, `damage_stack.mp4`, `cai_ramp.mp4`, `blister.mp4`, `tier_comparison.mp4`, `biaxial_envelope.mp4` | Output file. A PNG sequence goes into `<stem>_frames/` (or `PATH` itself when it has no suffix) |
 | `--format` | `mp4` | `mp4`, `gif` (a preview), `png` (one file per frame) or `auto` (MP4 if ffmpeg is found, else PNG) |
 | `--fps N` | 30 (GIF 12) | Frames per second |
 | `--duration S` | 10 | Clip length in seconds |
@@ -382,6 +443,8 @@ says how to install it; the stills work regardless.
 | `--pointwise` | off | `cai-ramp` coloured by the lowest Gauss point of each element |
 | `--interface N` | the weakest | `blister`: the delaminated interface to show |
 | `--fe3d-points N` | 0 | `tier-comparison`: add fe3d at N energies (at most 8) |
+| `--tiers LIST` | `empirical,semi_analytical` | `biaxial-envelope`: the tiers to trace |
+| `--n-ratios N` | 21 | `biaxial-envelope`: load ratios per half, from −1 to 1 (at least 3) |
 
 The analysis options are those of `bvidfe` (`--material`, `--layup`,
 `--thickness`, `--panel`, `--boundary`, `--loading`,
@@ -403,6 +466,7 @@ from bvidfe.viz.anim import (
     render_damage_stack,
     render_energy_sweep,
     render_tier_comparison,
+    render_biaxial_envelope,
 )
 
 render_energy_sweep(config, path="energy_sweep.mp4")
@@ -410,6 +474,7 @@ render_damage_stack(config, path="damage_stack.mp4", spec=AnimationSpec(duration
 render_cai_ramp(config, path="cai_ramp.mp4")
 render_blister(config, path="blister.mp4")
 render_tier_comparison(config, path="tier_comparison.mp4", fe3d_points=4)
+render_biaxial_envelope(config, path="biaxial_envelope.mp4")
 ```
 
 See [Python API → Animations](python_api.md#animations) for the timeline
@@ -447,8 +512,9 @@ and still-preview functions.
   modelled.
 - **Below the onset energy** the plan view says "below damage onset
   (x.x J)", and so does the stack when there is no delamination.
-- **Biaxial loads** (`--transverse-stress-ratio`, β ≠ 0) carry
-  "experimental, not validated" on every frame, and TAI "not validated".
+- **Biaxial loads** (`--transverse-stress-ratio`, β ≠ 0, and the whole
+  biaxial envelope) carry "experimental, not validated" on every frame,
+  and TAI "not validated".
 - **The stack is not to scale through the thickness.** The plies are spread
   apart (the frame gives the factor) and the dent is drawn on the impact
   face only, its depth shortened. In plan, ellipses, panel and impactor are

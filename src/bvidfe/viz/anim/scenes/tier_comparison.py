@@ -248,21 +248,29 @@ def _bisect(lo: float, hi: float, same_as_lo, steps: int = _BISECT_STEPS) -> flo
     return hi
 
 
+def default_energy_max(cfg: AnalysisConfig, onset_J: Optional[float] = None) -> float:
+    """The last energy of the sweep when none is given: the config's
+    energy, or 4 x the onset energy when the config's energy is not more
+    than 5% above the onset (little or no damage to compare)."""
+    check_config(cfg)
+    assert cfg.impact is not None
+    onset = onset_energy_J(cfg) if onset_J is None else onset_J
+    e = float(cfg.impact.energy_J)
+    return e if e > 1.05 * onset else 4.0 * onset
+
+
 def energy_grid(
     cfg: AnalysisConfig,
     energy_max: Optional[float] = None,
     n_energies: int = DEFAULT_N_ENERGIES,
 ) -> np.ndarray:
     """``n_energies`` keyframe energies from half the onset energy to
-    ``energy_max`` (default the config's energy, or 4 x the onset when
-    that is at or below it), plus the onset energy."""
+    ``energy_max``, plus the onset energy. ``energy_max`` defaults to the
+    config's energy, or to 4 x the onset energy when the config's energy is
+    not more than 5% above the onset (:func:`default_energy_max`)."""
     check_config(cfg)
-    assert cfg.impact is not None
     onset = onset_energy_J(cfg)
-    if energy_max is None:
-        hi = cfg.impact.energy_J if cfg.impact.energy_J > 1.05 * onset else 4.0 * onset
-    else:
-        hi = float(energy_max)
+    hi = default_energy_max(cfg, onset) if energy_max is None else float(energy_max)
     lo = START_FRACTION * onset
     if isinstance(n_energies, bool) or not isinstance(n_energies, int) or n_energies < 2:
         raise ValueError(f"n_energies must be an integer >= 2 (got {n_energies!r})")
@@ -352,11 +360,17 @@ def build_timeline(
                 break
         if keys[0].dent_mm >= thr:
             visible = keys[0].energy_J
-        fe3d = (
-            _fe3d_points(cfg, fe3d_energies(onset, float(grid[-1]), fe3d_points))
-            if fe3d_points
-            else ()
-        )
+        fe3d: Tuple[Fe3dPoint, ...] = ()
+        if fe3d_points:
+            fe3d_e = fe3d_energies(onset, float(grid[-1]), fe3d_points)
+            if fe3d_e.size == 0:
+                raise ValueError(
+                    f"none of the {fe3d_points} fe3d energies (the last energy "
+                    f"{float(grid[-1]):.3g} J x k / {fe3d_points}) is above the onset energy, "
+                    f"{onset:.3g} J: there would be no damage to solve; raise the last "
+                    "energy or ask for no fe3d points"
+                )
+            fe3d = _fe3d_points(cfg, fe3d_e)
     return TierComparisonTimeline(
         config=cfg,
         keyframes=tuple(keys),
@@ -706,7 +720,7 @@ def _panel(fig: Figure, tl: TierComparisonTimeline, t: float, cursor: float) -> 
             fig,
             _RIGHT_X,
             max(y + 10, 880.0),
-            "fe3d not run (add --fe3d-points N)",
+            "fe3d not run in this clip",
             fr.CAPTION_PX,
             MUTED,
             ha="left",
