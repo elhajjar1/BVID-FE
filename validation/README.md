@@ -1176,6 +1176,20 @@ for the dent (35 with no measured dent, 3 with none predicted).
 
 ![Predicted against measured](../docs/validation_plots/validation_overview.png)
 
+### Animation for talks
+
+```bash
+python validation/animate_validation.py               # validation.mp4, 1920 x 1080, 12 s
+python validation/animate_validation.py --preview     # three stills
+```
+
+The clip draws the residual-strength panel above one dataset at a time.
+A table beside it fills in with each dataset's coupon count and MAE, and
+the fe3d points come last. It reads the CSV that `plot_validation.py`
+writes, so its numbers are those above. Every frame carries the
+citation of BVID-FE. A preview is on the
+[Animations](../docs/animations.md#validation-build-up-repository-tool) page.
+
 ## Adding a new dataset
 
 1. Create `datasets/<name>.json` with top-level `name`, `kind`

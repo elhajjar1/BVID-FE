@@ -834,7 +834,7 @@ def _tiny_encode(monkeypatch) -> list:
     return asked
 
 
-def test_animate_tab_offers_four_scenes(_no_stats) -> None:
+def test_animate_tab_offers_five_scenes(_no_stats) -> None:
     at = _app_test()
     _no_exception(at)
     scene = at.radio(key="anim_scene")
@@ -843,6 +843,7 @@ def test_animate_tab_offers_four_scenes(_no_stats) -> None:
         "Exploded delamination stack",
         "fe3d load ramp to first-ply failure",
         "Delamination blister, buckling to growth",
+        "Strength by tier, and the mechanism that sets it",
     ]
     assert scene.value == "Damage vs impact energy"
     # The energy sweep picks its own fast tier; nothing runs before a click.
@@ -968,3 +969,45 @@ def test_animate_blister_says_why_it_cannot_animate(_no_stats) -> None:
     _no_exception(at)
     (err,) = [e.value for e in at.error]
     assert err.startswith("Cannot animate this configuration: no delamination grows")
+
+
+def _few_tier_energies(monkeypatch) -> list:
+    """Make the tier comparison build 4 energies; returns the fe3d point
+    counts it was asked for."""
+    from bvidfe.viz.anim.scenes import tier_comparison
+
+    asked: list = []
+    real = tier_comparison.build_timeline
+
+    def _build(cfg, *, fe3d_points=0, **kw):
+        asked.append(fe3d_points)
+        return real(cfg, n_energies=4, fe3d_points=min(fe3d_points, 1))
+
+    monkeypatch.setattr(tier_comparison, "build_timeline", _build)
+    return asked
+
+
+def test_animate_tier_comparison_preview(_no_stats, monkeypatch) -> None:
+    asked = _few_tier_energies(monkeypatch)
+    at = _anim_scene(_app_test(), "Strength by tier, and the mechanism that sets it")
+    assert at.checkbox(key="anim_tier_fe3d").value is False
+    at = _click(at, "Preview stills")
+    _no_exception(at)
+    assert not at.error, [e.value for e in at.error]
+    assert len(at.image) == 3 and asked == [0]
+    scene, config_json = at.session_state["anim_preview"]["key"]
+    assert scene == "tier-comparison" and json.loads(config_json)["tier"] == "empirical"
+    # With fe3d: its own scene id and the fe3d mesh.
+    at.checkbox(key="anim_tier_fe3d").check().run()
+    at = _click(at, "Preview stills")
+    _no_exception(at)
+    assert asked == [0, 4]
+    scene, config_json = at.session_state["anim_preview"]["key"]
+    assert scene == "tier-comparison+fe3d" and json.loads(config_json)["tier"] == "fe3d"
+
+
+def test_animate_tier_comparison_needs_impact_mode(_no_stats) -> None:
+    at = _app_test()
+    at.radio(key="input_mode").set_value("C-scan inspection").run()
+    at = _anim_scene(at, "Strength by tier, and the mechanism that sets it")
+    assert not [b for b in at.button if b.label == "Preview stills"]

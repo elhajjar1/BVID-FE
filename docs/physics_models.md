@@ -598,6 +598,42 @@ Limits, pinned in `tests/analysis/test_blister_energy_release.py`:
 - **Energy derivative.** `G_a` and `G_b` are the derivatives of the
   post-buckled energy, checked by finite differences of re-solved films.
 
+**No contact with the substrate.** The film can deflect into the
+substrate: the model has no contact. Many governing films do, because
+their lowest buckling mode has a lobe on the substrate's side:
+
+- **How often.** On the measured CAI coupons (the 374 compression cases
+  of the validation datasets that delaminate), the governing film dips
+  below the substrate by more than 2% of its peak at growth in 257. In
+  232 the lowest mode is antisymmetric (the odd parity), with two equal
+  and opposite lobes. On the 16- and 8-ply quasi-isotropic IM7/8552
+  panels (3–40 J, β from −1 to 1, compression and tension) 52 of 105
+  films dip, elongated ones whose mode has several lobes along the major
+  axis.
+- **What contact would do.** It only raises the growth stress. A
+  one-off study solved the film on the full Ritz basis (both parities,
+  on a full-disk quadrature) with a one-sided penalty on `w < 0`, stiff
+  enough to leave a dip under 1% of the peak. Without the penalty it
+  reproduces the growth load above to four digits. On six dipping films
+  the growth stress rose by 0.6% to 13.7%:
+  - the 16-ply panel at 30 J, a three-lobe film: +13.7%;
+  - a 32-ply Gonzalez et al. coupon, antisymmetric: +10.4%;
+  - the 8-ply panel at 30 J: +6.2%;
+  - an 8-ply Hasebe et al. coupon, antisymmetric: +4.0%.
+
+  On a film that does not dip it is unchanged. Without contact the
+  model is conservative.
+- **What it changes.** No validated result. The Soutis bound governs
+  every measured coupon, and the growth stress closest to it is 8.4%
+  above it (a Hasebe coupon whose film dips; 12.7% above with contact).
+  On the panels above growth governs at 12 of the 105 points. One of
+  them dips: the 16-ply panel at 10 J in tension with β = −1, an
+  experimental biaxial case, whose growth stress contact would raise by
+  2.3%. So its residual strength would rise by at most that.
+
+The [blister animation](animations.md#delamination-blister) draws the
+lobes below the substrate in yellow and says so.
+
 **Mixed-mode toughness.** `G_c` is the Benzeggagh-Kenane mix
 `G_Ic + (G_IIc − G_Ic)(sin²ψ)^η` at the thin-film phase angle ψ = 52.1°
 (Hutchinson & Suo's value for a film loaded by an edge force alone),
@@ -1538,6 +1574,12 @@ rows equal the runs one by one with four solves for five ratios.
   5.3% MAE with their C-scan areas, `validation/README.md`. On
   the measured TAI dataset it is 3.6% off, partly in-sample; see the
   fe3d TAI item below.
+- **The buckled film has no contact with the substrate.** Many governing
+  films buckle with a lobe into it, and contact would raise their growth
+  stress, by up to about 14% on the films studied: the model is
+  conservative there. It changes no validated result, since the Soutis
+  bound governs every measured coupon. See
+  [No contact with the substrate](#semi-analytical-tier).
 - **Biaxial loading (`transverse_stress_ratio ≠ 0`) is experimental and
   not validated**: no biaxial residual-strength data are known.
   Every tier supports it; the

@@ -42,7 +42,15 @@ All notable changes to BVID-FE are documented in this file.
     states of semi_analytical's post-buckled film, each frame one of
     them. Lobes the model pushes below the substrate (it has no contact)
     are drawn in yellow, with a caveat.
-  - The Streamlit app's new **Animate** tab renders the four scenes from
+  - `tier-comparison` (`render_tier_comparison`): the residual strength
+    against the impact energy, mechanism by mechanism (the empirical
+    Soutis bound, the stress at which the weakest delamination grows, and
+    with `--fe3d-points N` fe3d at a few energies) and tier by tier
+    (`semi_analytical` the lower of the first two, exactly as `run()`
+    computes it). It marks the energies at which the governing mechanism
+    changes and the barely visible range (damaged, the dent below 0.30 mm),
+    both bisected. An empirical run and a growth solve per energy.
+  - The Streamlit app's new **Animate** tab renders the five scenes from
     the sidebar's config at 1080p: preview stills with a render-time
     estimate, then an MP4 with a progress bar, a player and a download
     button; one render at a time per session; the fe3d ramp behind the
@@ -60,6 +68,14 @@ All notable changes to BVID-FE are documented in this file.
     [Animations](docs/animations.md), which plays a 1080p preview of each
     scene (`docs/animations/*.mp4`, 0.7–1.7 MB each).
 
+- `validation/animate_validation.py`: a 1080p clip of the validation for
+  talks. It shows predicted against measured residual strength one
+  measured dataset at a time, with the ±15% band and a table of each
+  dataset's coupon count and MAE, then the fe3d points.
+  - It reads the per-coupon CSV of `plot_validation.py`, so its numbers
+    are the validation run's.
+  - Every frame carries the citation.
+  - A preview is on the Animations page.
 - `validation/plot_validation.py`: predicted-against-measured plots for
   every measured coupon, each with the 1:1 line and a ±15% band.
   - Panels: residual strength (closed-form tiers, and fe3d with
@@ -92,6 +108,16 @@ All notable changes to BVID-FE are documented in this file.
 
 ### Changed
 
+- Docs: the semi_analytical buckled film's lack of contact with the
+  substrate is documented, with a study of its effect
+  (`docs/physics_models.md`, Semi-analytical tier).
+  - How often: the governing film dips into the substrate on 257 of the
+    374 measured CAI coupons, 232 of them in an antisymmetric mode.
+  - The effect: on six dipping films, contact raised the growth stress by
+    0.6% to 13.7%, so the model is conservative there.
+  - What it changes: no validated result, since the Soutis bound governs
+    every measured coupon.
+  - No model change.
 - The light-surface tokens and categorical colours of the validation plots
   moved to `bvidfe.viz.style` (`SURFACE`, `TEXT`, `CATEGORICAL`, ...), shared
   with the animations; `validation/plot_validation.py` imports them, and its

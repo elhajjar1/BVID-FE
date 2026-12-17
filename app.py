@@ -93,6 +93,7 @@ from bvidfe.viz.anim.scenes import blister as anim_blister  # noqa: E402
 from bvidfe.viz.anim.scenes import cai_ramp as anim_cai_ramp  # noqa: E402
 from bvidfe.viz.anim.scenes import damage_stack as anim_damage_stack  # noqa: E402
 from bvidfe.viz.anim.scenes import energy_sweep as anim_energy_sweep  # noqa: E402
+from bvidfe.viz.anim.scenes import tier_comparison as anim_tier_comparison  # noqa: E402
 
 # fe3d stage logs to the terminal running `streamlit run` (idempotent across reruns).
 enable_stderr_logging()
@@ -2061,7 +2062,11 @@ ANIM_SCENES: dict[str, str] = {
     "Exploded delamination stack": "damage-stack",
     "fe3d load ramp to first-ply failure": "cai-ramp",
     "Delamination blister, buckling to growth": "blister",
+    "Strength by tier, and the mechanism that sets it": "tier-comparison",
 }
+# The tier comparison with fe3d at ANIM_FE3D_POINTS energies is its own scene
+# id, so that its timeline is cached apart from the closed-form one.
+ANIM_FE3D_POINTS = 4
 ANIM_SWEEP_TIERS: list[str] = list(anim_energy_sweep.SUPPORTED_TIERS)
 ANIM_PREVIEW_TIMES = (0.0, 0.5, 1.0)
 ANIM_FFMPEG_HELP = (
@@ -2085,6 +2090,9 @@ def _anim_timeline_cached(scene: str, config_json: str) -> anim.Timeline:
         return anim_damage_stack.build_timeline(cfg)
     if scene == "blister":
         return anim_blister.build_timeline(cfg)
+    if scene.startswith("tier-comparison"):
+        n_fe3d = ANIM_FE3D_POINTS if scene.endswith("+fe3d") else 0
+        return anim_tier_comparison.build_timeline(cfg, fe3d_points=n_fe3d)
     return anim_cai_ramp.build_timeline(cfg)
 
 
@@ -2102,6 +2110,18 @@ def _anim_config(scene: str, base: dict, sweep_tier: str) -> tuple[dict | None, 
         d["tier"] = sweep_tier
     elif scene == "blister":
         d["tier"] = "semi_analytical"  # the film is semi_analytical's
+    elif scene.startswith("tier-comparison"):
+        if d.get("impact") is None:
+            return None, (
+                "The tier comparison sweeps the impact energy, so it needs **Impact "
+                "event** mode in the sidebar."
+            )
+        d["tier"] = "fe3d" if scene.endswith("+fe3d") else "empirical"
+        if scene.endswith("+fe3d") and d.get("mesh") is None:
+            d["mesh"] = {
+                "elements_per_ply": MeshParams().elements_per_ply,
+                "in_plane_size_mm": MeshParams().in_plane_size_mm,
+            }
     elif scene == "cai-ramp":
         d["tier"] = "fe3d"
         if d.get("mesh") is None:
@@ -2117,7 +2137,7 @@ def _anim_file_name(scene: str, cfg: AnalysisConfig) -> str:
     material = "".join(ch if ch.isalnum() else "-" for ch in str(cfg.material))
     what = f"{cfg.impact.energy_J:g}J" if cfg.impact is not None else "cscan"
     parts = [scene, material, f"{len(cfg.layup_deg)}ply", what, cfg.loading[:4]]
-    if scene != "damage-stack":
+    if scene not in ("damage-stack",) and not scene.startswith("tier-comparison"):
         parts.append("fe3d" if scene == "cai-ramp" else cfg.tier)
     if cfg.transverse_stress_ratio != 0:
         parts.append(f"beta{cfg.transverse_stress_ratio:+g}")
@@ -2222,10 +2242,24 @@ with tabs[8]:
             "**Delamination blister, buckling to growth**: the film over the weakest "
             "delamination, flat, then buckled into a blister as the load rises, until "
             "its energy release rate reaches the toughness and the delamination grows "
-            "(semi_analytical's post-buckled film; impact or C-scan, compression)."
+            "(semi_analytical's post-buckled film; impact or C-scan, compression).\n\n"
+            "**Strength by tier, and the mechanism that sets it**: the residual "
+            "strength against the impact energy, mechanism by mechanism (the Soutis "
+            "bound, the delamination growth stress, optionally fe3d at four energies) "
+            "and tier by tier, with the energies at which the governing mechanism "
+            "changes and the barely visible range (Impact event mode)."
         ),
     )
     anim_scene = ANIM_SCENES[anim_label]
+    if anim_scene == "tier-comparison" and st.checkbox(
+        f"Add fe3d at {ANIM_FE3D_POINTS} energies",
+        key="anim_tier_fe3d",
+        help=(
+            f"{ANIM_FE3D_POINTS} fe3d runs (two solves each, on the sidebar's fe3d mesh "
+            "or the 5 mm default): about 35 s on a 16-ply panel."
+        ),
+    ):
+        anim_scene = "tier-comparison+fe3d"
     anim_sweep_tier = "empirical"
     if anim_scene == "energy-sweep":
         anim_sweep_tier = st.selectbox(
@@ -2247,6 +2281,9 @@ with tabs[8]:
             "followed from buckling to the onset of growth; the residual strength "
             "can be set by another bound first, and the frames say so."
         )
+    if anim_cfg_dict is not None and anim_scene == "tier-comparison+fe3d":
+        if _fe3d_mesh_too_big(_config_from_dict(anim_cfg_dict)):
+            anim_cfg_dict = None
     if anim_cfg_dict is not None and anim_scene == "cai-ramp":
         anim_cfg = _config_from_dict(anim_cfg_dict)
         mesh_note = (
