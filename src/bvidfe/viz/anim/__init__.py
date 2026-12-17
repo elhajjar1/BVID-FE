@@ -1,6 +1,6 @@
 """1080p animations of what BVID-FE computes.
 
-Five scenes, each in two steps: ``build_timeline`` runs the model once and
+Six scenes, each in two steps: ``build_timeline`` runs the model once and
 keeps its outputs; ``draw_frame(fig, timeline, t)`` draws the frame at clip
 time ``t`` (0 to 1) without calling the model.
 
@@ -20,6 +20,10 @@ time ``t`` (0 to 1) without calling the model.
   empirical bound, the delamination growth stress, fe3d at a few
   energies) and tier by tier, with the energies at which the governing
   mechanism changes and the barely visible range.
+* ``biaxial-envelope`` (:func:`render_biaxial_envelope`): the biaxial
+  failure envelope, pristine and damaged, traced by a load ray
+  ``sigma_y / sigma_x`` from -1 to 1 in tension and in compression.
+  Experimental, not validated (no biaxial residual-strength data).
 
 Every frame carries the citation of BVID-FE and its version in the footer
 (:mod:`bvidfe.citation`). MP4 output needs ffmpeg: ``pip install
@@ -41,6 +45,8 @@ from bvidfe.analysis.config import AnalysisConfig
 from bvidfe.core.geometry import PanelGeometry
 from bvidfe.damage.state import DamageState
 from bvidfe.viz.anim.frame import new_figure, render_rgba, save_png
+from bvidfe.viz.anim.scenes.biaxial_envelope import BiaxialEnvelopeTimeline
+from bvidfe.viz.anim.scenes.biaxial_envelope import build_timeline as build_biaxial_envelope
 from bvidfe.viz.anim.scenes.blister import BlisterTimeline
 from bvidfe.viz.anim.scenes.blister import build_timeline as build_blister
 from bvidfe.viz.anim.scenes.cai_ramp import CaiRampTimeline, RatioKind
@@ -70,6 +76,7 @@ SCENES: Dict[str, str] = {
     "cai-ramp": "fe3d load ramp to failure, elements coloured by their load ratio",
     "blister": "The film over a delamination buckling into a blister, until it grows",
     "tier-comparison": "Residual strength against energy by tier, and the mechanism that sets it",
+    "biaxial-envelope": "Biaxial failure envelope, pristine and damaged (experimental)",
 }
 
 # Encoding one 1080p frame on top of drawing it (s): the RGBA buffer piped
@@ -78,6 +85,7 @@ _ENCODE_S_PER_FRAME = 0.04
 
 __all__ = [
     "AnimationSpec",
+    "BiaxialEnvelopeTimeline",
     "BlisterTimeline",
     "CaiRampTimeline",
     "DamageStackTimeline",
@@ -88,6 +96,7 @@ __all__ = [
     "SCENES",
     "TierComparisonTimeline",
     "Timeline",
+    "build_biaxial_envelope",
     "build_blister",
     "build_cai_ramp",
     "build_damage_stack",
@@ -98,6 +107,7 @@ __all__ = [
     "find_ffmpeg",
     "list_animations",
     "preview_frames",
+    "render_biaxial_envelope",
     "render_blister",
     "render_cai_ramp",
     "render_damage_stack",
@@ -298,5 +308,29 @@ def render_tier_comparison(
     tl = build_tier_comparison(
         cfg, energy_max=energy_max, n_energies=n_energies, fe3d_points=fe3d_points
     )
+    encode_timeline(tl, path, spec, progress)
+    return tl
+
+
+def render_biaxial_envelope(
+    cfg: AnalysisConfig,
+    path: PathLike = "biaxial_envelope.mp4",
+    spec: Optional[AnimationSpec] = None,
+    *,
+    tiers: Sequence[str] = ("empirical", "semi_analytical"),
+    n_ratios: int = 21,
+    progress: Optional[ProgressCallback] = None,
+) -> BiaxialEnvelopeTimeline:
+    """Render the biaxial failure envelope of ``cfg`` to ``path`` and return
+    its timeline. **Experimental, not validated.**
+
+    :func:`~bvidfe.sweep.parametric_sweep.sweep_transverse_ratios` runs once
+    per tier (``empirical`` and/or ``semi_analytical``; ``fe3d`` is
+    refused) and loading, over ``n_ratios`` ratios from -1 to 1;
+    ``cfg.loading``, ``cfg.tier`` and ``cfg.transverse_stress_ratio`` are
+    not read. The semi_analytical compression half solves a biaxial growth
+    per ratio (about 30 s at 21 ratios).
+    """
+    tl = build_biaxial_envelope(cfg, tiers, n_ratios=n_ratios)
     encode_timeline(tl, path, spec, progress)
     return tl

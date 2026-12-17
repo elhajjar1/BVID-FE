@@ -1,7 +1,7 @@
 """``bvidfe-animate``: render the BVID-FE animations from the command line.
 
-Five subcommands, ``energy-sweep``, ``damage-stack``, ``cai-ramp``, ``blister`` and
-``tier-comparison``,
+Six subcommands, ``energy-sweep``, ``damage-stack``, ``cai-ramp``, ``blister``,
+``tier-comparison`` and ``biaxial-envelope``,
 take the analysis options of ``bvidfe`` (``--material``, ``--layup``,
 ``--thickness``, ``--panel``, ``--energy`` or ``--cscan``, ...; ``cai-ramp``
 also the fe3d mesh options ``--in-plane-size`` and ``--elements-per-ply``)
@@ -18,6 +18,8 @@ Examples::
         --thickness 0.152 --panel 150x100 --energy 20 --in-plane-size 5 --out ramp.mp4
     bvidfe-animate blister --material IM7/8552 --layup 0,45,-45,90,90,-45,45,0 \\
         --thickness 0.152 --panel 150x100 --energy 20 --out blister.mp4
+    bvidfe-animate biaxial-envelope --material IM7/8552 --layup 0,45,-45,90,90,-45,45,0 \\
+        --thickness 0.152 --panel 150x100 --energy 20 --out envelope.mp4
 """
 
 from __future__ import annotations
@@ -40,7 +42,14 @@ from bvidfe.cli import (
 from bvidfe.viz.anim.spec import AnimationSpec
 
 PROG = "bvidfe-animate"
-_SUBCOMMANDS = ("energy-sweep", "damage-stack", "cai-ramp", "blister", "tier-comparison")
+_SUBCOMMANDS = (
+    "energy-sweep",
+    "damage-stack",
+    "cai-ramp",
+    "blister",
+    "tier-comparison",
+    "biaxial-envelope",
+)
 
 
 def _non_negative(spec: str) -> float:
@@ -229,7 +238,52 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     _add_output_arguments(tc, "tier_comparison.mp4")
     tc.set_defaults(subparser=tc)
+    be = sub.add_parser(
+        "biaxial-envelope",
+        help="Biaxial failure envelope, pristine and damaged (experimental)",
+        description="The biaxial failure envelope in the (sigma_x, sigma_y) plane, "
+        "traced by a load ray sigma_y / sigma_x from -1 to 1: the tension half, "
+        "then the compression half, the pristine laminate's and the damaged "
+        "panel's for each tier. Experimental and not validated: no biaxial "
+        "residual-strength data exist. One analysis per ratio, tier and half; "
+        "--loading and --transverse-stress-ratio are not read (the clip sweeps "
+        "both).",
+        formatter_class=_HelpFormatter,
+    )
+    _add_config_arguments(be, tier=False, mesh=False)
+    g = be.add_argument_group("biaxial envelope")
+    g.add_argument(
+        "--tiers",
+        type=_envelope_tiers,
+        default=None,
+        metavar="LIST",
+        help="Comma-separated tiers to trace: empirical, semi_analytical or both "
+        "(default: both; the semi_analytical compression half solves a biaxial "
+        "growth per ratio, about 30 s at 21 ratios)",
+    )
+    g.add_argument(
+        "--n-ratios",
+        type=_positive_int,
+        default=None,
+        metavar="N",
+        help="Number of load ratios per half, from -1 to 1, at least 3 (default: 21)",
+    )
+    _add_output_arguments(be, "biaxial_envelope.mp4")
+    be.set_defaults(subparser=be)
     return p
+
+
+def _envelope_tiers(spec: str) -> List[str]:
+    from bvidfe.viz.anim.scenes.biaxial_envelope import SUPPORTED_TIERS
+
+    tiers = [s.strip() for s in spec.split(",") if s.strip()]
+    bad = [s for s in tiers if s not in SUPPORTED_TIERS]
+    if not tiers or bad:
+        raise argparse.ArgumentTypeError(
+            f"expected some of {', '.join(SUPPORTED_TIERS)}, comma-separated (got {spec!r}); "
+            "fe3d would solve four finite-element models per ratio"
+        )
+    return list(dict.fromkeys(tiers))
 
 
 def _non_negative_int(spec: str) -> int:
@@ -307,6 +361,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     from bvidfe.viz.anim import encode_timeline, preview_frames
     from bvidfe.analysis.fe_tier import FE3DSizeError
     from bvidfe.viz.anim.scenes import (
+        biaxial_envelope,
         blister,
         cai_ramp,
         damage_stack,
@@ -328,6 +383,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             tl = damage_stack.build_timeline(cfg, intro=not args.no_intro)
         elif args.scene == "blister":
             tl = blister.build_timeline(cfg, args.interface)
+        elif args.scene == "biaxial-envelope":
+            tl = biaxial_envelope.build_timeline(
+                cfg,
+                args.tiers or biaxial_envelope.SUPPORTED_TIERS,
+                n_ratios=args.n_ratios or biaxial_envelope.DEFAULT_N_RATIOS,
+            )
         elif args.scene == "tier-comparison":
             if args.energy_max is None:
                 assert cfg.impact is not None  # --cscan is refused above

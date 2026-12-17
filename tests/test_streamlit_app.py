@@ -834,7 +834,7 @@ def _tiny_encode(monkeypatch) -> list:
     return asked
 
 
-def test_animate_tab_offers_five_scenes(_no_stats) -> None:
+def test_animate_tab_offers_six_scenes(_no_stats) -> None:
     at = _app_test()
     _no_exception(at)
     scene = at.radio(key="anim_scene")
@@ -844,6 +844,7 @@ def test_animate_tab_offers_five_scenes(_no_stats) -> None:
         "fe3d load ramp to first-ply failure",
         "Delamination blister, buckling to growth",
         "Strength by tier, and the mechanism that sets it",
+        "Biaxial failure envelope (experimental)",
     ]
     assert scene.value == "Damage vs impact energy"
     # The energy sweep picks its own fast tier; nothing runs before a click.
@@ -1004,6 +1005,38 @@ def test_animate_tier_comparison_preview(_no_stats, monkeypatch) -> None:
     assert asked == [0, 4]
     scene, config_json = at.session_state["anim_preview"]["key"]
     assert scene == "tier-comparison+fe3d" and json.loads(config_json)["tier"] == "fe3d"
+
+
+def test_animate_biaxial_envelope_preview(_no_stats, monkeypatch) -> None:
+    """The envelope sweeps the loading and the ratio: whatever the sidebar's,
+    the timeline is built from one config (one cache entry)."""
+    from bvidfe.viz.anim.scenes import biaxial_envelope
+
+    asked: list = []
+    real = biaxial_envelope.build_timeline
+
+    def _build(cfg, *args, **kw):
+        asked.append((cfg.tier, cfg.loading, cfg.transverse_stress_ratio))
+        return real(cfg, n_ratios=3)
+
+    monkeypatch.setattr(biaxial_envelope, "build_timeline", _build)
+    at = _anim_scene(
+        _app_test({"ld": "tension", "tr": "0.5"}), "Biaxial failure envelope (experimental)"
+    )
+    assert any("not validated" in c.value for c in at.caption)
+    at = _click(at, "Preview stills")
+    _no_exception(at)
+    assert not at.error, [e.value for e in at.error]
+    assert len(at.image) == 3
+    assert asked == [("empirical", "compression", 0.0)]
+    scene, config_json = at.session_state["anim_preview"]["key"]
+    d = json.loads(config_json)
+    assert scene == "biaxial-envelope"
+    assert (d["tier"], d["loading"], d["transverse_stress_ratio"]) == (
+        "empirical",
+        "compression",
+        0,
+    )
 
 
 def test_animate_tier_comparison_needs_impact_mode(_no_stats) -> None:

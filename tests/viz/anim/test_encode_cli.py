@@ -83,6 +83,7 @@ def test_render_functions_return_the_timeline(tmp_path):
         "cai-ramp",
         "blister",
         "tier-comparison",
+        "biaxial-envelope",
     }
 
 

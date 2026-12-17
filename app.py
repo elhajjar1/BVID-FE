@@ -89,6 +89,7 @@ from bvidfe.viz.plots_2d import (  # noqa: E402
 )
 from bvidfe.viz.plotly_3d import mesh_damage_figure  # noqa: E402
 import bvidfe.viz.anim as anim  # noqa: E402
+from bvidfe.viz.anim.scenes import biaxial_envelope as anim_biaxial_envelope  # noqa: E402
 from bvidfe.viz.anim.scenes import blister as anim_blister  # noqa: E402
 from bvidfe.viz.anim.scenes import cai_ramp as anim_cai_ramp  # noqa: E402
 from bvidfe.viz.anim.scenes import damage_stack as anim_damage_stack  # noqa: E402
@@ -2063,6 +2064,7 @@ ANIM_SCENES: dict[str, str] = {
     "fe3d load ramp to first-ply failure": "cai-ramp",
     "Delamination blister, buckling to growth": "blister",
     "Strength by tier, and the mechanism that sets it": "tier-comparison",
+    "Biaxial failure envelope (experimental)": "biaxial-envelope",
 }
 # The tier comparison with fe3d at ANIM_FE3D_POINTS energies is its own scene
 # id, so that its timeline is cached apart from the closed-form one.
@@ -2093,6 +2095,8 @@ def _anim_timeline_cached(scene: str, config_json: str) -> anim.Timeline:
     if scene.startswith("tier-comparison"):
         n_fe3d = ANIM_FE3D_POINTS if scene.endswith("+fe3d") else 0
         return anim_tier_comparison.build_timeline(cfg, fe3d_points=n_fe3d)
+    if scene == "biaxial-envelope":
+        return anim_biaxial_envelope.build_timeline(cfg)
     return anim_cai_ramp.build_timeline(cfg)
 
 
@@ -2122,6 +2126,12 @@ def _anim_config(scene: str, base: dict, sweep_tier: str) -> tuple[dict | None, 
                 "elements_per_ply": MeshParams().elements_per_ply,
                 "in_plane_size_mm": MeshParams().in_plane_size_mm,
             }
+    elif scene == "biaxial-envelope":
+        # The clip sweeps the loading and the ratio, for both closed-form
+        # tiers: one timeline whatever the sidebar's choices.
+        d["tier"] = "empirical"
+        d["loading"] = "compression"
+        d["transverse_stress_ratio"] = 0.0
     elif scene == "cai-ramp":
         d["tier"] = "fe3d"
         if d.get("mesh") is None:
@@ -2136,10 +2146,14 @@ def _anim_file_name(scene: str, cfg: AnalysisConfig) -> str:
     """``bvidfe_<scene>_<material>_<n>ply_<energy or cscan>_<load>[_<tier>].mp4``."""
     material = "".join(ch if ch.isalnum() else "-" for ch in str(cfg.material))
     what = f"{cfg.impact.energy_J:g}J" if cfg.impact is not None else "cscan"
-    parts = [scene, material, f"{len(cfg.layup_deg)}ply", what, cfg.loading[:4]]
-    if scene not in ("damage-stack",) and not scene.startswith("tier-comparison"):
+    parts = [scene, material, f"{len(cfg.layup_deg)}ply", what]
+    if scene != "biaxial-envelope":  # it sweeps the loading and the ratio
+        parts.append(cfg.loading[:4])
+    if scene not in ("damage-stack", "biaxial-envelope") and not scene.startswith(
+        "tier-comparison"
+    ):
         parts.append("fe3d" if scene == "cai-ramp" else cfg.tier)
-    if cfg.transverse_stress_ratio != 0:
+    if cfg.transverse_stress_ratio != 0 and scene != "biaxial-envelope":
         parts.append(f"beta{cfg.transverse_stress_ratio:+g}")
     name = "_".join(["bvidfe", *parts])
     return "".join(ch if ch.isalnum() or ch in "-_+." else "-" for ch in name) + ".mp4"
@@ -2247,7 +2261,12 @@ with tabs[8]:
             "strength against the impact energy, mechanism by mechanism (the Soutis "
             "bound, the delamination growth stress, optionally fe3d at four energies) "
             "and tier by tier, with the energies at which the governing mechanism "
-            "changes and the barely visible range (Impact event mode)."
+            "changes and the barely visible range (Impact event mode).\n\n"
+            "**Biaxial failure envelope (experimental)**: the failure stress in the "
+            "(σx, σy) plane, pristine and damaged, empirical and semi_analytical, "
+            "traced by a load ray σy/σx from −1 to 1 in tension and in compression "
+            "(the sidebar's loading and transverse ratio are not used). Not "
+            "validated: there are no biaxial residual-strength data."
         ),
     )
     anim_scene = ANIM_SCENES[anim_label]
@@ -2280,6 +2299,12 @@ with tabs[8]:
             "semi_analytical's thin film on a rigid substrate (Chai & Babcock), "
             "followed from buckling to the onset of growth; the residual strength "
             "can be set by another bound first, and the frames say so."
+        )
+    if anim_cfg_dict is not None and anim_scene == "biaxial-envelope":
+        st.caption(
+            "Experimental and not validated (no biaxial residual-strength data). "
+            "84 closed-form analyses, 21 ratios per half and tier; the semi_analytical "
+            "compression half solves a biaxial growth per ratio, about 45 s in all."
         )
     if anim_cfg_dict is not None and anim_scene == "tier-comparison+fe3d":
         if _fe3d_mesh_too_big(_config_from_dict(anim_cfg_dict)):
