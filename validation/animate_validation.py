@@ -41,6 +41,8 @@ from bvidfe.viz.style import BAND, CATEGORICAL, GRID, MUTED, SURFACE, TEXT, TEXT
 HERE = Path(__file__).resolve().parent
 DEFAULT_POINTS = HERE.parent / "docs" / "validation_plots" / "validation_points.csv"
 BAND_PCT = 15.0
+# A coupon's key in the CSV: the same in every tier's rows of it.
+COUPON_KEY = ("note", "energy_J", "measured_MPa")
 
 # Order of appearance, label, colour and marker (the colours and markers of
 # validation/plot_validation.py), and whether the validation gates it.
@@ -71,7 +73,7 @@ class DatasetPoints:
     gated: bool
     measured: np.ndarray
     predicted: np.ndarray
-    fe3d: Optional[np.ndarray]  # aligned with measured, or None
+    fe3d: Optional[np.ndarray]  # aligned with measured (NaN: not run), or None
 
     @property
     def n(self) -> int:
@@ -82,8 +84,20 @@ class DatasetPoints:
         return mae_pct(self.predicted, self.measured)
 
     @property
+    def n_fe3d(self) -> int:
+        return 0 if self.fe3d is None else int(np.isfinite(self.fe3d).sum())
+
+    @property
     def mae_fe3d(self) -> Optional[float]:
-        return None if self.fe3d is None else mae_pct(self.fe3d, self.measured)
+        """The fe3d MAE over the coupons it was run on."""
+        if self.fe3d is None:
+            return None
+        ok = np.isfinite(self.fe3d)
+        return mae_pct(self.fe3d[ok], self.measured[ok])
+
+
+def _key(row: pd.Series) -> tuple:
+    return tuple(row[k] for k in COUPON_KEY)
 
 
 def load_points(path: Path = DEFAULT_POINTS) -> Tuple[DatasetPoints, ...]:
@@ -96,11 +110,13 @@ def load_points(path: Path = DEFAULT_POINTS) -> Tuple[DatasetPoints, ...]:
         if emp.empty:
             continue
         order = np.argsort(emp["measured_MPa"].to_numpy(float), kind="stable")
-        fe = df[(df["dataset"] == name) & (df["tier"] == "fe3d")].reset_index(drop=True)
+        fe = df[(df["dataset"] == name) & (df["tier"] == "fe3d")]
         fe3d = None
-        if len(fe) == len(emp):
-            # The two tiers' rows are the same coupons in the same order.
-            fe3d = fe["predicted_MPa"].to_numpy(float)[order]
+        if len(fe):
+            # Each fe3d row matched to its coupon by key, whatever the
+            # rows' order; NaN where fe3d was not run on a coupon.
+            by_key = {_key(r): float(r["predicted_MPa"]) for _, r in fe.iterrows()}
+            fe3d = np.array([by_key.get(_key(r), np.nan) for _, r in emp.iterrows()])[order]
         out.append(
             DatasetPoints(
                 name=name,
@@ -250,9 +266,10 @@ def _plot(fig: Figure, tl: ValidationTimeline, t: float) -> None:
             )
         if fe > 0 and d.fe3d is not None:
             m = int(math.ceil(fe * d.n - 1e-9))
+            ok = np.isfinite(d.fe3d[:m])
             ax.plot(
-                d.measured[:m],
-                d.fe3d[:m],
+                d.measured[:m][ok],
+                d.fe3d[:m][ok],
                 linestyle="none",
                 marker=d.marker,
                 markersize=fr.pt(15),
@@ -314,6 +331,10 @@ def _table(fig: Figure, tl: ValidationTimeline, t: float) -> None:
                 ha="right",
                 weight="bold",
             )
+            if d.n_fe3d < d.n:
+                fr.text_px(
+                    fig, col_fe, y + 26, f"{d.n_fe3d} of {d.n}", fr.CAPTION_PX, TEXT_2, ha="right"
+                )
         elif fe_on:
             fr.text_px(fig, col_fe, y, "not run", fr.CAPTION_PX + 2, MUTED, ha="right")
         y += 70

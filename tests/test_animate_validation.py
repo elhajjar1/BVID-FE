@@ -120,3 +120,27 @@ def test_unknown_csv_is_refused(av, tmp_path):
     ).to_csv(p, index=False)
     with pytest.raises(ValueError, match="no empirical rows of a known dataset"):
         av.load_points(p)
+
+
+def test_fe3d_rows_are_matched_by_coupon_not_by_row(av, tmp_path):
+    """A partial, reordered fe3d set pairs each prediction with its own
+    coupon, and the MAE covers the coupons fe3d ran on."""
+    df = pd.read_csv(av.DEFAULT_POINTS)
+    full = {d.name: d for d in av.load_points(av.DEFAULT_POINTS)}
+    fe = df[(df.dataset == "ncamp_as4_8552_cai") & (df.tier == "fe3d")]
+    kept = fe.iloc[[4, 0, 2, 6, 1]]  # 5 of 7, shuffled
+    rest = df[~((df.dataset == "ncamp_as4_8552_cai") & (df.tier == "fe3d"))]
+    p = tmp_path / "partial.csv"
+    pd.concat([kept, rest]).to_csv(p, index=False)
+    d = {d.name: d for d in av.load_points(p)}["ncamp_as4_8552_cai"]
+    assert d.n_fe3d == 5 and d.n == 7
+    ref = full["ncamp_as4_8552_cai"]
+    ok = np.isfinite(d.fe3d)
+    np.testing.assert_array_equal(d.fe3d[ok], ref.fe3d[ok])
+    assert d.mae_fe3d == pytest.approx(av.mae_pct(kept.predicted_MPa, kept.measured_MPa))
+    tl = av.ValidationTimeline(
+        datasets=tuple(d2 for d2 in av.load_points(p)), schedule=av.schedule_for(av.load_points(p))
+    )
+    fig = fr.new_figure()
+    tl.draw(fig, 1.0)
+    assert "5 of 7" in _texts(fig)

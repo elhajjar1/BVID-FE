@@ -151,7 +151,8 @@ def energy_grid(
     """The default keyframe energies: ``n_energies`` evenly spaced from
     ``energy_min`` (default 0.8 x the onset energy) to ``energy_max``
     (default the config's impact energy, or 4 x the onset energy when that
-    is at or below the onset), plus the onset energy when inside. Default
+    is not more than 5% above the onset), plus the onset energy when
+    inside. Default
     ``n_energies``: 60 (empirical), 40 (semi_analytical)."""
     check_config(cfg)
     assert cfg.impact is not None

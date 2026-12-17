@@ -125,7 +125,8 @@ def _build_parser() -> argparse.ArgumentParser:
         "--energy-max",
         type=_positive_float,
         metavar="J",
-        help="Last keyframe energy in J (default: --energy)",
+        help="Last keyframe energy in J (default: --energy, or 4 x the onset energy "
+        "when --energy is not more than 5%% above the onset)",
     )
     g.add_argument(
         "--n-energies",
@@ -209,7 +210,8 @@ def _build_parser() -> argparse.ArgumentParser:
         "--energy-max",
         type=_positive_float,
         metavar="J",
-        help="Last keyframe energy in J (default: --energy)",
+        help="Last keyframe energy in J (default: --energy, or 4 x the onset energy "
+        "when --energy is not more than 5%% above the onset)",
     )
     g.add_argument(
         "--n-energies",
@@ -327,6 +329,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         elif args.scene == "blister":
             tl = blister.build_timeline(cfg, args.interface)
         elif args.scene == "tier-comparison":
+            if args.energy_max is None:
+                assert cfg.impact is not None  # --cscan is refused above
+                last = tier_comparison.default_energy_max(cfg)
+                if last != cfg.impact.energy_J:
+                    sys.stderr.write(
+                        f"{PROG}: note: --energy {cfg.impact.energy_J:g} J is not more than 5% "
+                        f"above the onset energy; the sweep ends at 4 x the onset, {last:.3g} J "
+                        "(give --energy-max to choose)\n"
+                    )
             tl = tier_comparison.build_timeline(
                 cfg,
                 energy_max=args.energy_max,

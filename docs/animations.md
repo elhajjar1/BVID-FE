@@ -88,7 +88,8 @@ What the frame shows:
 
 The sweep runs one `BvidAnalysis` per keyframe energy: by default 60
 (`empirical`) or 40 (`semi_analytical`) energies from 0.8 × the onset
-energy to `--energy-max` (or `--energy`), plus the onset energy itself.
+energy to `--energy-max` (or `--energy`; when that is not more than 5%
+above the onset, 4 × the onset energy), plus the onset energy itself.
 `--energy-min`, `--energy-max` and `--n-energies` change the grid. The clip
 holds at the first energy, sweeps to the last and holds there. The `fe3d`
 tier is refused: it would solve two finite-element models per energy.
@@ -309,7 +310,10 @@ What the frame shows:
 
 The keyframes are one `empirical` run and one growth solve per energy:
 `--n-energies` (default 32) from half the onset energy to `--energy-max`
-(default `--energy`), plus the onset. `semi_analytical` is exactly the
+(default `--energy`; when that is not more than 5% above the onset, there
+is little damage to compare, so 4 × the onset energy, and the command
+says so), plus the onset. fe3d points that would all fall at or below the
+onset are refused with an error, not left out silently. `semi_analytical` is exactly the
 lower of the two, as `run()` computes it. The crossovers and the energy at
 which the dent reaches the threshold are refined by bisection, so every
 number printed is a model output. A C-scan has no energy to sweep; the
@@ -354,7 +358,8 @@ sidebar's configuration, at 1080p:
    (the weakest delamination of the sidebar config; compression, or a
    biaxial load that compresses a film) or *Strength by tier, and the
    mechanism that sets it* (Impact event mode, from half the onset energy
-   to the sidebar's energy; **Add fe3d at 4 energies** adds fe3d, about
+   to the sidebar's energy, or 4 × the onset when that energy is not more
+   than 5% above it; **Add fe3d at 4 energies** adds fe3d, about
    35 s on a 16-ply panel, under the fe3d mesh cap).
 2. **Preview stills** runs the model and shows the frames at t = 0, 0.5
    and 1, with an estimate of the render time timed on the server.
