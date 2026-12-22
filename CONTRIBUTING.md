@@ -30,7 +30,7 @@ python -m pytest -q tests
 
 `requirements.txt` holds only the runtime dependencies (it is what
 Streamlit Cloud installs); the `dev` extra in `pyproject.toml` adds pytest,
-pytest-cov, coverage, ruff, black and pre-commit.
+pytest-cov, coverage, ruff, black, mypy, pip-audit and pre-commit.
 
 ## Running Tests
 
@@ -63,6 +63,8 @@ tests that run `python -m bvidfe.cli` count towards it.
   versions are pinned in `pyproject.toml` and `.pre-commit-config.yaml`;
   change both together (Dependabot changes only the first, and
   `tests/test_package.py` fails until the second follows)
+- Type-check with **mypy** (`[tool.mypy]`, `src/bvidfe`); CI and pre-commit
+  run it
 - Add docstrings to all public functions and classes
 - Include units in variable names and docstrings (MPa, mm, rad, J)
 - Use SI units throughout (millimetres, MPa, kg)
@@ -79,7 +81,7 @@ pre-commit install
 
 ### Before committing
 
-If you haven't installed pre-commit, run these three commands locally before
+If you haven't installed pre-commit, run these four commands locally before
 pushing — CI runs `black --check` and **will fail** if any file is not
 already formatted, so you must auto-format with `black` (not just verify
 with `black --check`):
@@ -87,6 +89,7 @@ with `black --check`):
 ```bash
 black src tests        # auto-format in place; do NOT use --check here
 ruff check src tests
+mypy
 python -m pytest -q tests
 ```
 
@@ -172,15 +175,21 @@ datasets, the case fields and the calibration history; read its
 
 ## Continuous Integration
 
-`.github/workflows/tests.yml` runs on every push and pull request:
+`.github/workflows/tests.yml` runs on every pull request and on pushes to
+`main`. Its two jobs run side by side:
 
-- **test** (Ubuntu, macOS and Windows; Python 3.10, 3.11, 3.12):
-  `ruff check src tests`, `black --check src tests`, and
-  `pytest` with a 90% coverage floor.
-- **validation** (Ubuntu, Python 3.11, after **test** passes):
+- **test** (nine cells: Python 3.10 to 3.14 on Ubuntu, 3.10 and 3.14 on
+  macOS and Windows): `pytest`, without the `slow` tests, with a 90%
+  coverage floor. The Ubuntu / Python 3.10 cell installs the lowest runtime
+  versions `pyproject.toml` allows; a failure in that cell alone means that
+  a declared minimum no longer works: raise it there and in
+  `requirements.txt`. The Ubuntu / Python 3.12 cell also runs the
+  platform-independent checks:
+  - `ruff check src tests`, `black --check src tests` and `mypy`.
   - `python scripts/generate_schemas.py --check`: the files in
     `docs/schemas/` must match the dataclasses. Regenerate them with
     `python scripts/generate_schemas.py` in the commit that changes a field.
+- **validation** (Ubuntu, Python 3.11):
   - Empirical tier on every dataset, `--gate` (hard gate).
   - Semi-analytical tier on the measured datasets (`--measured`: every
     dataset with `"kind": "measured"`, currently `ncamp_as4_8552_cai`,
@@ -190,6 +199,7 @@ datasets, the case fields and the calibration history; read its
     `"gate": false`). `synthetic_selfcheck`
     (`"kind": "synthetic"`) is generated from the empirical tier, so other
     tiers cannot match it.
+  - The `slow` tests (`pytest -m slow`, about 5 minutes).
   - fe3d tier on the first 3 cases of `synthetic_selfcheck` only, as a
     smoke run without `--gate` (`continue-on-error`).
 
@@ -198,14 +208,18 @@ datasets, the case fields and the calibration history; read its
 `"gate": false`. To run the validation job locally:
 
 ```bash
-python scripts/generate_schemas.py --check
 python validation/validate_bvid_public.py --gate
 python validation/validate_bvid_public.py --gate --tier=semi_analytical --measured
+pytest -m slow -v
 python validation/validate_bvid_public.py --tier=fe3d --dataset=synthetic_selfcheck --max-cases=3
 ```
 
+`.github/workflows/audit.yml` runs `pip-audit` on the installed `dev`
+environment on every pull request, on pushes to `main` and every Monday; a
+known CVE fails it unless the workflow lists an exception.
+
 `.github/workflows/docs.yml` builds the MkDocs site with `mkdocs build
---strict` and deploys it on every push to `main`.
+--strict` on every pull request, and deploys it on pushes to `main`.
 
 ## Claude Code on the web
 

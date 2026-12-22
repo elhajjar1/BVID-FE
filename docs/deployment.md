@@ -116,6 +116,3 @@ Implications for BVID-FE:
   deploy time; see Streamlit's documentation for changing it later.
 - Configure a custom domain in Streamlit Cloud's settings.
 - Add Streamlit secrets via the Manage panel if the app later needs API keys.
-- CI already imports `app.py` on every push (`tests/test_streamlit_app.py`);
-  a fuller smoke test could click **Run analysis** through
-  `streamlit.testing.v1.AppTest`.

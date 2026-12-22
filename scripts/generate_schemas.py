@@ -17,7 +17,7 @@ Usage::
     python scripts/generate_schemas.py            # write schemas
     python scripts/generate_schemas.py --check    # fail if regen would diff
 
-CI's validation job runs ``--check``, so a commit that changes a schema
+CI's lint cell runs ``--check``, so a commit that changes a schema
 field must include the regenerated files.
 """
 

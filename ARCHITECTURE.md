@@ -66,7 +66,7 @@ for its sweep tab and plots. The shared `Literal` aliases live in
 | `viz/` | `plots_2d.py` | Damage-map ellipse overlay (with impact location + fiber-break-core markers), knockdown curves, per-tier comparison charts and the experimental biaxial failure envelope (`biaxial_envelope_plot`) (matplotlib). |
 | | `plotly_3d.py` | Plotly 3D figures of the hex mesh coloured by damage factor (`mesh_damage_figure`) or any per-element scalar (`stress_field_figure`), for the Streamlit app. |
 | | `style.py` | Styling constants shared by the plots, the validation plots and the animations: the light-surface tokens (`SURFACE`, `TEXT`, ...), the eight-slot `CATEGORICAL` colours with `series_color` / `series_linestyle` (a line style past the third series), fonts, DPI. |
-| | `anim/` | 1080p animations (`bvidfe-animate`, `anim/cli.py`): `spec.py` (`AnimationSpec`), `writer.py` (ffmpeg discovery, MP4 / GIF / PNG sinks), `frame.py` (the frame template: title band, caveats, citation footer), `timeline.py` (schedules, easing), `scenes/energy_sweep.py`, `scenes/damage_stack.py` and `scenes/cai_ramp.py` (the fe3d load ramp, from `analysis/fe_fields.py`). Each scene's `build_timeline` runs the model once; `draw_frame(fig, timeline, t)` calls no model. |
+| | `anim/` | 1080p animations (`bvidfe-animate`, `anim/cli.py`): `spec.py` (`AnimationSpec`), `writer.py` (ffmpeg discovery, MP4 / GIF / PNG sinks), `frame.py` (the frame template: title band, caveats, citation footer), `timeline.py` (schedules, easing), and six scenes in `scenes/`: `energy_sweep.py`, `damage_stack.py`, `cai_ramp.py` (the fe3d load ramp, from `analysis/fe_fields.py`), `blister.py` (the post-buckled delamination film, from `analysis/blister_fields.py`), `tier_comparison.py` and `biaxial_envelope.py`. Each scene's `build_timeline` runs the model once; `draw_frame(fig, timeline, t)` calls no model. |
 | `citation.py` | — | The citation burned into every animation frame (`frame_credit`), checked against `CITATION.cff` by `tests/test_citation.py`. |
 | `report/` | `ncr.py` | Nonconformance Report for the app's Export NCR tab: `recommend_disposition` (proposed MRB path from the knockdown, dent and fibre-break bands; the `KD_*` bands are placeholders, not from a cited standard) and `build_ncr` (Markdown + dict). Pure functions. |
 | `sweep/` | `parametric_sweep.py` | `sweep_energies`, `sweep_layups`, `sweep_thicknesses`, `sweep_transverse_ratios` (biaxial ratio, experimental; fe3d basis solves cached per sweep) with `on_error` (`raise`/`skip`/`warn`) and optional `progress_callback`; CSV output, partial-result preserving. |
@@ -76,7 +76,7 @@ Outside the package:
 
 | Path | Role |
 |------|------|
-| `app.py` | Streamlit web app (`streamlit run app.py`): sidebar inputs, tabs for Summary, Damage Map, Knockdown Curve, 3D Damage, Buckling, Damage Severity, Sweep and Export NCR. |
+| `app.py` | Streamlit web app (`streamlit run app.py`): sidebar inputs, tabs for Summary, Damage Map, Knockdown Curve, 3D Damage, Buckling, Damage Severity, Sweep, Export NCR and Animate. |
 | `validation/validate_bvid_public.py` | Validation harness: runs each case in `validation/datasets/*.json` through one tier and reports MAE against measured strength; `--gate` fails CI. See `validation/README.md`. |
 | `scripts/generate_schemas.py` | Writes `docs/schemas/*.json` from the dataclasses; `--check` fails if they are stale (run in CI). |
 | `scripts/self_test.py`, `scripts/benchmark.py`, `scripts/validate_inputs.py` | Install self-test, per-tier timing, and an input-sensitivity sweep. |
