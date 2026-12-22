@@ -6,6 +6,7 @@ prints; kept as a literal because the Streamlit Cloud deployment runs from
 a source checkout without installing the package, so package metadata is
 unavailable there), ``CITATION.cff`` and the README BibTeX entry. v0.2.0
 shipped with all four disagreeing; this test keeps them in lockstep.
+The same goes for the dependency ranges ``requirements.txt`` repeats.
 """
 
 import re
@@ -44,3 +45,20 @@ def test_readme_bibtex_version_matches_pyproject():
     match = re.search(r"^\s*version\s*=\s*\{([^}]+)\}", _read("README.md"), re.MULTILINE)
     assert match, "no version field in the README BibTeX entry"
     assert match.group(1) == _pyproject_version()
+
+
+def _pyproject_list(key: str) -> list[str]:
+    """The strings of the list ``key = [...]`` in ``pyproject.toml`` (tomllib
+    needs Python 3.11)."""
+    match = re.search(rf"^{key}\s*=\s*\[(.*?)\]\s*$", _read("pyproject.toml"), re.M | re.S)
+    assert match, f"no {key} list in pyproject.toml"
+    lines = [line.split("#")[0] for line in match.group(1).splitlines()]
+    return re.findall(r'"([^"]+)"', "\n".join(lines))
+
+
+def test_requirements_txt_has_the_ranges_of_pyproject():
+    """Streamlit Cloud installs ``requirements.txt``, pip users the ranges in
+    ``pyproject.toml``; the CI ``lowest`` cell tests the latter (#219)."""
+    lines = [line.split("#")[0].strip() for line in _read("requirements.txt").splitlines()]
+    declared = [r for key in ("dependencies", "app", "anim") for r in _pyproject_list(key)]
+    assert sorted(line for line in lines if line) == sorted(declared)
