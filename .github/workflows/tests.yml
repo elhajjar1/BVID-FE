@@ -21,15 +21,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        python-version: ["3.10", "3.11", "3.12"]
+        # Every supported Python on Linux, the oldest and the newest also on
+        # macOS and Windows: a fault of one middle version on one other
+        # platform is the least likely, and all 15 pairs would take twice the
+        # runners.
+        os: [ubuntu-latest]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
         include:
           # This cell installs the lowest runtime versions pyproject.toml
-          # allows, so that its minimums stay true; the others, the newest.
-          # (Not the app's streamlit: the app tests need a newer AppTest.)
-          - os: ubuntu-latest
-            python-version: "3.10"
-            versions: lowest
+          # allows, so that its minimums stay true; the others, the newest
+          # (for Python 3.10, the macOS and Windows cells).
+          # Not the app's streamlit: the app tests need a newer AppTest.
+          - {os: ubuntu-latest, python-version: "3.10", versions: lowest}
+          - {os: macos-latest, python-version: "3.10"}
+          - {os: macos-latest, python-version: "3.14"}
+          - {os: windows-latest, python-version: "3.10"}
+          - {os: windows-latest, python-version: "3.14"}
     runs-on: ${{ matrix.os }}
     env:
       # Lint, type check, schema check and the coverage artifact are

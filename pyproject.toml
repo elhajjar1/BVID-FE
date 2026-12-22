@@ -30,6 +30,8 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering",
     "Topic :: Scientific/Engineering :: Physics",
     "Typing :: Typed",
@@ -62,8 +64,9 @@ dev = [
     "pytest-cov>=4,<8",
     "coverage>=7.10",
     # ruff and black are pinned exactly, to the revs in .pre-commit-config.yaml;
-    # bump both files together.
-    "ruff==0.17.7",
+    # bump both files together (Dependabot changes only this one;
+    # tests/test_package.py fails until the hook follows).
+    "ruff==0.17.8",
     "black==26.10.1",
     "mypy>=1.10,<3",
     "pandas-stubs>=2.0,<3",

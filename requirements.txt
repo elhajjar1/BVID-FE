@@ -4,7 +4,7 @@
 # (pytest, ruff, black) live in the optional-extras of pyproject.toml.
 #
 # Streamlit Cloud installs these on top of Python 3.11. The ranges below
-# pick the latest stable series that supports Python 3.10-3.12.
+# pick the latest stable series that supports Python 3.10-3.14.
 
 # The ranges are those of pyproject.toml (dependencies, "app" and "anim"
 # extras); tests/test_package.py fails if they differ.

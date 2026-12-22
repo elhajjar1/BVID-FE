@@ -4,7 +4,8 @@
 #
 # The black and ruff revs must equal the exact pins in pyproject.toml
 # [project.optional-dependencies] dev, which is what CI runs; bump both
-# files together so a local commit and CI never format differently.
+# files together so a local commit and CI never format differently
+# (tests/test_package.py checks it).
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -19,7 +20,7 @@ repos:
       - id: black
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.7
+    rev: v0.17.8
     hooks:
       - id: ruff
 

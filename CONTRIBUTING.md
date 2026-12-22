@@ -19,7 +19,7 @@ Open an issue describing:
 
 ## Development Setup
 
-Python 3.10 or newer (CI tests 3.10, 3.11 and 3.12).
+Python 3.10 or newer (CI tests 3.10 to 3.14).
 
 ```bash
 git clone https://github.com/elhajjar1/BVID-FE.git
@@ -59,7 +59,10 @@ tests that run `python -m bvidfe.cli` count towards it.
 
 - Format with **black** and lint with **ruff**, both at line length 100
   (`[tool.black]` / `[tool.ruff]` in `pyproject.toml`); CI checks `src`
-  and `tests`, and pre-commit runs both on every staged file
+  and `tests`, and pre-commit runs both on every staged file. Their
+  versions are pinned in `pyproject.toml` and `.pre-commit-config.yaml`;
+  change both together (Dependabot changes only the first, and
+  `tests/test_package.py` fails until the second follows)
 - Add docstrings to all public functions and classes
 - Include units in variable names and docstrings (MPa, mm, rad, J)
 - Use SI units throughout (millimetres, MPa, kg)

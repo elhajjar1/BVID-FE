@@ -35,7 +35,7 @@ encoding needs ffmpeg, which `requirements.txt` provides through
     - **App URL:** pick a sub-domain (e.g. `bvidfe.streamlit.app`)
 4. In **Advanced settings** set Python to **3.11**. It satisfies
    `pyproject.toml`'s `requires-python = ">=3.10"`, is in the CI test
-   matrix (3.10–3.12), and is the version the CI validation job uses.
+   matrix (3.10–3.14), and is the version the CI validation job uses.
 5. Click **Deploy**.
 
 Streamlit Cloud then clones the repo, installs the apt packages listed
