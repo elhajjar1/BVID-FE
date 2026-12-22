@@ -918,7 +918,11 @@ the simply supported `Lx × Ly` rectangle with the full laminate's D,
 D16 and D26 included, times the panel boundary factor 1.9 for
 `clamped` and 0.5 for `free`; 12.20 MPa on the canonical 200 × 150 mm
 8-ply QI IM7/8552 panel, 3.0% below the Navier value 12.58 MPa that
-ignores D16 and D26, and equal to Navier on cross-ply laminates) and
+ignores D16 and D26, and equal to Navier on symmetric cross-ply
+laminates; for an unsymmetric laminate D is reduced for the
+bending-extension coupling to `D* = D − B A⁻¹ B`, issue #210, which takes
+a [0₄/90₄] 150 × 100 mm panel from 34.35 to 15.34 N/mm, the coupled
+Navier value) and
 sublaminate buckling (the clamped ellipse above) at
 the interface with the largest delamination area × distance to the farther
 laminate surface (`find_critical_interface`), which need not be
