@@ -49,19 +49,24 @@ from bvidfe.damage.state import DamageState, DelaminationEllipse
 from bvidfe.failure.soutis_openhole import (
     fibre_damage_tai,
     lekhnitskii_kt_infinity,
+    tai_hole,
     tai_hole_radius_mm,
 )
 from bvidfe.impact.mapping import ImpactEvent, impact_to_damage
+from tests._tai import small_hole
 from tests.analysis._fe3d_fixtures import QI8, impact_cfg
 
-_IM7 = MATERIAL_LIBRARY["IM7/8552"]
+# The hole at its smallest (tai_notch_fraction of the footprint width), far
+# below the mesh, as before issue #229: the mechanics of the notch. The hole
+# grown by the impact is tested at the end.
+_IM7 = small_hole()
 _LAM = Laminate(_IM7, QI8, 0.152)
 _PANEL = PanelGeometry(150.0, 100.0)
 
 
-def _cfg(loading: str, energy_J: float, size_mm: float = 10.0, tier: str = "fe3d"):
+def _cfg(loading: str, energy_J: float, size_mm: float = 10.0, tier: str = "fe3d", material=_IM7):
     return AnalysisConfig(
-        material="IM7/8552",
+        material=material,
         layup_deg=QI8,
         ply_thickness_mm=0.152,
         panel=_PANEL,
@@ -271,3 +276,66 @@ def test_fe3d_tai_strength_is_capped_and_finite():
     )
     s = ft.fe3d_tai(_cfg("tension", 15.0), damage, _LAM, 400.0)
     assert math.isfinite(s) and 0.0 < s <= 400.0
+
+
+# ---- The hole grown by the impact (issue #229): the preset itself ------------
+
+_GROWN = MATERIAL_LIBRARY["IM7/8552"]
+_GROWN_LAM = Laminate(_GROWN, QI8, 0.152)
+
+
+def test_fe3d_hole_grows_with_the_impact_energy():
+    """fe3d's hole is the closed form's: sized by the config's impact
+    energy, many times the smallest hole at 15 J on 1.2 mm, and a notch on
+    every element under it."""
+    cfg = _cfg("tension", 15.0, size_mm=5.0, material="IM7/8552")
+    damage = impact_to_damage(cfg.impact, _GROWN_LAM, cfg.panel)
+    R, kd = ft.tai_fibre_damage_hole(cfg, damage, _GROWN_LAM)
+    closed = tai_hole(
+        _GROWN, damage, 100.0, impact_energy_J=15.0, thickness_mm=_GROWN_LAM.thickness_mm
+    )
+    assert R == closed.radius_mm and closed.basis == "energy"
+    R_small, kd_small = ft.tai_fibre_damage_hole(_cfg("tension", 15.0, size_mm=5.0), damage, _LAM)
+    assert R > 10 * R_small and kd < 0.5 * kd_small
+    mesh = build_fe_mesh(cfg, damage)
+    notch = ft._tai_fibre_damage_notch(cfg, damage, _GROWN_LAM, mesh)
+    under = fibre_damage_hole_elements(mesh, damage, R)
+    np.testing.assert_allclose(notch, np.where(under, 1.0 / kd, 1.0))
+    assert under.sum() > 50 * len(QI8)
+    # The same state as a C-scan has no energy: its dent sizes the hole.
+    scan_cfg = dataclasses.replace(cfg, impact=None, damage=damage)
+    R_scan, _ = ft.tai_fibre_damage_hole(scan_cfg, damage, _GROWN_LAM)
+    assert R_scan == tai_hole(_GROWN, damage, 100.0).radius_mm != R
+
+
+def test_fe3d_tai_with_a_grown_hole_follows_the_closed_form():
+    """0.338 / 0.234 / 0.135 at 5 / 15 / 30 J on this mesh, 6 to 10% below
+    the closed form (0.358 / 0.258 / 0.150): the same hole, in the strain
+    field of the matrix-cracked zone."""
+    for energy_J, pinned in ((5.0, 0.3377), (15.0, 0.2338), (30.0, 0.1348)):
+        fe3d = BvidAnalysis(_cfg("tension", energy_J, material="IM7/8552")).run()
+        closed = BvidAnalysis(_cfg("tension", energy_J, tier="empirical", material="IM7/8552"))
+        assert fe3d.knockdown == pytest.approx(pinned, abs=2e-3)
+        assert 0.88 < fe3d.knockdown / closed.run().knockdown <= 1.0
+        assert any("not meshed" in n for n in fe3d.notes if n.startswith("fe3d TAI: fibre"))
+
+
+@pytest.mark.filterwarnings("ignore:the damage extends past the edges")
+@pytest.mark.parametrize("beta", [0.0, 0.5])
+def test_fe3d_hole_as_wide_as_the_panel_leaves_no_strength(beta):
+    """The closed form's limit, without a division by its zero knockdown."""
+    cfg = AnalysisConfig(
+        material="IM7/8552",
+        layup_deg=QI8 + QI8,
+        ply_thickness_mm=0.152,
+        panel=PanelGeometry(100.0, 25.0),
+        impact_panel=_PANEL,
+        loading="tension",
+        tier="fe3d",
+        impact=ImpactEvent(40.0, ImpactorGeometry(), mass_kg=5.5),
+        mesh=MeshParams(elements_per_ply=1, in_plane_size_mm=5.0),
+        transverse_stress_ratio=beta,
+    )
+    r = BvidAnalysis(cfg).run()
+    assert r.residual_strength_MPa == 0.0 == r.knockdown
+    assert any("no net section is left" in n for n in r.notes)

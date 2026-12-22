@@ -5,18 +5,22 @@ CAI knockdown (after Soutis & Curtis 1996):
 with A_ref = SOUTIS_REFERENCE_AREA_MM2, the 150 x 100 mm ASTM D7137 coupon,
 and k_s, m the material's ``soutis_k_s`` and ``soutis_m``.
 
-TAI via an equivalent open hole for the fibre damage (``fibre_damage_tai``):
-the hole diameter is ``2R = tai_notch_fraction * w``, w the width of the
-delamination footprint transverse to the load (y), and the strength is the
-Whitney & Nuismer (1974) point-stress value with Tan's (1988) orthotropic
-finite-width correction ``K_T_inf / K_T``:
+TAI via an equivalent open hole for the fibre damage (``fibre_damage_tai``).
+The hole diameter grows with the impact, ``2R = tai_hole_slope_mm * (E /
+h^1.5 - tai_energy_threshold)``, or with the dent of a damage state that
+has no impact energy; it is at least ``tai_notch_fraction * w`` and at most
+``w``, the width of the delamination footprint transverse to the load (y)
+(``tai_hole``). The strength is the Whitney & Nuismer (1974) point-stress
+value with Tan's (1988) orthotropic finite-width correction ``K_T_inf /
+K_T``:
     sigma_N / sigma_0 = 2 / (2 + xi^2 + 3*xi^4 - (Kt_inf - 3)*(5*xi^6 - 7*xi^8))
                         * K_T_inf / K_T(2R / W)
 where xi = R / (R + d0), d0 = material characteristic distance (``wn_d0_mm``),
 Kt_inf = infinite-plate stress concentration (3.0 for isotropic; for
 orthotropic laminates use ``lekhnitskii_kt_infinity``) and W the panel width.
 Delaminations cut no fibres, so the hole is a small fraction of the
-footprint. ``whitney_nuismer_tai`` is the earlier whole-footprint form
+footprint until the impact breaks fibres. ``whitney_nuismer_tai`` is the
+earlier whole-footprint form
 (``R = sqrt(DPA / pi)``, infinite plate), kept for API compatibility; the
 analysis tiers no longer use it.
 """
@@ -24,8 +28,11 @@ analysis tiers no longer use it.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
+from typing import Literal
 
 from bvidfe._diagnostics import warn
+from bvidfe._validation import require_non_negative, require_positive
 from bvidfe.core.laminate import Laminate
 from bvidfe.core.material import OrthotropicMaterial
 from bvidfe.damage.state import DamageState
@@ -229,15 +236,117 @@ def transverse_damage_width_mm(damage: DamageState, panel_width_mm: float | None
     return width
 
 
+#: Exponent of the laminate thickness in the impact severity ``E / h^1.5``
+#: (J/mm^1.5) that sizes the TAI hole. Fixed: a free exponent fits 1.45 on
+#: Portanova's four thicknesses.
+TAI_THICKNESS_EXPONENT = 1.5
+
+#: Largest impact severity ``E / h^1.5`` (J/mm^1.5) of the coupons the hole
+#: growth is fitted to (Portanova, NASA CR-198265: 1.0 to 4.8). Above it the
+#: hole is extrapolated, and ``BvidAnalysis`` says so in its notes.
+TAI_TESTED_SEVERITY_MAX = 4.8
+
+
+@dataclass(frozen=True)
+class TaiHole:
+    """The equivalent hole of :func:`fibre_damage_tai` and what sized it.
+
+    ``basis`` is ``"energy"`` (grown with the impact severity), ``"dent"``
+    (grown with the dent depth), ``"floor"`` (``tai_notch_fraction`` of the
+    footprint width), ``"core"`` (the damage state's fibre-break core) or
+    ``"none"`` (no hole). ``severity`` is ``E / h^1.5`` in J/mm^1.5, ``None``
+    without an impact energy. ``capped`` is True when the grown hole was cut
+    to the footprint width."""
+
+    radius_mm: float
+    basis: Literal["energy", "dent", "floor", "core", "none"]
+    severity: float | None = None
+    capped: bool = False
+
+
+def tai_hole(
+    m: OrthotropicMaterial,
+    damage: DamageState,
+    panel_width_mm: float | None = None,
+    *,
+    impact_energy_J: float | None = None,
+    thickness_mm: float | None = None,
+) -> TaiHole:
+    """The equivalent hole for the broken fibres of ``damage`` (issue #229).
+
+    With ``w`` the footprint width across the load
+    (:func:`transverse_damage_width_mm`), the diameter is
+
+    * with ``impact_energy_J`` (a damage state predicted from an impact;
+      ``thickness_mm``, the laminate thickness, is then required):
+      ``m.tai_hole_slope_mm * (E / h^1.5 - m.tai_energy_threshold)``;
+    * without it (a measured state, e.g. a C-scan):
+      ``m.tai_dent_hole_mm * damage.dent_depth_mm ** m.tai_dent_exponent``;
+
+    no smaller than ``m.tai_notch_fraction * w`` and no larger than ``w``.
+    The radius is at least ``damage.fiber_break_radius_mm``. A measured state
+    with a dent and no delamination has a hole too, up to the panel width;
+    an impact that delaminates nothing has none.
+
+    The growth with energy and with the dent is fitted to one material
+    (Portanova, NASA CR-198265, AS4/3501-6, ``E / h^1.5`` up to
+    ``TAI_TESTED_SEVERITY_MAX``); see ``OrthotropicMaterial``. A state
+    predicted from an impact must be given its ``impact_energy_J``: the
+    predicted dent is not a measured one.
+
+    >>> from bvidfe import MATERIAL_LIBRARY
+    >>> from bvidfe.damage.state import DelaminationEllipse
+    >>> m = MATERIAL_LIBRARY["AS4/3501-6"]
+    >>> d = DamageState([DelaminationEllipse(0, (75.0, 50.0), 20.0, 20.0, 0.0)])
+    >>> tai_hole(m, d, 100.0)
+    TaiHole(radius_mm=1.0, basis='floor', severity=None, capped=False)
+    >>> h = tai_hole(m, d, 100.0, impact_energy_J=20.0, thickness_mm=4.0)
+    >>> round(h.radius_mm, 3), h.basis, h.severity
+    (9.281, 'energy', 2.5)
+    """
+    width = transverse_damage_width_mm(damage, panel_width_mm)
+    floor = m.tai_notch_fraction * width
+    severity: float | None = None
+    basis: Literal["energy", "dent", "floor", "core", "none"]
+    if impact_energy_J is not None:
+        if thickness_mm is None:
+            raise ValueError("tai_hole needs thickness_mm with impact_energy_J")
+        require_non_negative(impact_energy_J, "impact_energy_J")
+        require_positive(thickness_mm, "thickness_mm")
+        severity = impact_energy_J / thickness_mm**TAI_THICKNESS_EXPONENT
+        grown = m.tai_hole_slope_mm * max(0.0, severity - m.tai_energy_threshold)
+        cap = width
+        basis = "energy"
+    else:
+        dent = damage.dent_depth_mm
+        grown = m.tai_dent_hole_mm * dent**m.tai_dent_exponent if dent > 0 else 0.0
+        cap = width if width > 0 else (math.inf if panel_width_mm is None else panel_width_mm)
+        basis = "dent"
+    diameter = min(max(floor, grown), cap)
+    capped = grown > cap
+    if grown <= floor:
+        basis = "floor"
+    radius = 0.5 * diameter
+    if damage.fiber_break_radius_mm > 0 and damage.fiber_break_radius_mm >= radius:
+        return TaiHole(damage.fiber_break_radius_mm, "core", severity)
+    if radius <= 0:
+        return TaiHole(0.0, "none", severity)
+    return TaiHole(radius, basis, severity, capped)
+
+
 def tai_hole_radius_mm(
-    m: OrthotropicMaterial, damage: DamageState, panel_width_mm: float | None = None
+    m: OrthotropicMaterial,
+    damage: DamageState,
+    panel_width_mm: float | None = None,
+    *,
+    impact_energy_J: float | None = None,
+    thickness_mm: float | None = None,
 ) -> float:
-    """Radius (mm) of the equivalent hole of :func:`fibre_damage_tai`:
-    ``tai_notch_fraction * transverse_damage_width_mm(damage, W) / 2``, and
-    at least ``damage.fiber_break_radius_mm`` when the damage state carries
-    a fibre-break core (a measured one, or the fe3d fibre-break model's)."""
-    R = 0.5 * m.tai_notch_fraction * transverse_damage_width_mm(damage, panel_width_mm)
-    return max(R, damage.fiber_break_radius_mm)
+    """Radius (mm) of the equivalent hole of :func:`fibre_damage_tai`, see
+    :func:`tai_hole`."""
+    return tai_hole(
+        m, damage, panel_width_mm, impact_energy_J=impact_energy_J, thickness_mm=thickness_mm
+    ).radius_mm
 
 
 def fibre_damage_tai(
@@ -249,25 +358,30 @@ def fibre_damage_tai(
     *,
     transverse_stress_ratio: float = 0.0,
     laminate: Laminate | None = None,
+    impact_energy_J: float | None = None,
+    thickness_mm: float | None = None,
 ) -> float:
     """Tension-after-impact residual strength (MPa) from an equivalent open
     hole for the fibre damage.
 
     Tension strength after impact is set by the broken fibres, which sit
-    in a small region under the impactor; the delaminations around it
-    leave the fibres intact. The hole diameter is therefore a fraction of
-    the footprint width transverse to the load,
-    ``2R = m.tai_notch_fraction * w`` (see :func:`tai_hole_radius_mm`),
-    and its strength is the Whitney & Nuismer (1974) point-stress value at
+    under the impactor; the delaminations around them leave the fibres
+    intact. The hole grows with the impact severity ``E / h^1.5`` when
+    ``impact_energy_J`` and ``thickness_mm`` are given (a state predicted
+    from an impact), else with the state's dent depth, from
+    ``m.tai_notch_fraction`` of the footprint width transverse to the load
+    up to that width (see :func:`tai_hole`). Its strength is the Whitney &
+    Nuismer (1974) point-stress value at
     ``d0 = m.wn_d0_mm`` with the orthotropic finite-width correction of
     Tan (1988) for a panel ``panel_width_mm`` wide (``None``: infinite
     plate), see :func:`finite_width_factor`.
 
-    ``tai_notch_fraction`` (0.05) is fitted, with ``wn_d0_mm`` = 1 mm, to
-    one measured condition: Körbelin, Dreiner & Fiedler (2020), M21/T800S
-    quasi-isotropic coupons at 25 J (knockdown 0.889, see
-    ``validation/datasets/korbelin_m21_t800s_tai.json``). The TAI model is
-    otherwise unvalidated.
+    The growth is fitted to Portanova's AS4/3501-6 coupons (NASA
+    CR-198265, ``validation/datasets/portanova_as4_3501_6_tai.json``: MAE
+    4.0%, in-sample), and the smallest hole (``tai_notch_fraction`` = 0.05,
+    with ``wn_d0_mm`` = 1 mm) to Körbelin, Dreiner & Fiedler (2020),
+    M21/T800S at 25 J (``korbelin_m21_t800s_tai.json``). The threshold
+    depends on the material and is measured for AS4/3501-6 only.
 
     Used by both the ``empirical`` and ``semi_analytical`` tiers, so those
     two tiers report identical tension knockdowns. Returns
@@ -290,7 +404,9 @@ def fibre_damage_tai(
     >>> round(fibre_damage_tai(m, d, 1000.0, 3.0, panel_width_mm=100.0), 1)
     820.2
     """
-    R = tai_hole_radius_mm(m, damage, panel_width_mm)
+    R = tai_hole_radius_mm(
+        m, damage, panel_width_mm, impact_energy_J=impact_energy_J, thickness_mm=thickness_mm
+    )
     if R <= 0:
         return sigma_pristine_MPa
     kd = _point_stress_knockdown(R, m.wn_d0_mm, Kt_inf)

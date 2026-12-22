@@ -57,6 +57,7 @@ from bvidfe.analysis.semi_analytical import (
 from bvidfe.core.laminate import Laminate
 from bvidfe.core.material import MATERIAL_LIBRARY
 from bvidfe.damage.state import DamageState, DelaminationEllipse
+from tests._tai import small_hole
 from tests.analysis.test_blister_energy_release import _exact_circular_blister
 
 _IM7 = MATERIAL_LIBRARY["IM7/8552"]
@@ -85,9 +86,9 @@ def _iso_lam(n_plies: int = 4) -> Laminate:
     return Laminate(_ISO, [0] * n_plies, _T)
 
 
-def _cfg(layup, energy, loading, beta, tier="semi_analytical"):
+def _cfg(layup, energy, loading, beta, tier="semi_analytical", material="IM7/8552"):
     return AnalysisConfig(
-        material="IM7/8552",
+        material=material,
         layup_deg=list(layup),
         ply_thickness_mm=0.152,
         panel=PanelGeometry(150.0, 100.0),
@@ -481,7 +482,9 @@ def test_tension_with_lateral_compression_grows_the_cross_ply_delamination():
     assert g.film_stress_axis == "y" and g.film_stress_ratio < 0
     assert g.interface_index == 1 and g.growth_axis == "minor"
     assert g.growth_stress_MPa == pytest.approx(581.9, abs=0.2)
-    r = _run(_cfg(CP8, 10.0, "tension", -1.0))
+    # With the hole at its smallest: grown by the 10 J impact (issue #229)
+    # it leaves 0.167 of the strength, far below the growth stress.
+    r = _run(_cfg(CP8, 10.0, "tension", -1.0, material=small_hole()))
     assert r.residual_strength_MPa == pytest.approx(g.growth_stress_MPa, rel=1e-9)
     assert r.critical_sublaminate == 1
     assert r.buckling_eigenvalues == [pytest.approx(g.buckling_load_N_per_mm, rel=1e-12)]
@@ -597,6 +600,15 @@ _PINNED = [
     (QI8, 5.0, "compression", 1.0, 0.4402, "growth"),
     (QI8, 10.0, "compression", 1.0, 0.3950, "growth"),
     (CP8, 5.0, "compression", 1.0, 0.4853, "growth"),
+    # Tension: the hole grown by the impact governs on these thin panels.
+    (CP8, 5.0, "tension", -1.0, 0.2178, "bound"),
+    (CP8, 10.0, "tension", -1.0, 0.1672, "bound"),
+    (CP8, 10.0, "tension", -0.5, 0.1796, "bound"),
+    (QI8, 10.0, "tension", -1.0, 0.2338, "bound"),
+]
+# The same in tension with the hole at its smallest (tests._tai.small_hole),
+# where a laterally compressed film can grow first.
+_PINNED_SMALL_HOLE = [
     (CP8, 5.0, "tension", -1.0, 0.8416, "growth"),
     (CP8, 10.0, "tension", -1.0, 0.7078, "growth"),
     (CP8, 10.0, "tension", -0.5, 0.8313, "bound"),
@@ -604,10 +616,13 @@ _PINNED = [
 ]
 
 
-@pytest.mark.parametrize("layup, energy, loading, beta, knockdown, governs", _PINNED)
-def test_pinned_knockdowns(layup, energy, loading, beta, knockdown, governs):
-    s = _run(_cfg(layup, energy, loading, beta))
-    e = _run(_cfg(layup, energy, loading, beta, tier="empirical"))
+@pytest.mark.parametrize(
+    "layup, energy, loading, beta, knockdown, governs, material",
+    [(*row, "IM7/8552") for row in _PINNED] + [(*row, small_hole()) for row in _PINNED_SMALL_HOLE],
+)
+def test_pinned_knockdowns(layup, energy, loading, beta, knockdown, governs, material):
+    s = _run(_cfg(layup, energy, loading, beta, material=material))
+    e = _run(_cfg(layup, energy, loading, beta, tier="empirical", material=material))
     assert s.pristine_strength_MPa == e.pristine_strength_MPa
     assert s.knockdown == pytest.approx(knockdown, abs=5e-4)
     if governs == "growth":
@@ -617,7 +632,7 @@ def test_pinned_knockdowns(layup, energy, loading, beta, knockdown, governs):
     assert s.residual_transverse_stress_MPa == pytest.approx(
         (1 if loading == "tension" else -1) * beta * s.residual_strength_MPa, rel=1e-12
     )
-    uniaxial = _run(_cfg(layup, energy, loading, 0.0))
+    uniaxial = _run(_cfg(layup, energy, loading, 0.0, material=material))
     assert s.biaxial_interaction_factor == pytest.approx(
         s.residual_strength_MPa / uniaxial.residual_strength_MPa, rel=1e-12
     )

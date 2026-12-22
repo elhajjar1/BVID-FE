@@ -31,7 +31,9 @@ A biaxial analysis (``AnalysisConfig.transverse_stress_ratio`` != 0,
 experimental and not validated, issue #115) is recorded as such: the NCR
 gives the ratio and the sigma_y at failure, and the recommendation carries
 a flag that its knockdown is not validated. A tension analysis carries one
-that the TAI model over-predicts the measured strength (issue #229).
+on what sized its fibre-damage hole (issue #229): the impact energy or the
+dent depth, by rules fitted to one material, or nothing, in which case the
+strength is over-predicted.
 """
 
 from __future__ import annotations
@@ -194,13 +196,29 @@ def recommend_disposition(
             f"{n_delam} delamination(s) modelled — assess sublaminate "
             "stability and growth under spectrum/limit load."
         )
-    if result_dict.get("config_snapshot", {}).get("loading") == "tension":
-        flags.append(
-            "Tension after impact — NOT CONSERVATIVE: on the only test data at "
-            "several energies (AS4/3501-6) BVID-FE over-predicts the residual "
-            "tension strength by 13–30% at barely visible damage and by 80–185% "
-            "above it. Substantiate this knockdown by test before relying on it."
-        )
+    snapshot = result_dict.get("config_snapshot", {})
+    if snapshot.get("loading") == "tension":
+        if snapshot.get("impact") is not None:
+            sized = "the impact energy"
+        elif dent > 0.0:
+            sized = "the dent depth"
+        else:
+            sized = ""
+        if sized:
+            flags.append(
+                f"Tension after impact — the broken fibres are sized from {sized}, by "
+                "a rule fitted to tests on one material (AS4/3501-6, NASA "
+                "CR-198265); for other materials it is an assumption. Substantiate "
+                "this knockdown by test before relying on it."
+            )
+        elif fbr <= 0.0:
+            flags.append(
+                "Tension after impact — NOT CONSERVATIVE: without an impact energy, "
+                "a dent depth or a fibre-break size the broken fibres cannot be "
+                "sized, and the residual tension strength is over-predicted when "
+                "there are any. Measure the dent, or substantiate this knockdown "
+                "by test."
+            )
     if result_dict.get("biaxial_interaction_factor") is not None:
         ratio = result_dict.get("config_snapshot", {}).get("transverse_stress_ratio")
         ratio_txt = "" if ratio is None else f" σy/σx = {float(ratio):+.2f}"

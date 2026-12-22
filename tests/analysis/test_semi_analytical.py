@@ -1,5 +1,6 @@
 import math
 
+import dataclasses
 import numpy as np
 import pytest
 import scipy.linalg
@@ -153,11 +154,17 @@ def test_semi_analytical_tai_pristine_returns_pristine():
 def test_semi_analytical_tai_monotonic_in_dpa():
     m = MATERIAL_LIBRARY["IM7/8552"]
     lam = Laminate(m, [0, 45, -45, 90] * 4, 0.152)
-    ds_small = DamageState([DelaminationEllipse(3, (0, 0), 10, 5, 0)], 0.3)
-    ds_large = DamageState([DelaminationEllipse(3, (0, 0), 30, 20, 0)], 0.3)
+    ds_small = DamageState([DelaminationEllipse(3, (0, 0), 10, 5, 0)])
+    ds_large = DamageState([DelaminationEllipse(3, (0, 0), 30, 20, 0)])
     t1 = semi_analytical_tai(lam, ds_small, 800.0)
     t2 = semi_analytical_tai(lam, ds_large, 800.0)
     assert t1 > t2
+    # A dent sizes the hole whatever the delamination area (issue #229).
+    dented = [dataclasses.replace(d, dent_depth_mm=0.3) for d in (ds_small, ds_large)]
+    t3, t4 = (semi_analytical_tai(lam, d, 800.0) for d in dented)
+    assert t3 == t4 < t2
+    # And the impact energy does, for a state predicted from an impact.
+    assert semi_analytical_tai(lam, ds_large, 800.0, impact_energy_J=20.0) < t2
 
 
 def _x_compression_load(lam, ellipse):

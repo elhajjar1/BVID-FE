@@ -343,7 +343,6 @@ _OUT_OF_SAMPLE = {
     "poe_as4_3501_6_cai": (7, 27.9, (6.78, 260.0)),  # Table I, D01A
     "demuts_as4_3501_6_cai": (3, 35.1, (123.82, 113.7)),  # Table I, 1,908 N/ply
     "portanova_as4_3501_6_cai": (4, 3.6, (20.87, 200.9)),  # Table A1, 29.136 ksi
-    "portanova_as4_3501_6_tai": (12, 92.4, (85.23, 237.7)),  # Table A3, 34.472 ksi
 }
 
 
@@ -367,17 +366,46 @@ def test_out_of_sample_datasets_are_advisory_and_score_as_documented(dataset):
 
 # At 85 J the predicted damage fills the 127 x 76 mm window, with a warning.
 @pytest.mark.filterwarnings("ignore:Target DPA")
-def test_tension_after_impact_is_over_predicted_as_documented():
-    """The bands quoted wherever the tool reports TAI (issue #229): 13-30% at
-    barely visible damage, 80-185% above it."""
+def test_tension_after_impact_fits_the_coupons_its_hole_is_fitted_to():
+    """Issue #229: with the hole a fixed 5% of the footprint width the model
+    was 13-30% too strong at barely visible damage and 80-185% above it (MAE
+    92.4%). The hole now grows with E / h^1.5; these coupons are in-sample."""
     v = _load_validator()
-    _, cases, _ = v.load_dataset(v.DATASET_DIR / "portanova_as4_3501_6_tai.json")
+    _, cases, meta = v.load_dataset(v.DATASET_DIR / "portanova_as4_3501_6_tai.json")
+    assert not meta["gate"] and meta["gate_note"].startswith("In-sample")
+    assert len(cases) == 12
+    assert (85.23, 237.7) in [(c.impact_energy_J, c.measured_strength_MPa) for c in cases]
     df = v.run_dataset(cases, "empirical")
     error = 100 * (df["predicted_MPa"] / df["measured_MPa"] - 1)
+    assert error.abs().mean() == pytest.approx(4.1, abs=0.05)
+    assert error.abs().max() < 10.0
     bvid = df["note"].str.contains("(BVID)", regex=False)
     assert bvid.sum() == 4
-    assert (round(error[bvid].min()), round(error[bvid].max())) == (13, 30)
-    assert (round(error[~bvid].min()), round(error[~bvid].max())) == (80, 185)
+    # No level is left with a bias: barely visible, then the two above it.
+    assert abs(error[bvid].mean()) < 3.0 and abs(error[~bvid].mean()) < 3.0
+    readme = (v.DATASET_DIR.parent / "README.md").read_text(encoding="utf-8")
+    assert "| 4.1% | 4.1% | In-sample for the TAI hole growth" in readme
+
+
+@pytest.mark.filterwarnings("ignore:Target DPA")
+def test_the_fixed_hole_fraction_reproduces_the_old_over_prediction():
+    """With the growth switched off (slope 0) the model is the one before
+    issue #229, and its documented error on the same coupons."""
+    from dataclasses import replace
+
+    from bvidfe.core.material import MATERIAL_LIBRARY
+
+    v = _load_validator()
+    _, cases, _ = v.load_dataset(v.DATASET_DIR / "portanova_as4_3501_6_tai.json")
+    card = MATERIAL_LIBRARY["AS4/3501-6"]
+    MATERIAL_LIBRARY["AS4/3501-6"] = replace(card, tai_hole_slope_mm=0.0)
+    try:
+        df = v.run_dataset(cases, "empirical")
+    finally:
+        MATERIAL_LIBRARY["AS4/3501-6"] = card
+    error = 100 * (df["predicted_MPa"] / df["measured_MPa"] - 1)
+    assert error.abs().mean() == pytest.approx(92.4, abs=0.05)
+    assert (round(error.min()), round(error.max())) == (13, 185)
 
 
 def _is_d7137_coupon(c):

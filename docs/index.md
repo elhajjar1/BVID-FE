@@ -57,7 +57,8 @@ documentation conventions.
   four measured CAI datasets (NCAMP AS4/8552 and Lovejoy & Scotti
   IM7/8552, gated in CI; Hasebe et al. T800S/3900-2B and González's
   AS4/8552, reported only) and
-  one TAI condition (Körbelin et al. M21/T800S, reported only); see
+  two TAI ones (Körbelin et al. M21/T800S and Portanova AS4/3501-6, reported
+  only); see
   [Validation](#validation) below
 - **CLI** for single runs, several tiers in one call
   (`--tier empirical,semi_analytical`), and shell pipelines (`--quick`,
@@ -120,11 +121,16 @@ than 6 mm. On the Hasebe coupons the predicted damage area matches the C-scans,
 but the tiers beat a constant knockdown (30.3%) only by 7–9 points: the
 damage-area-based knockdown misses the strong effect of layup.
 
-**TAI is over-predicted.** Its one constant is fitted to a single measured
-condition (Körbelin et al. 2020, M21/T800S at 25 J). On the only data at
-several energies and thicknesses (Portanova 1995, AS4/3501-6, 24 coupons)
-the model is 13–30% too strong at barely visible damage and 80–185% above it
-([issue #229](https://github.com/elhajjar1/BVID-FE/issues/229)). See
+**TAI is calibrated on one material.** The hole that stands for the broken
+fibres grows with the impact severity `E / h^1.5` above a threshold, fitted
+to the only data at several energies and thicknesses (Portanova 1995,
+AS4/3501-6, 24 coupons): 4.1% in-sample, 4.8% on a thickness left out. With
+a fixed hole the model was 13–30% too strong at barely visible damage and
+80–185% above it
+([issue #229](https://github.com/elhajjar1/BVID-FE/issues/229)). The
+threshold depends on the material: the presets without tension data take
+the AS4/3501-6 value, an assumption on the cautious side, and an
+independent T300/914 cross-ply series is still 69% too strong. See
 [`validation/README.md`](https://github.com/elhajjar1/BVID-FE/blob/main/validation/README.md)
 for the data sources and the calibration.
 

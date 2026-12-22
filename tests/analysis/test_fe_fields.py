@@ -102,11 +102,13 @@ GOVERNING = {name: "first_ply_failure" for name in CONFIGS} | {"cai_growth": "de
 # growth no longer governs the [45/-45/90]s laminate used before. The
 # critical sublaminate of the two impact-driven biaxial cases moved with
 # #209 (5 to 4 and 4 to 6); first-ply failure governs them.
+# tai and tai_biaxial recaptured for #229: the fibre-damage hole grows with
+# the 20 J impact (it was 2.3 mm across; 508.6 and 430.9 MPa).
 PINNED_RUN = {
     "cai": (223.55544314475924, 0.3717951093714488, 0.8961717082763545, 5, 2),
-    "tai": (508.6191262245787, 0.675240519215722, 0.9851593317940737, None, 2),
+    "tai": (147.8533177875521, 0.19628941564134458, 0.9851593317940737, None, 2),
     "cai_biaxial": (250.07774743867344, 0.3553496776242175, 0.8961717082763545, 4, 4),
-    "tai_biaxial": (430.89456983608676, 0.6677399076788048, 0.9851593317940737, 6, 4),
+    "tai_biaxial": (109.64259908415556, 0.1699087064800295, 0.9851593317940737, 6, 4),
     "cai_growth": (397.86693979308404, 0.4488044637119062, 0.9541914488943034, 1, 2),
     "cai_2p5mm": (192.54620263507334, 0.3202236342839074, 0.7459096813068492, 5, 2),
     "tai_2p5mm": (668.6756883424167, 0.8877309084595816, 0.9827651884622092, None, 2),

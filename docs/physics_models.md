@@ -20,7 +20,7 @@ below give the details.
 
 ### Empirical tier in brief
 
-For CAI, the Soutis knockdown (after Soutis & Curtis 1996) scales the pristine strength by `1 / (1 + k_s·(DPA/A_ref)^m)`, where DPA is the projected damage area and `A_ref` = 15,000 mm² is the area of the 150 × 100 mm ASTM D7137 coupon (`SOUTIS_REFERENCE_AREA_MM2`). The reference area is fixed because impact damage is a local notch: it used to be the analysed panel's area, which sent the knockdown to 1 as the panel grew. The material constants `soutis_k_s` and `soutis_m` default to 4.8 and 0.5 for every preset; `k_s` = 4.8 is fitted to the two gated measured CAI datasets (see [`validation/README.md`](https://github.com/elhajjar1/BVID-FE/blob/main/validation/README.md)). For TAI, the fibre damage is treated as an equivalent circular hole whose diameter is `tai_notch_fraction` (0.05) times the width of the delamination footprint across the load (delaminations cut no fibres, so the hole is far smaller than the footprint). The Whitney-Nuismer point-stress criterion gives its notched strength, with the orthotropic stress concentration `Kt_inf` from Lekhnitskii, a material characteristic distance `wn_d0_mm` (1 mm) and Tan's (1988) orthotropic finite-width correction for the panel width. `tai_notch_fraction` is fitted to one measured TAI condition (in-sample). On 150 × 100 mm IM7/8552 panels the TAI knockdown is 0.82 / 0.77 / 0.68 at 10 / 15 / 30 J on 8-ply QI (CAI 0.45 / 0.40 / 0.31) and 0.84 / 0.80 / 0.73 on [0/90]2s (CAI 0.45 / 0.39 / 0.31). Both models are closed-form.
+For CAI, the Soutis knockdown (after Soutis & Curtis 1996) scales the pristine strength by `1 / (1 + k_s·(DPA/A_ref)^m)`, where DPA is the projected damage area and `A_ref` = 15,000 mm² is the area of the 150 × 100 mm ASTM D7137 coupon (`SOUTIS_REFERENCE_AREA_MM2`). The reference area is fixed because impact damage is a local notch: it used to be the analysed panel's area, which sent the knockdown to 1 as the panel grew. The material constants `soutis_k_s` and `soutis_m` default to 4.8 and 0.5 for every preset; `k_s` = 4.8 is fitted to the two gated measured CAI datasets (see [`validation/README.md`](https://github.com/elhajjar1/BVID-FE/blob/main/validation/README.md)). For TAI, the fibre damage is treated as an equivalent circular hole. Delaminations cut no fibres, so below a threshold of the impact severity `E / h^1.5` the hole is `tai_notch_fraction` (0.05) times the width of the delamination footprint across the load; above it the hole grows with `E / h^1.5`, up to that width (`tai_hole_slope_mm`, `tai_energy_threshold`). A damage state given without an impact energy takes its hole from its dent depth. The Whitney-Nuismer point-stress criterion gives its notched strength, with the orthotropic stress concentration `Kt_inf` from Lekhnitskii, a material characteristic distance `wn_d0_mm` (1 mm) and Tan's (1988) orthotropic finite-width correction for the panel width. The growth is fitted to one measured dataset (Portanova 1995, AS4/3501-6: 4.1% in-sample, 4.8% on a thickness left out) and the smallest hole to one condition (Körbelin et al. 2020); the threshold of the presets without tension data is the AS4/3501-6 value, an assumption on the cautious side. On 150 × 100 mm IM7/8552 panels the TAI knockdown is 0.90 / 0.46 / 0.38 at 10 / 20 / 30 J on a 32-ply QI laminate (CAI 0.59 / 0.41 / 0.34) and 0.39 at 10 J on a 16-ply one (CAI 0.49). Both models are closed-form.
 
 ### Semi-analytical tier in brief
 
@@ -38,7 +38,7 @@ The damage zone as a whole (every ply under the projected delamination footprint
 
 #### TAI fibre-damage hole and fibre-break core
 
-In tension the broken fibres under the impactor are the closed-form tiers' equivalent hole (`tai_hole_radius_mm`, 1–4 mm across at BVID energies), too small for the mesh, so its Whitney-Nuismer knockdown is applied as a stress concentration to the elements under it. The optional fiber-break core under the impact site (`fiber_break_eta`, off in every preset, or `DamageState.fiber_break_radius_mm`) reduces in-plane stiffness the same way, on top of the damage zone (the factors multiply); in tension its broken fibres are part of the hole, whose radius is at least the core's, and a core smaller than an element (none at 5 mm below a 3.5 mm radius) is reported in `AnalysisResults.warnings`.
+In tension the broken fibres under the impactor are the closed-form tiers' equivalent hole (`tai_hole`: 1–4 mm across below the fibre-damage threshold, too small for the mesh, and tens of mm once the impact has grown it). It is not meshed at either size: its Whitney-Nuismer knockdown is applied as a stress concentration to the elements under it. The optional fiber-break core under the impact site (`fiber_break_eta`, off in every preset, or `DamageState.fiber_break_radius_mm`) reduces in-plane stiffness the same way, on top of the damage zone (the factors multiply); in tension its broken fibres are part of the hole, whose radius is at least the core's, and a core smaller than an element (none at 5 mm below a 3.5 mm radius) is reported in `AnalysisResults.warnings`.
 
 #### Failure
 
@@ -399,18 +399,36 @@ hole that stands for the fibre damage, with a finite-width correction
 (`fibre_damage_tai` in `bvidfe.failure.soutis_openhole`):
 
 ```text
-2R = f · w
+2R = a · (E / h^1.5 − x₀)      damage predicted from an impact
+2R = c · dent^p                a given damage state (a C-scan)
+f · w ≤ 2R ≤ w
 σ_TAI / σ₀ = 2 / (2 + ξ² + 3ξ⁴ − (K_T∞ − 3)(5ξ⁶ − 7ξ⁸)) · (K_T∞ / K_T)(2R / W),   ξ = R / (R + d₀)
 ```
 
 Tension strength after impact is controlled by the broken fibres, which
-sit in a small region under the impactor; the delaminations around it cut
-no fibres, and the delaminated plies still carry tension. The hole is
-therefore a fraction of the damage, not the whole footprint: `w` is the
-width of the delamination footprint across the load (the y extent of the
-union of the ellipses, at most the panel width `W = Ly`) and
-`f = tai_notch_fraction` (default 0.05). A damage state with a fibre-break
-core (`fiber_break_radius_mm > 0`) sets a minimum `R`.
+sit under the impactor; the delaminations around them cut no fibres, and
+the delaminated plies still carry tension. The hole is therefore not the
+footprint. It is sized by `tai_hole`:
+
+- **Below a threshold of the impact severity** `E / h^1.5` (`E` the impact
+  energy in J, `h` the laminate thickness in mm) few fibres break, and the
+  hole is a small fraction `f = tai_notch_fraction` (0.05) of `w`, the
+  width of the delamination footprint across the load (the y extent of the
+  union of the ellipses, at most the panel width `W = Ly`).
+- **Above it the hole grows in proportion**, with `a = tai_hole_slope_mm`
+  (11.25 mm per J/mm^1.5) and `x₀ = tai_energy_threshold` (0.85 J/mm^1.5;
+  2.9 for T800S/3900-2B), until it is as wide as the footprint.
+- **A given damage state has no impact energy**, so its dent sizes the
+  hole: `c = tai_dent_hole_mm` (19.0) and `p = tai_dent_exponent` (0.87),
+  the dent in mm. Without a dent it is the smallest hole, and the notes say
+  that the strength is then over-predicted if fibres are broken. A dent
+  without a delamination still has a hole.
+- A damage state with a fibre-break core (`fiber_break_radius_mm > 0`)
+  sets a minimum `R`.
+
+A state predicted from an impact must be given its energy
+(`fibre_damage_tai(..., impact_energy_J=..., thickness_mm=...)`;
+`BvidAnalysis` does): its predicted dent is not a measured one.
 
 `d₀ = wn_d0_mm` (default 1.0 mm) is the characteristic distance, and
 `K_T∞ = 1 + √(2(√(Ex/Ey) − ν_xy) + Ex/Gxy)` is Lekhnitskii's
@@ -432,43 +450,121 @@ M² = (√(1 − 8(3(1 − x) / (2 + (1 − x)³) − 1)) − 1) / (2x²)
 
 For a quasi-isotropic laminate it is the isotropic factor
 `3(1 − x) / (2 + (1 − x)³)`, the inverse of `[2 + (1 − 2R/W)³] / [3(1 − 2R/W)]`.
-It tends to 1 for a small hole and to 0 as the hole fills the panel. With
-`f` = 0.05 the hole stays below 5% of the panel width, so the correction
-is below 0.5% unless `f` is raised.
+It tends to 1 for a small hole and to 0 as the hole fills the panel: below
+0.5% at the smallest hole, and 19% for a 40 mm hole in a 100 mm panel. A
+hole as wide as the panel leaves no strength.
 
-`f` is fitted, with `d₀` = 1 mm, to the one measured TAI condition in
-`validation/datasets/`: Körbelin, Dreiner & Fiedler (2020), five
-M21/T800S [45/0/−45/90]2s coupons 60 mm wide impacted at 25 J on a
-50 × 30 mm window, which keep 0.889 of their tension strength
-(0.85–0.97). The predicted footprint fills the 30 mm window, so the
-required hole is about 1.4 mm (`f` = 0.046 fits the mean; 0.05 is
-adopted, knockdown 0.875). The fit is in-sample, on one energy and one
-layup, and only `f · w / d₀` is constrained: the TAI model is not
-validated, and `AnalysisResults.notes` says so on every closed-form TAI
-run.
+**Calibration** (issue #229). The growth of the hole is fitted to
+Portanova's AS4/3501-6 coupons (NASA CR-198265, 1995;
+`portanova_as4_3501_6_tai`): [45/0/−45/90]ns laminates of 16 to 48 plies,
+each struck at three energies chosen to leave dents of 0.13, 1.0 and
+2.5 mm, twelve means of two coupons. Knockdowns, with the error of the
+model in brackets:
+
+| Plies (mm) | Nominal dent (mm) | E (J) | E / h^1.5 | Measured | Fixed 5% hole | Grown hole |
+|---|---|---|---|---|---|---|
+| 48 (6.78) | 0.13 | 20.9 | 1.18 | 0.647 | 0.794 (+23%) | 0.674 (+4%) |
+| 48 (6.78) | 1.0 | 53.0 | 3.00 | 0.372 | 0.669 (+80%) | 0.372 (0%) |
+| 48 (6.78) | 2.5 | 85.2 | 4.83 | 0.282 | 0.669 (+138%) | 0.284 (+1%) |
+| 32 (4.57) | 0.13 | 9.9 | 1.01 | 0.778 | 0.880 (+13%) | 0.841 (+8%) |
+| 32 (4.57) | 1.0 | 25.4 | 2.60 | 0.391 | 0.758 (+94%) | 0.394 (+1%) |
+| 32 (4.57) | 2.5 | 41.0 | 4.20 | 0.306 | 0.695 (+127%) | 0.314 (+3%) |
+| 24 (3.43) | 0.13 | 7.4 | 1.17 | 0.748 | 0.906 (+21%) | 0.683 (−9%) |
+| 24 (3.43) | 1.0 | 18.0 | 2.84 | 0.349 | 0.803 (+130%) | 0.380 (+9%) |
+| 24 (3.43) | 2.5 | 28.6 | 4.51 | 0.314 | 0.743 (+137%) | 0.300 (−4%) |
+| 16 (2.34) | 0.13 | 4.1 | 1.14 | 0.731 | 0.951 (+30%) | 0.707 (−3%) |
+| 16 (2.34) | 1.0 | 10.1 | 2.82 | 0.378 | 0.872 (+131%) | 0.381 (+1%) |
+| 16 (2.34) | 2.5 | 16.1 | 4.51 | 0.287 | 0.819 (+185%) | 0.304 (+6%) |
+
+- **The fit:** least squares on the logarithm of the twelve knockdowns
+  gives 11.25 and 0.845. The mean absolute error falls from 92.4% to 4.1%,
+  with no bias left at any dent level (+0.1%, +2.6% and +1.3%).
+- **Left-out checks:** predicting each thickness from the other three gives
+  4.8%, and each dent level from the other two 11.2%.
+- **Why `h^1.5`:** it is the exponent that brings the four thicknesses onto
+  one line. Left free it fits 1.45. `E / h` leaves 12.5%, and a hole
+  proportional to the footprint width 10.2%.
+- **What is assumed:** the report does not print the coupon width, taken as
+  101.6 mm. With 76.2 or 127 mm the constants become 9.0 / 0.78 or
+  13.3 / 0.88, and the fit stays within 5.1%. The undamaged strength
+  (844 MPa) follows from printed percentages.
+- **The smallest hole** (`f` = 0.05, with `d₀` = 1 mm) is fitted to the
+  other measured condition: Körbelin, Dreiner & Fiedler (2020), five
+  M21/T800S [45/0/−45/90]2s coupons 60 mm wide impacted at 25 J on a
+  50 × 30 mm window, which keep 0.889 of their tension strength
+  (0.85–0.97). Their footprint fills the 30 mm window, so the hole is
+  1.5 mm (knockdown 0.875).
+
+**The threshold depends on the material**, and is measured for one:
+
+| Material | `tai_energy_threshold` | From |
+|---|---|---|
+| AS4/3501-6 | 0.85 | Portanova's twelve cases |
+| T800S/3900-2B | 2.9 | One condition on a proxy card: Körbelin et al.'s coupons, at `E / h^1.5` = 3.03, keep the smallest hole. 2.9 is the lowest threshold that allows (to two digits); with 0.85 they would keep 0.33 instead of 0.889 |
+| AS4/8552, IM7/8552, T700/2510, T800/epoxy | 0.85 | Nothing: no tension-after-impact data. The AS4/3501-6 value is assumed, on the cautious side, and `AnalysisResults.notes` says so |
+
+A tougher material than AS4/3501-6 breaks fibres later, so 0.85 probably
+under-predicts its tension strength after impact. Calibrate
+`tai_energy_threshold` on tension tests of the material before relying on
+either.
+
+**Outside checks**, with nothing refitted:
+
+- **Nettles' AS4/3501 [0/90]2s coupons** (NASA TP-2981, 1990):
+  1.1 mm thick, punctured over a 10 mm hole by a 4.2 mm tup, five energies
+  read from a figure. MAE 10.3%, all on the weak side. A different fixture
+  and a sixth of Portanova's thickness, so the `h^1.5` scaling carries.
+- **Symons' T300/914 cross-ply coupons** (Oxford thesis, 1998, Table 5.4;
+  no preset, AS4/3501-6 standing in): four energies on 2.8 mm. Still 69%
+  too strong (212% with the fixed hole): they lose half their strength at
+  `E / h^1.5` = 0.94, near the threshold. Cross-plies and this older
+  material break fibres earlier than the rule allows.
+
+**The dent rule** for a given damage state is fitted to the same twelve
+cases with their nominal dents: 19.0 and 0.87, MAE 6.1% (7.0% and 18.6%
+left out as above). On Körbelin et al.'s coupons, with their measured
+0.15 mm dent, it is 24% too weak, and on Symons' 32% too strong. A
+predicted dent is not used: BVID-FE under-predicts dents above about
+1 mm (issue #237).
 
 On 150 × 100 mm IM7/8552 panels (0.152 mm plies, 16 mm hemisphere,
-5.5 kg; below the onset energy, 0.8 J on the 8-ply and 3.2 J on the
-16-ply laminates here, both knockdowns are 1):
+5.5 kg; the 24- and 32-ply laminates are below their onset energy at 5 J).
+In brackets, `E / h^1.5` is above the tested 4.8 and the hole is
+extrapolated:
 
-| Laminate | Loading | 5 J | 10 J | 15 J | 30 J |
+| Laminate | Loading | 5 J | 10 J | 20 J | 30 J |
 |---|---|---|---|---|---|
-| 8-ply QI [0/45/−45/90]s | TAI | 0.892 | 0.819 | 0.771 | 0.684 |
-| | CAI | 0.546 | 0.448 | 0.395 | 0.312 |
-| 16-ply QI [0/45/−45/90]2s | TAI | 0.932 | 0.829 | 0.768 | 0.669 |
-| | CAI | 0.646 | 0.485 | 0.417 | 0.321 |
-| 8-ply cross-ply [0/90]2s | TAI | 0.886 | 0.835 | 0.802 | 0.733 |
-| | CAI | 0.544 | 0.447 | 0.394 | 0.312 |
+| 8-ply QI [0/45/−45/90]s, 1.2 mm | TAI | 0.358 | (0.302) | (0.219) | (0.150) |
+| | CAI | 0.546 | 0.448 | 0.359 | 0.312 |
+| 16-ply QI [0/45/−45/90]2s, 2.4 mm | TAI | 0.595 | 0.391 | (0.258) | (0.126) |
+| | CAI | 0.646 | 0.485 | 0.374 | 0.321 |
+| 24-ply QI [0/45/−45/90]3s, 3.6 mm | TAI | 1.000 | 0.549 | 0.378 | 0.307 |
+| | CAI | 1.000 | 0.540 | 0.393 | 0.332 |
+| 32-ply QI [0/45/−45/90]4s, 4.9 mm | TAI | 1.000 | 0.899 | 0.459 | 0.382 |
+| | CAI | 1.000 | 0.593 | 0.406 | 0.339 |
+| 8-ply cross-ply [0/90]2s, 1.2 mm | TAI | 0.250 | (0.194) | (0.132) | (0.074) |
+| | CAI | 0.544 | 0.447 | 0.359 | 0.312 |
 
-TAI now falls with energy and stays above CAI, the usual test trend. The
-earlier model sized the hole from the whole footprint (`R = √(DPA / π)`,
-infinite plate; still available as `whitney_nuismer_tai`). With `R ≫ d₀`
-its knockdown sat near the large-hole limit `1 / K_T∞` at every BVID
-energy (QI 0.41 at 10 J, 0.36 at 30 J; cross-ply 0.40 and 0.24), below
-the CAI knockdown, and it scored 57% against the Körbelin coupons. The
-point-stress form also makes the higher-`K_T∞` cross-ply laminate keep
-more strength than the quasi-isotropic one from 10 J, at these small
-holes: its stress concentration decays faster from the hole edge.
+- **Below the threshold** TAI stays well above CAI, the usual trend at
+  barely visible damage (32-ply at 10 J: 0.899 against 0.593).
+- **Once fibres break** it falls to the CAI knockdown and below, as on
+  Portanova's coupons with dents of 1 mm and more (0.28–0.39).
+- **Thin laminates** reach the threshold at a few joules: 1.1 J on the
+  8-ply panel, which these energies would perforate.
+- **Above the tested range** the hole keeps growing to the footprint
+  width. That is an extrapolation on the cautious side: a perforated
+  laminate keeps the strength of a hole about the size of the impactor.
+  The notes flag every such result.
+- **A cross-ply keeps less than a quasi-isotropic laminate** once the hole
+  has grown, since its stress concentration is higher (`K_T∞` = 5.2
+  against 3).
+
+Earlier models: until issue #229 the hole was the fixed fraction `f · w`
+alone, which the fit above shows to be 13–185% too strong on Portanova's
+coupons. Before that it was the whole footprint (`R = √(DPA / π)`,
+infinite plate; still available as `whitney_nuismer_tai`), whose knockdown
+sat near the large-hole limit `1 / K_T∞` at every BVID energy and scored
+57% against the Körbelin coupons.
 
 ## Semi-analytical tier
 
@@ -877,9 +973,10 @@ release):
   TAI model above: the footprint's hole, or the fibre-break core when
   that is larger), with its
   Whitney-Nuismer point-stress knockdown `k_h` (`wn_d0_mm` = 1 mm, Tan's
-  finite-width correction). The hole is about 1–4 mm across at BVID
-  energies, below the mesh (2–5 mm elements and the 2.5 mm averaging
-  disk), so it is not meshed: every element whose footprint overlaps it
+  finite-width correction). Below the fibre-damage threshold the hole is
+  about 1–4 mm across, below the mesh (2–5 mm elements and the 2.5 mm
+  averaging disk); grown by the impact it spans many elements. It is not
+  meshed at either size: every element whose footprint overlaps it
   (`fe_mesh.fibre_damage_hole_elements`, all plies) has its disk-averaged
   stress multiplied by `1 / k_h` before the failure check (Tsai-Wu index
   `a c / k_h + b c² / k_h²`; `fe_tier._tai_fibre_damage_notch`). The
@@ -1103,7 +1200,7 @@ cannot move these in opposite directions.
 
 | Tier | CAI residual stress | TAI residual stress |
 | --- | --- | --- |
-| `empirical` | Soutis: `σ₀ / (1 + k_s·(DPA/A_ref)^m)`, `A_ref` = 15,000 mm² | Whitney-Nuismer point stress on a hole of diameter `tai_notch_fraction` × footprint width, finite-width corrected |
+| `empirical` | Soutis: `σ₀ / (1 + k_s·(DPA/A_ref)^m)`, `A_ref` = 15,000 mm² | Whitney-Nuismer point stress on a hole that grows with `E / h^1.5` from `tai_notch_fraction` × the footprint width up to that width, finite-width corrected |
 | `semi_analytical` | `min(Soutis, σ_growth)` | Delegates to the empirical TAI model (identical to `empirical`; under a lateral compression, β < 0, also `min(…, σ_growth)`, see [Biaxial loading](#biaxial-loading)) |
 | `fe3d` | `min(σ_growth, σ₀ × min(1, D/U))` with `D`, `U` = `FPF_LaRC05` on the damaged / undamaged panel | `σ₀ × min(1, D/U)` with `D`, `U` = `FPF_Tsai-Wu` damaged (fibre-damage hole as a notch at the impact site) / undamaged (under a lateral compression, β < 0, also `min(…, σ_growth)`, see [Biaxial loading](#biaxial-loading-fe3d)) |
 
@@ -1130,9 +1227,9 @@ are recorded in `AnalysisResults.notes`.
       identical (at β = 0 and under biaxial tension; under a lateral
       compression `semi_analytical ≤ empirical`); `fe3d` uses the same fibre-damage hole and adds the
       matrix-cracked zone around it, so it falls with energy like the
-      closed form and sits 2–8% below it (8-ply QI 150 × 100 mm IM7/8552
-      at 5 / 15 / 30 J: 0.832 / 0.712 / 0.627 against 0.892 / 0.771 /
-      0.684; see [Limitations](#limitations)).
+      closed form and sits 6–11% below it (8-ply QI 150 × 100 mm IM7/8552
+      at 5 / 15 / 30 J: 0.331 / 0.234 / 0.133 against 0.358 / 0.258 /
+      0.150; see [Limitations](#limitations)).
     - For **CAI**, `semi_analytical ≤ empirical` always (the growth stress
       only lowers the residual). `fe3d`'s first-ply failure is divided by
       its own undamaged first-ply failure (typically below σ₀), but its
@@ -1142,7 +1239,7 @@ are recorded in `AnalysisResults.notes`.
   DPA). `fe3d` CAI also falls with damage area, through its softened
   damage zone (16-ply QI at 5 / 15 / 30 J: 0.418 / 0.299 / 0.259, see
   [Limitations](#limitations)), but its damage-zone stiffness is fitted to
-  only three CAI coupons; fe3d TAI follows the closed-form TAI. Where the delamination growth stress
+  only three CAI coupons; fe3d TAI follows the closed-form TAI, 6–11% below it. Where the delamination growth stress
   governs `semi_analytical`, that tier is flatter in energy: the growth
   stress changes little with delamination size once the sublaminate
   buckles well below it.
@@ -1204,9 +1301,9 @@ matrix-dominated terms (the fibres are intact). 8-ply QI IM7/8552,
 
 | Energy | DPA (mm²) | E11 knockdown, CAI | E11 knockdown, TAI | strength knockdown, CAI / TAI |
 |---|---|---|---|---|
-| 5 J | 450 | 0.949 | 0.997 | 0.324 / 0.832 |
-| 15 J | 1,533 | 0.812 | 0.989 | 0.248 / 0.712 |
-| 30 J | 3,156 | 0.640 | 0.977 | 0.218 / 0.627 |
+| 5 J | 450 | 0.949 | 0.997 | 0.324 / 0.331 |
+| 15 J | 1,533 | 0.812 | 0.989 | 0.248 / 0.234 |
+| 30 J | 3,156 | 0.640 | 0.977 | 0.218 / 0.133 |
 
 It is insensitive to the mesh (15 J CAI: 0.812 at 5 mm, 0.802 at
 2.5 mm; TAI 0.989 at both), since it integrates the whole field rather
@@ -1327,14 +1424,19 @@ kd(β) = kd_WN × Tan finite-width factor × F(β),   F(β) = σx(0, R+d0; 1, 0)
 F(0) = 1 exactly, so β = 0 is the uniaxial model. At the net-section edge
 the field gives `σx(0, R)/σx∞ = 1 + n − k·β` (`k = √(Ex/Ey)`, `1 + n =`
 `lekhnitskii_kt_infinity`), and for QI its exact `1/σx(0, R+d0)` is the
-Konish-Whitney knockdown the TAI model uses. At the TAI hole sizes (1–4 mm
-across) F stays within about 5% of 1 (d0 = 1 mm):
+Konish-Whitney knockdown the TAI model uses. At the smallest holes (1–4 mm
+across, below the fibre-damage threshold) F stays within about 5% of 1
+(d0 = 1 mm). A hole grown by the impact tends to the open hole's factors,
+`3 / (3 − β)` on a quasi-isotropic laminate, 0.75 at β = −1 and 1.5 at +1:
 
 | Laminate | R (mm) | F(−1) | F(−0.5) | F(+0.5) | F(+1) |
 |---|---|---|---|---|---|
 | QI8 | 0.75 | 1.037 | 1.018 | 0.982 | 0.965 |
 | QI8 | 2.0 | 0.953 | 0.976 | 1.025 | 1.051 |
+| QI8 | 10 | 0.800 | 0.889 | 1.143 | 1.335 |
+| QI8 | 25 | 0.770 | 0.870 | 1.176 | 1.426 |
 | [0/90]2s | 0.75 | 1.007 | 1.004 | 0.996 | 0.993 |
+| [0/90]2s | 10 | 0.885 | 0.939 | 1.070 | 1.150 |
 | [0]8 | 0.75 | 1.061 | 1.029 | 0.972 | 0.946 |
 
 Its effect changes sign near R = d0/(√3 − 1) ≈ 1.4 mm for QI: by Kirsch the
@@ -1347,15 +1449,17 @@ calibrated uniaxial model (QI 0.815 against 0.875; cross-ply 0.51 against
 0.895).
 
 **Example.** 8-ply QI IM7/8552, 150 × 100 mm, 15 J (16 mm hemisphere,
-5.5 kg; damage area 1,533 mm²), `tier="empirical"`:
+5.5 kg; damage area 1,533 mm²), `tier="empirical"`. At 15 J on 1.2 mm the
+TAI hole is cut to the footprint width (`E / h^1.5` = 11.2, above the
+tested range), so F is the large-hole one:
 
 | β | CAI pristine (MPa) | CAI knockdown | CAI interaction factor | TAI pristine (MPa) | TAI knockdown | TAI interaction factor |
 |---|---|---|---|---|---|---|
-| −1 | 411.6 | 0.395 | 0.685 | 411.6 | 0.778 | 0.551 |
-| −0.5 | 511.8 | 0.395 | 0.851 | 645.3 | 0.774 | 0.861 |
-| 0 | 601.3 | 0.395 | — | 753.2 | 0.771 | — |
-| +0.5 | 703.8 | 0.395 | 1.170 | 889.6 | 0.767 | 1.176 |
-| +1 | 848.3 | 0.395 | 1.411 | 580.8 | 0.764 | 0.764 |
+| −1 | 411.6 | 0.395 | 0.685 | 411.6 | 0.198 | 0.421 |
+| −0.5 | 511.8 | 0.395 | 0.851 | 645.3 | 0.224 | 0.745 |
+| 0 | 601.3 | 0.395 | — | 753.2 | 0.258 | — |
+| +0.5 | 703.8 | 0.395 | 1.170 | 889.6 | 0.303 | 1.388 |
+| +1 | 848.3 | 0.395 | 1.411 | 580.8 | 0.367 | 1.099 |
 
 <a id="biaxial-loading-semi_analytical"></a>
 **semi_analytical: the film's biaxial prestress.** The delaminated
@@ -1422,15 +1526,20 @@ value in brackets:
 | 8-ply QI, 10 J | CAI | 0.448 | 0.448 | 0.448 | 0.448 | **0.395** (0.448) |
 | [0/90]2s, 5 J | CAI | 0.544 | 0.544 | 0.544 | 0.544 | **0.485** (0.544) |
 | [0/90]2s, 10 J | CAI | 0.447 | 0.447 | 0.447 | 0.447 | 0.447 |
-| 8-ply QI, 5 J | TAI | 0.926 | 0.909 | 0.892 | 0.876 | 0.860 |
-| 8-ply QI, 10 J | TAI | 0.841 | 0.830 | 0.820 | 0.809 | 0.799 |
-| [0/90]2s, 5 J | TAI | **0.842** (0.891) | 0.889 | 0.886 | 0.884 | 0.882 |
-| [0/90]2s, 10 J | TAI | **0.708** (0.827) | 0.831 | 0.835 | 0.839 | 0.843 |
+| 8-ply QI, 5 J | TAI | 0.282 | 0.315 | 0.358 | 0.414 | 0.491 |
+| 8-ply QI, 10 J | TAI | 0.234 | 0.263 | 0.302 | 0.353 | 0.425 |
+| [0/90]2s, 5 J | TAI | 0.218 | 0.233 | 0.250 | 0.270 | 0.294 |
+| [0/90]2s, 10 J | TAI | 0.167 | 0.180 | 0.194 | 0.211 | 0.231 |
 
-In tension with lateral compression the quasi-isotropic films grow far
-above the hole model (2,627 MPa at β = −1, 10 J, against λ0 = 411.6
-MPa), while the cross-ply's [0/90] film at interface 1, as stiff across the
-load as along it, grows at 581.9 MPa.
+In tension the hole grown by these impacts governs every case: the film
+that would grow first, the cross-ply's [0/90] film at interface 1 under
+lateral compression, does so at 581.9 MPa (β = −1, 10 J), where the hole
+leaves 0.167 of the pristine strength. Growth governed these two
+cross-ply cases at β = −1 (0.842 and 0.708) while the hole was a fixed 5%
+of the footprint width, and it still can below the fibre-damage threshold:
+a 16-ply [0/45/−45/90]4 T800S/3900-2B panel at 10 J and β = −1 gives
+0.967 against 0.983 for `empirical`. The quasi-isotropic films grow far
+above the hole model (2,627 MPa at β = −1, 10 J, against λ0 = 411.6 MPa).
 
 **Interface search.** The uniaxial lower bound, the strip's growth stress
 at the same buckling stress and flat-film strain energy, holds under a
@@ -1535,17 +1644,26 @@ factor in brackets:
 | CAI, `fe3d` | 0.313 (0.790) | 0.303 (0.951) | 0.271 | 0.258 (1.113) | 0.172 (0.899) |
 | CAI, `semi_analytical` | 0.448 | 0.448 | 0.448 | 0.448 | 0.395 |
 | CAI, `empirical` | 0.448 | 0.448 | 0.448 | 0.448 | 0.448 |
-| TAI, `fe3d` | 0.766 (0.550) | 0.760 (0.856) | 0.761 | 0.778 (1.208) | 0.830 (0.841) |
-| TAI, `semi_analytical` and `empirical` | 0.841 | 0.830 | 0.820 | 0.809 | 0.799 |
+| TAI, `fe3d` | 0.211 (0.419) | 0.238 (0.741) | 0.275 | 0.333 (1.428) | 0.434 (1.215) |
+| TAI, `semi_analytical` and `empirical` | 0.234 | 0.263 | 0.302 | 0.353 | 0.425 |
+| TAI, `fe3d`, hole at its smallest | 0.766 (0.550) | 0.760 (0.856) | 0.761 | 0.778 (1.208) | 0.830 (0.841) |
+| TAI, closed form, hole at its smallest | 0.841 | 0.830 | 0.820 | 0.809 | 0.799 |
+
+The last two rows are with the TAI hole kept at 5% of the footprint
+width (`tai_hole_slope_mm` = 0), the model until issue #229: at 10 J on
+1.2 mm the preset's hole is cut to the footprint width (`E / h^1.5` =
+7.5, above the tested range).
 
 First-ply failure governs fe3d on this panel at every β (in tension its
 films grow far above, 2,627 MPa at β = −1). On the [0/90]2s panel at 10 J
-in tension at β = −1 growth governs (581.9 MPa at interface 1), and fe3d
-(at 10 mm) and `semi_analytical` give the same 0.708. At
+in tension at β = −1 the grown hole governs both tiers (fe3d at 10 mm
+0.158, `semi_analytical` 0.167); with the hole at its smallest growth
+governs (581.9 MPa at interface 1) and both give the same 0.708. At
 2.5 mm the fe3d knockdowns at β = −1 and +1 are 0.335 and 0.198 (CAI),
-0.764 and 0.918 (TAI): halving the mesh moves them by up to 15%, against
-up to 4% for the uniaxial one, since the 10 J damage zone is only a few
-elements across at 5 mm (see [3D FE tier](#3d-fe-tier)).
+0.213 and 0.481 (TAI; 0.764 and 0.918 with the smallest hole): halving
+the mesh moves them by up to 15%, against up to 4% for the uniaxial one,
+since the 10 J damage zone is only a few elements across at 5 mm (see
+[3D FE tier](#3d-fe-tier)).
 
 **Verification** (in the tests): β = 0 bit-identity in all three tiers and
 both load senses (and, in `semi_analytical`, that no biaxial code runs); continuity at β = ±1e−9; `unnotched_strength_along(lam,
@@ -1668,22 +1786,36 @@ rows equal the runs one by one with four solves for five ratios.
   when every ply has cracked under biaxial tension (equibiaxial QI8:
   580.8 MPa against about 1,120 MPa for the fibres). See
   [Biaxial loading](#biaxial-loading).
-- **The TAI model over-predicts, on the unsafe side** (issue #229). On
-  the only data at several energies and thicknesses (Portanova 1995,
-  AS4/3501-6, `portanova_as4_3501_6_tai`) it is 13–30% too strong at barely
-  visible damage and 80–185% above it. Its one constant,
-  `tai_notch_fraction` (0.05), is fitted in-sample to a single measured
-  condition: five M21/T800S quasi-isotropic coupons at 25 J (Körbelin et
-  al. 2020), run with the T800S/3900-2B card, whose footprint fills the
-  impact window. Portanova's coupons need 8–18% of the
-  footprint width at barely visible damage and over 30% above it. Nothing
-  tests the cross-ply result that a higher `K_T∞` keeps more strength. The hole stands for fibre damage that BVID-FE does not
-  predict: a fixed fraction of the footprint width cannot follow the
-  fibre failure that impacts at elevated temperature, sharper impactors
-  or energies near penetration cause (Körbelin et al.'s coupons impacted
-  at 80 °C lost 0.19 instead of 0.11). With `d₀` = 1 mm the 1–4 mm holes
-  are within a few `d₀` of the edge, where the point-stress strength is
-  sensitive to `d₀`. See [Empirical tier](#empirical-tier).
+- **The TAI model is calibrated on one material** (issue #229). The
+  growth of the fibre-damage hole with `E / h^1.5` is fitted to
+  Portanova's AS4/3501-6 coupons (4.1% in-sample; 4.8% on a thickness
+  left out, 11.2% on a dent level left out), and the smallest hole to one
+  condition on M21/T800S (Körbelin et al. 2020). What is not covered:
+  - **Other materials.** The threshold at which fibres start to break
+    differs by material: AS4/3501-6 0.85, M21/T800S 2.9 or more. AS4/8552,
+    IM7/8552, T700/2510 and T800/epoxy have no tension-after-impact data
+    and take 0.85, which is cautious for a tougher material and not
+    measured for any of them.
+  - **An independent series is still over-predicted:** Symons' T300/914
+    cross-ply coupons by 69% (212% before). Their fibres break below the
+    AS4/3501-6 threshold.
+  - **Above `E / h^1.5` = 4.8**, the largest tested, the hole is
+    extrapolated up to the footprint width, and the notes say so. A
+    perforated laminate keeps more strength than that.
+  - **A damage state without an impact energy or a dent** keeps the
+    smallest hole, which over-predicts the strength when fibres are
+    broken. The notes and the nonconformance report say so.
+  - **The dent itself.** The hole of a given damage state follows its
+    measured dent. BVID-FE's predicted dents are too small above about
+    1 mm (0.2–0.5 mm where Portanova's panels had 2.5 mm, issue #237), so
+    they are not used for this, and a predicted dent should not be read as
+    proof that damage is barely visible.
+  - **Also untested:** impact at elevated temperature (Körbelin et al.'s
+    coupons impacted at 80 °C lost 0.19 instead of 0.11), sharper
+    impactors, and the smallest holes, which lie within a few `d₀` of the
+    edge, where the point-stress strength is sensitive to `d₀`.
+
+  See [Empirical tier](#empirical-tier).
 - **The CAI delamination-growth channel is unvalidated.**
   Soutis governs every coupon of the two gated measured datasets and,
   with the 2D blister energy release rate, of Hasebe et al.'s set too.
@@ -1772,32 +1904,37 @@ rows equal the runs one by one with four solves for five ratios.
     predicted area for all three, and narrower footprints for the
     clustered ones), not of fe3d. See `validation/README.md`, *fe3d
     damage-zone factor*.
-- **`fe3d` TAI takes its fibre damage from the closed form, and is
-  validated on one condition only.** Tension strength after impact is
+- **`fe3d` TAI takes its fibre damage from the closed form, and is no
+  better validated than it.** Tension strength after impact is
   set by the broken fibres under the impactor (Cantwell & Morton 1991);
   delaminations and matrix splits cut no fibres, and in notched tension
   they relieve the stress concentration rather than weaken the laminate
   (Hallett et al. 2009). fe3d's damage zone therefore keeps its fibres
   in tension, and the broken fibres are the closed-form equivalent hole,
-  applied as a sub-mesh notch at the impact site (see *3D FE*). Without
+  applied as a notch at the impact site, not meshed (see *3D FE*). Without
   the hole the knockdown was only the strain concentration of the
   matrix-cracked zone in the 90° plies: nearly flat in energy, since that
   depends on the zone's shape rather than its size, and above the closed
   form from about 15 J. On 150 × 100 mm IM7/8552 panels (5 mm mesh) the
-  fe3d tension knockdown at 5 / 15 / 30 J is (the first two columns are
-  earlier versions, at the zone factor 0.15 of the time):
+  fe3d tension knockdown at 5 / 15 / 30 J is (the first three columns are
+  earlier versions, the first two at the zone factor 0.15 of the time;
+  the third and its closed form with the hole a fixed 5% of the footprint
+  width, until issue #229):
 
-    | Laminate | Zone cut in tension | Zone only | Now (zone + hole) | Closed form |
-    |---|---|---|---|---|
-    | 8-ply QI [0/45/−45/90]s | 0.319 / 0.242 / 0.220 | 0.928 / 0.912 / 0.894 | 0.832 / 0.712 / 0.627 | 0.892 / 0.771 / 0.684 |
-    | 16-ply QI [0/45/−45/90]4 | 0.422 / 0.282 / 0.253 | 0.940 / 0.915 / 0.892 | 0.894 / 0.757 / 0.664 | 0.952 / 0.813 / 0.718 |
-    | 8-ply cross-ply [0/90]2s | 0.288 / 0.156 / 0.129 | 0.907 / 0.917 / 0.938 | 0.859 / 0.781 / 0.715 | 0.886 / 0.802 / 0.733 |
+    | Laminate | Zone cut in tension | Zone only | Zone + 5% hole (closed form) | Now: zone + grown hole | Closed form |
+    |---|---|---|---|---|---|
+    | 8-ply QI [0/45/−45/90]s | 0.319 / 0.242 / 0.220 | 0.928 / 0.912 / 0.894 | 0.832 / 0.712 / 0.627 (0.892 / 0.771 / 0.684) | 0.331 / 0.234 / 0.133 | 0.358 / 0.258 / 0.150 |
+    | 16-ply QI [0/45/−45/90]4 | 0.422 / 0.282 / 0.253 | 0.940 / 0.915 / 0.892 | 0.894 / 0.757 / 0.664 (0.952 / 0.813 / 0.718) | 0.558 / 0.296 / 0.175 | 0.595 / 0.324 / 0.197 |
+    | 8-ply cross-ply [0/90]2s | 0.288 / 0.156 / 0.129 | 0.907 / 0.917 / 0.938 | 0.859 / 0.781 / 0.715 (0.886 / 0.802 / 0.733) | 0.227 / 0.147 / 0.069 | 0.250 / 0.160 / 0.074 |
 
-    fe3d now falls with energy like the closed form, 2–8% below it: at
-    the zone's centre the matrix-cracked plies are strained a little more
-    than intact ones, and the hole adds its notch on top. The hole
-    (0.8–4.3 mm across here, 1.5 mm on Körbelin et al.'s coupons) is far
-    below the mesh. Meshed, it did not work: the fibre-break core, which
+    fe3d falls with energy like the closed form, 6–11% below it (2–8%
+    with the 5% hole): at the zone's centre the matrix-cracked plies are
+    strained a little more than intact ones, and the hole adds its notch
+    on top. The 5% hole (0.8–4.3 mm across here, 1.5 mm on Körbelin et
+    al.'s coupons) is far below the mesh; the grown one spans many
+    elements and is a notch on all of them, so its strength is the closed
+    form's, not a field that fe3d resolves. Meshed, the small hole did not
+    work: the fibre-break core, which
     takes elements by their centroid, caught none of it at 5 mm (the
     impact point is a mesh node, 3.5 mm from the nearest element centres)
     and the four central elements at 2.5 mm once its radius passed
@@ -1813,12 +1950,14 @@ rows equal the runs one by one with four solves for five ratios.
     and 62.2% with the zone cut in tension). This is partly in-sample:
     the hole size uses `tai_notch_fraction`, fitted to the same coupons,
     and only the zone around it is fitted elsewhere (on CAI), so fe3d TAI
-    is no better validated than the closed-form TAI. The notch scales
+    is no better validated than the closed-form TAI. On Portanova's twelve AS4/3501-6 cases fe3d scores 7.9%, all on the weak side (75.3% too strong with the 5% hole), against 4.1% for the closed form they are fitted with. The notch scales
     every stress component of the elements under the hole by the
     laminate-level factor, an approximation of the ply stresses at a hole
     edge. A damage state with its own fibre-break core
     (`DamageState.fiber_break_radius_mm`, a C-scan) has it as the hole's
-    minimum radius, as in the closed-form tiers. Until issue #164 the
+    minimum radius, as in the closed-form tiers. (The numbers that follow
+    are with the 5% hole, before a dent sized the hole of a given damage
+    state.) Until issue #164 the
     core switched the hole off in favour of the meshed core, which held
     no element at 5 mm below a 3.5 mm radius, so a measured 1.5 mm core
     made the 8-ply QI 15 J knockdown 0.912 against 0.714 without one
@@ -1848,15 +1987,17 @@ rows equal the runs one by one with four solves for five ratios.
 
     | Case | 5 mm | 2.5 mm | 2.0 mm |
     |---|---|---|---|
-    | QI [0/45/−45/90]s, tension | 0.712 | 0.718 | not run |
+    | QI [0/45/−45/90]s, tension | 0.234 | 0.239 | not run |
     | QI, compression | 0.248 | 0.266 | 0.269 |
-    | Cross-ply [0/90/0/90]s, tension | 0.781 | 0.782 | not run |
+    | Cross-ply [0/90/0/90]s, tension | 0.147 | 0.153 | not run |
     | Cross-ply, compression | 0.159 | 0.165 | 0.161 |
 
     In compression 2.5 mm is within about 2% of 2.0 mm, and the 5 mm
     default within about 8% (below it here). In
     tension the fibre-damage hole sets the knockdown at the zone's smooth
-    centre, and 5 mm is within 1% of 2.5 mm; with the zone only the
+    centre, and 5 mm is within 4% of 2.5 mm (within 1% while the hole was
+    5% of the footprint width: 0.712 / 0.718 and 0.781 / 0.782); with the
+    zone only the
     tension rows were 0.912 / 0.930 (QI) and 0.917 / 0.954 (cross-ply),
     5 mm 2–4% below 2.5 mm. Before the damage zone kept its fibres in
     tension they were 0.242 / 0.273 / 0.269 (QI) and 0.156 / 0.168 / 0.162

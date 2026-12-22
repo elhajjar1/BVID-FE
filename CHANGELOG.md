@@ -136,8 +136,18 @@ All notable changes to BVID-FE are documented in this file.
     that its damage-zone factor does not follow the material: they want 0.21,
     where Lovejoy & Scotti's, also IM7/8552, gave 0.13. No factor is changed
     (issue #235).
-- Nonconformance report: a *Tension after impact, not conservative* flag on
-  a TAI analysis (issue #229).
+- Nonconformance report: a *Tension after impact* flag on a TAI analysis,
+  which says what sized the broken fibres: the impact energy or the dent
+  depth, by rules fitted to one material, or nothing, in which case the
+  strength is flagged as not conservative (issue #229).
+- `bvidfe.failure.soutis_openhole.tai_hole` and `TaiHole`: the TAI
+  equivalent hole and what sized it (the impact severity, the dent, the
+  smallest fraction, or the fibre-break core), with the constants
+  `TAI_THICKNESS_EXPONENT` and `TAI_TESTED_SEVERITY_MAX`.
+- `OrthotropicMaterial.tai_hole_slope_mm`, `tai_energy_threshold`,
+  `tai_dent_hole_mm` and `tai_dent_exponent` (issue #229, see *Fixed*), in
+  the `AnalysisConfig` JSON schema too. A slope and a dent coefficient of 0
+  give the TAI model of before.
 - Nonconformance report: the Markdown always gives the load case (CAI or
   TAI), and the Markdown and the JSON (`engineering_analysis.damage_source`)
   say whether the damage was predicted, and from what impact, or comes from
@@ -146,6 +156,38 @@ All notable changes to BVID-FE are documented in this file.
 
 ### Results change
 
+- **TAI results fall wherever the impact breaks fibres, in every tier**
+  (issue #229, see *Fixed*). CAI does not change. Knockdowns at 5 / 10 /
+  20 / 30 J, 150 x 100 mm IM7/8552 panels of 0.152 mm plies:
+
+  | Laminate | Before | Now |
+  |---|---|---|
+  | 8-ply QI, 1.2 mm | 0.892 / 0.819 / 0.735 / 0.684 | 0.358 / 0.302 / 0.219 / 0.150 |
+  | 16-ply QI, 2.4 mm | 0.932 / 0.829 / 0.726 / 0.669 | 0.595 / 0.391 / 0.258 / 0.126 |
+  | 24-ply QI, 3.6 mm | 1.000 / 0.866 / 0.738 / 0.674 | 1.000 / 0.549 / 0.378 / 0.307 |
+  | 32-ply QI, 4.9 mm | 1.000 / 0.899 / 0.749 / 0.679 | 1.000 / 0.899 / 0.459 / 0.382 |
+  | 8-ply cross-ply, 1.2 mm | 0.886 / 0.835 / 0.776 / 0.733 | 0.250 / 0.194 / 0.132 / 0.074 |
+
+  - Nothing changes below `E / h^1.5` = 0.85 J/mm^1.5 (2.9 for
+    T800S/3900-2B: its 16-ply panel moves only from 20 J, 0.858 -> 0.359).
+  - AS4/8552, IM7/8552, T700/2510 and T800/epoxy take the AS4/3501-6
+    threshold for want of tension data. That is cautious for a tougher
+    material, so their true strength may be higher than these values.
+  - Above `E / h^1.5` = 4.8, the largest tested, the hole is extrapolated
+    up to the footprint width, and the notes say so. The thin panels above
+    are mostly there.
+  - A damage state given with a dent (a C-scan) takes its hole from the
+    dent: 16-ply QI, 40 x 30 mm delamination, 0.3 mm dent, 0.875 -> 0.547.
+    Without a dent it is unchanged, and now flagged as over-predicted.
+  - fe3d TAI follows, 6-11% below the closed form (8-ply QI at 5 / 15 /
+    30 J: 0.832 / 0.712 / 0.627 -> 0.331 / 0.234 / 0.133).
+  - Under a biaxial load the TAI factor of a grown hole is the open
+    hole's (0.77 to 1.43 on a quasi-isotropic laminate, against 0.95 to
+    1.05), and a film that grows under lateral compression seldom governs
+    in tension now.
+  - Measured sets: Portanova's AS4/3501-6 TAI cases 92.4% -> 4.1%
+    (in-sample), fe3d 75.3% -> 7.9%; Korbelin et al.'s unchanged (3.5%,
+    fe3d 3.6%). `synthetic_selfcheck` is regenerated (its tension rows).
 - **fe3d results move, in compression by up to about 7%, 12% on T700/2510**
   (issue #205, see *Fixed*). The closed-form tiers do not change. fe3d
   knockdowns at 5 mm, 150 x 100 mm IM7/8552 panels:
@@ -191,8 +233,9 @@ All notable changes to BVID-FE are documented in this file.
     0.589 -> 0.625 at 3 J. Growth governs that panel from 1.2 to 1.7 J only
     (was 1.2 to 4 J), and no longer the 16-ply [0/45/-45/90]s x 2 panels.
   - Biaxial panels: 8-ply QI at 5 J, 0.480 -> 0.546 at beta = +0.5 and
-    0.384 -> 0.440 at +1. In tension with lateral compression growth can now
-    govern: 16-ply [0/45/-45/90]4 at 20 J, 0.781 -> 0.736 at beta = -1.
+    0.384 -> 0.440 at +1. In tension with lateral compression growth can
+    govern while the TAI hole is at its smallest: 16-ply [0/45/-45/90]4
+    T800S/3900-2B at 10 J and beta = -1, 0.967 against 0.983 for `empirical`.
   - A circle or an off-axis film falls: `fe3d` on [45/-45/90]s at 5 J, 266
     -> 249 MPa from #208 alone.
 
@@ -212,17 +255,27 @@ All notable changes to BVID-FE are documented in this file.
   moved to `bvidfe.viz.style` (`SURFACE`, `TEXT`, `CATEGORICAL`, ...), shared
   with the animations; `validation/plot_validation.py` imports them, and its
   figures are unchanged.
-- **TAI is now described as over-predicted, not as unvalidated** (issue
-  #229), in the TAI note of `AnalysisResults`, the app, the reports, the
-  animations and the docs: Portanova's twelve AS4/3501-6 cases are predicted
-  13-30% too strong at barely visible damage and 80-185% at dents of 1 to
-  2.5 mm. The model itself is unchanged.
+- **TAI is described as fitted to tests on one material, not as
+  unvalidated** (issue #229), in the TAI note of `AnalysisResults`, the app,
+  the reports, the animations and the docs. The note gives the hole, what
+  sized it, whether the material's threshold is measured or assumed, and
+  whether the impact is beyond the tested range.
+- `fibre_damage_tai`, `tai_hole_radius_mm` and `semi_analytical_tai` take
+  the impact energy that sizes the hole (`impact_energy_J`, and
+  `thickness_mm` for the first two; keyword only). **A damage state
+  predicted from an impact must now be passed with them** to reproduce
+  `BvidAnalysis`: without them the hole follows the state's dent depth,
+  which is meant for a measured dent.
+- `portanova_as4_3501_6_tai` is marked in-sample, and Nettles' and Symons'
+  series are recorded as outside checks (`validation/README.md`, *TAI hole
+  growth*).
 - `validation/plot_validation.py`: the colour is the material and the marker
   the dataset, now that there are eleven sets, and the legend is below the
   axes. fe3d is run on the sets under a mesh cap of 160,000 DOF
   (`BVIDFE_FE3D_MAX_DOF`), about 30 minutes in all. The points of the older
   sets are unchanged.
-- `validation/animate_validation.py`: eleven datasets, a caveat on TAI, and a
+- `validation/animate_validation.py`: eleven datasets, a note that
+  Portanova's TAI set is in-sample, and a
   14 s clip by default (was 12 s).
 - The `elements.cohesive` docstring says that opening and shear are
   uncoupled, as the code has them; it described a mixed-mode law (#222).
@@ -267,6 +320,31 @@ All notable changes to BVID-FE are documented in this file.
 
 ### Fixed
 
+- **TAI was 13-185% too strong against the only tests at several energies
+  and thicknesses** (issue #229; Portanova, NASA CR-198265, AS4/3501-6,
+  twelve cases), on the unsafe side.
+  - The cause: the hole that stands for the broken fibres was a fixed 5% of
+    the footprint width, whatever the impact. Those tests need 8% of it at
+    barely visible damage and up to all of it at a 2.5 mm dent.
+  - The fix: the hole grows with the impact severity, `2R = 11.25 (E /
+    h^1.5 - 0.85)` mm (E in J, h in mm), between 5% of the footprint width
+    and that width. MAE 92.4% -> 4.1% on the twelve cases; 4.8% predicting a
+    thickness from the other three, 11.2% a dent level from the other two.
+  - A damage state without an impact energy takes the hole from its dent,
+    `19.0 dent^0.87` mm, fitted to the same cases (6.1%).
+  - Outside checks, nothing refitted: Nettles' 1.1 mm AS4/3501 cross-ply
+    coupons 10% (weak side); Symons' T300/914 cross-ply coupons still 69%
+    too strong (212% before).
+  - The threshold depends on the material and is measured for AS4/3501-6
+    only. T800S/3900-2B takes 2.9, the lowest that Korbelin et al.'s
+    coupons allow; the other presets take 0.85, an assumption on the
+    cautious side that the notes state. Calibrate `tai_energy_threshold`
+    before design use.
+  - Not fixed: BVID-FE's predicted dents are too small above about 1 mm
+    (issue #237), so they are not used to size the hole.
+- fe3d TAI: a fibre-damage hole as wide as the panel (a zero closed-form
+  knockdown, from a large fibre-break core or `tai_notch_fraction` = 1, and
+  now from a grown hole) divided by zero. It gives zero strength.
 - **fe3d: the damage zone could have a negative stiffness in compression**
   (issue #205).
   - The bug: the zone factor scaled the ply's in-plane stiffness terms, and

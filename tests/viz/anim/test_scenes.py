@@ -349,24 +349,24 @@ def _assert_inside_caveat_band(boxes):
 
 
 def test_one_caveat_keeps_the_full_type():
-    texts, boxes, sizes = _drawn_caveats(["TAI: over-predicted against test data"])
-    assert texts == ["TAI: over-predicted against test data"]
+    texts, boxes, sizes = _drawn_caveats(["TAI: fitted to tests on one material"])
+    assert texts == ["TAI: fitted to tests on one material"]
     assert sizes == [pytest.approx(fr.pt(18))]
     _assert_inside_caveat_band(boxes)
 
 
 def test_the_longest_scene_caveats_fit_one_row():
     """The fe3d load ramp of a biaxial tension case carries the most text:
-    it is set smaller, but stays on one row at 13 px or more."""
+    it stays on one row, at 13 px or more."""
     notes = [
         "Biaxial load σy/σx = -0.5: experimental, not validated",
-        "TAI: over-predicted against test data",
+        "TAI: fitted to tests on one material",
         "fe3d: qualitative; linear elastic to first-ply failure, no progressive damage",
     ]
     texts, boxes, sizes = _drawn_caveats(notes)
     assert texts == notes
     assert len({round(s, 6) for s in sizes}) == 1
-    assert fr.pt(13) <= sizes[0] < fr.pt(18)
+    assert fr.pt(13) <= sizes[0] <= fr.pt(18)
     assert len({round(top) for _, top, _, _ in boxes}) == 1
     _assert_inside_caveat_band(boxes)
 

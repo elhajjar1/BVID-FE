@@ -46,14 +46,17 @@ from bvidfe.core.laminate import Laminate
 from bvidfe.core.material import MATERIAL_LIBRARY
 from bvidfe.damage.state import DamageState, DelaminationEllipse
 from bvidfe.impact.mapping import ImpactEvent
+from tests._tai import small_hole
 from tests.analysis._fe3d_fixtures import QI8, impact_cfg
 
 _UNDAMAGED = DamageState(delaminations=[], dent_depth_mm=0.0)
 
 
-def _small_cfg(loading: str = "tension", damage: DamageState = _UNDAMAGED) -> AnalysisConfig:
+def _small_cfg(
+    loading: str = "tension", damage: DamageState = _UNDAMAGED, material="IM7/8552"
+) -> AnalysisConfig:
     return AnalysisConfig(
-        material="IM7/8552",
+        material=material,
         layup_deg=[0, 90, 0, 90],
         ply_thickness_mm=0.2,
         panel=PanelGeometry(20.0, 10.0),
@@ -264,8 +267,9 @@ def test_tension_knockdown_of_small_panel_rises_with_intact_zone_fibres():
     the closed-form fibre-damage hole (0.3 mm across here) at the impact
     site (test_fe3d_tai_fibre_damage.py); 0.961 with the out-of-plane
     factor over both plies bounding the interface (#167; two elements per
-    ply here)."""
-    r = BvidAnalysis(_small_cfg("tension", DamageState([_SMALL_ELLIPSE], 0.3))).run()
+    ply here). The hole is kept at its smallest: sized by the 0.3 mm dent
+    (issue #229) it is as wide as the footprint."""
+    r = BvidAnalysis(_small_cfg("tension", DamageState([_SMALL_ELLIPSE], 0.3), small_hole())).run()
     assert r.knockdown > _TAI_KNOCKDOWN_BEFORE
     assert r.knockdown == pytest.approx(0.9613, abs=2e-3)
 
@@ -412,10 +416,12 @@ def test_fe3d_tension_knockdown_responds_to_impact_damage():
     """Was 1.000: first-ply failure sat at a panel corner in both runs.
     With the zone's fibres cut in tension too it was 0.286 on this mesh;
     with them intact the matrix-cracked zone cost about 9% (0.909); the
-    closed-form fibre-damage hole at the impact site brings it to 0.714
-    (closed form 0.771, see test_fe3d_tai_fibre_damage.py)."""
+    closed-form fibre-damage hole at the impact site brought it to 0.714
+    while that hole was 5% of the footprint width (closed form 0.771), and
+    to 0.234 now that it grows with the impact (closed form 0.258, issue
+    #229; see test_fe3d_tai_fibre_damage.py)."""
     r = BvidAnalysis(impact_cfg("tension", 15.0)).run()
-    assert r.knockdown == pytest.approx(0.7144, abs=2e-3), r.notes
+    assert r.knockdown == pytest.approx(0.2338, abs=2e-3), r.notes
 
 
 def test_fe3d_tension_knockdown_falls_with_impact_energy():

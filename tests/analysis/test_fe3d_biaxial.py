@@ -24,6 +24,7 @@ from bvidfe.failure.laminate_strength import _ply_stresses_per_unit_direction, u
 from bvidfe.failure.larc05 import larc05_index
 from bvidfe.failure.lekhnitskii import biaxial_point_stress_factor
 from bvidfe.failure.tsai_wu import tsai_wu_index
+from tests._tai import small_hole
 
 
 def _same_growth(a, b, rel=1e-12):
@@ -315,8 +316,11 @@ def test_tai_notch_is_kh_times_F(beta):
 
 
 def _impact_kw(layup, loading, beta):
+    """A 10 J impact. In tension the hole is kept at its smallest
+    (``small_hole``): these tests pin the biaxial factor, the mesh and the
+    growth channel beside a hole below the mesh, as before issue #229."""
     return dict(
-        material="IM7/8552",
+        material=small_hole() if loading == "tension" else "IM7/8552",
         layup_deg=layup,
         ply_thickness_mm=0.152,
         panel=PanelGeometry(150, 100),
@@ -533,6 +537,44 @@ def test_pinned_knockdowns_at_5mm(loading, solve_count):
     df = sweep_transverse_ratios(cfg, [-1.0, -0.5, 0.0, 0.5, 1.0])
     assert solve_count["n"] == 4
     assert df["knockdown"].tolist() == pytest.approx(_PINNED_5MM[loading], rel=1e-6)
+
+
+# The same panel in tension with the preset's hole, which the 10 J impact
+# grows to the footprint width (issue #229): 5 mm along the ratio, then
+# 2.5 mm at beta = -1 and +1.
+_PINNED_5MM_GROWN_HOLE = [
+    0.21128633873359168,
+    0.23838528208736903,
+    0.27548666579224484,
+    0.3331288888915023,
+    0.43398032934934927,
+]
+_PINNED_2_5MM_GROWN_HOLE = [0.21250388908602327, 0.4812056815320851]
+
+
+@pytest.mark.slow
+def test_pinned_tension_knockdowns_with_the_grown_hole():
+    """fe3d follows the closed form's grown hole along the ratio (0.234 to
+    0.425 there), and halving the mesh moves it by 0.6% and 11%."""
+    from bvidfe.sweep.parametric_sweep import sweep_transverse_ratios
+
+    kw = _impact_kw(QI8, "tension", 0.0) | {"material": "IM7/8552"}
+    cfg = AnalysisConfig(tier="fe3d", mesh=MeshParams(in_plane_size_mm=5.0), **kw)
+    kd5 = sweep_transverse_ratios(cfg, [-1.0, -0.5, 0.0, 0.5, 1.0])["knockdown"].tolist()
+    assert kd5 == pytest.approx(_PINNED_5MM_GROWN_HOLE, rel=1e-6)
+    closed = [
+        BvidAnalysis(AnalysisConfig(tier="empirical", **(kw | {"transverse_stress_ratio": b})))
+        .run()
+        .knockdown
+        for b in (-1.0, -0.5, 0.0, 0.5, 1.0)
+    ]
+    for fe3d, c in zip(kd5, closed):
+        assert 0.88 < fe3d / c < 1.05
+    cfg = AnalysisConfig(tier="fe3d", mesh=MeshParams(in_plane_size_mm=2.5), **kw)
+    kd = sweep_transverse_ratios(cfg, [-1.0, 1.0])["knockdown"].tolist()
+    assert kd == pytest.approx(_PINNED_2_5MM_GROWN_HOLE, rel=1e-6)
+    for fine, coarse in zip(kd, (kd5[0], kd5[-1])):
+        assert abs(fine / coarse - 1) < 0.15
 
 
 @pytest.mark.slow

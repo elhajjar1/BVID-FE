@@ -204,9 +204,9 @@ for `damage`, and raises `ValueError` for an unknown or missing key.
 
 | tier | Runtime | Validation status | Good for |
 |---|---|---|---|
-| `empirical` | Tens of milliseconds | CAI calibrated (`soutis_k_s` and the default `olsson_alpha`) on two measured datasets: MAE 1.5% (NCAMP AS4/8552) and 8.8% (Lovejoy & Scotti IM7/8552); 4–17% on quasi-isotropic coupons of ASTM size or larger that nothing is fitted to, and 22% on Hasebe et al.'s T800S/3900-2B coupons (not gated; a constant knockdown scores 30%). **TAI over-predicted**: 13–30% too strong at barely visible damage and 80–185% above it on the only data it is not fitted to (NASA, AS4/3501-6). | Energy sweeps, quick screening. Soutis scales with DPA. |
+| `empirical` | Tens of milliseconds | CAI calibrated (`soutis_k_s` and the default `olsson_alpha`) on two measured datasets: MAE 1.5% (NCAMP AS4/8552) and 8.8% (Lovejoy & Scotti IM7/8552); 4–17% on quasi-isotropic coupons of ASTM size or larger that nothing is fitted to, and 22% on Hasebe et al.'s T800S/3900-2B coupons (not gated; a constant knockdown scores 30%). **TAI**: the hole for the broken fibres grows with the impact energy (`tai_hole_slope_mm`, `tai_energy_threshold`), fitted to NASA's AS4/3501-6 coupons (4.1% in-sample, 4.8% on a thickness left out); 69% too strong on an independent T300/914 cross-ply series; for the presets without tension data the threshold is the AS4/3501-6 value, an assumption on the cautious side. | Energy sweeps, quick screening. Soutis scales with DPA. |
 | `semi_analytical` | About 0.5–3 s (a nonlinear post-buckling solve per candidate interface) | Same datasets: MAE 1.5% and 8.8% (21.5% on Hasebe et al.'s coupons; the Soutis bound governs every coupon of the three). Identical to `empirical` for TAI. | Checking whether delamination growth governs before the Soutis bound; never less conservative than `empirical` for CAI. |
-| `fe3d` | Seconds to a minute (two FE solves; about 4 s for the 8-ply 150×100 mm panel at the default 5 mm mesh, about 20 s at 2.5 mm, longer for thick laminates) | **Qualitative** — the damage-zone stiffness is a material constant, `fe3d_zone_inplane_factor`, fitted in-sample to measured CAI coupons: ×0.13 for IM7/8552 (Lovejoy & Scotti quasi-isotropic and hard, within 5%) and ×0.21 for AS4/8552 (one NCAMP coupon; out of sample 6.0% MAE on the Girona AS4/8552 coupons with their C-scan areas); the other presets take ×0.13, uncalibrated, since no single factor fits both datasets. On the other sets it is not fitted to it is too weak in compression, by 13–20% on average, and ×0.13 does not carry over to a second IM7/8552 laboratory (issue #235). Not run on the measured datasets in CI. **TAI:** the damage zone keeps its fibres in tension (delaminations cut none), and the broken fibres are the closed-form equivalent hole, applied as a notch at the impact site (below the mesh): 0.868 against 0.889 on the TAI dataset the hole size is fitted to (MAE 3.6%), 75% too strong on average on NASA's AS4/3501-6 coupons (issue #229), falling with energy 2–10% below the closed-form TAI (0.965 and nearly flat in energy without the hole; 0.335, 62% low, when the zone was softened in every direction) | Stress-field context, damage-through-thickness (CAI). Knockdown falls with damage area but has no notch-size effect. For damage areas below about 1,000 mm² use `MeshParams(in_plane_size_mm=2.5)` or finer: at 5 mm such a zone is under-resolved (knockdown up to about 25% high); at about 1,500 mm² 5 mm is within about 8% of 2 mm. |
+| `fe3d` | Seconds to a minute (two FE solves; about 4 s for the 8-ply 150×100 mm panel at the default 5 mm mesh, about 20 s at 2.5 mm, longer for thick laminates) | **Qualitative** — the damage-zone stiffness is a material constant, `fe3d_zone_inplane_factor`, fitted in-sample to measured CAI coupons: ×0.13 for IM7/8552 (Lovejoy & Scotti quasi-isotropic and hard, within 5%) and ×0.21 for AS4/8552 (one NCAMP coupon; out of sample 6.0% MAE on the Girona AS4/8552 coupons with their C-scan areas); the other presets take ×0.13, uncalibrated, since no single factor fits both datasets. On the other sets it is not fitted to it is too weak in compression, by 13–20% on average, and ×0.13 does not carry over to a second IM7/8552 laboratory (issue #235). Not run on the measured datasets in CI. **TAI:** the damage zone keeps its fibres in tension (delaminations cut none), and the broken fibres are the closed-form equivalent hole, applied as a notch at the impact site (not meshed): 0.868 against 0.889 on Körbelin et al.'s M21/T800S coupons (MAE 3.6%) and 7.9% on NASA's AS4/3501-6 ones, all on the weak side (both in-sample for the hole), falling with energy 6–11% below the closed-form TAI (0.965 and nearly flat in energy without the hole; 0.335, 62% low, when the zone was softened in every direction) | Stress-field context, damage-through-thickness (CAI). Knockdown falls with damage area but has no notch-size effect. For damage areas below about 1,000 mm² use `MeshParams(in_plane_size_mm=2.5)` or finer: at 5 mm such a zone is under-resolved (knockdown up to about 25% high); at about 1,500 mm² 5 mm is within about 8% of 2 mm. |
 
 ## Knockdown semantics
 
@@ -245,7 +245,7 @@ Cross-tier expectations:
   < 0`, `semi_analytical` can be lower: a laterally compressed film grows);
   `fe3d` differs: it uses the same fibre-damage hole and adds the
   matrix-cracked zone around it, so it falls with energy like the closed
-  form and sits 2–8% below it (see the tier table).
+  form and sits 6–11% below it (see the tier table).
 - All three are on the same scale and qualitatively comparable, but
   numerical agreement is not guaranteed.
 
@@ -586,11 +586,16 @@ is validated but does not change the result (the sublaminate is clamped
 by its delamination front; until #132 it scaled the sublaminate buckling
 load by 1.9 for clamped and 0.5 for free panels).
 `fibre_damage_tai(m, damage, sigma_pristine_MPa, Kt_inf, panel_width_mm)`
-(same module) is the TAI counterpart: Whitney-Nuismer point stress on a
-hole of diameter `m.tai_notch_fraction` × `transverse_damage_width_mm(damage)`,
+(same module) is the TAI counterpart: Whitney-Nuismer point stress on the
+hole of `tai_hole(m, damage, panel_width_mm, impact_energy_J=..., thickness_mm=...)`,
 times Tan's finite-width factor `finite_width_factor(2R / W, Kt_inf)`; pass
 `Kt_inf=lekhnitskii_kt_infinity(lam)` and the panel width across the load
-(`panel.Ly_mm`). `whitney_nuismer_tai(m, dpa_mm2, sigma_pristine_MPa, Kt_inf)`
+(`panel.Ly_mm`). The hole grows with `impact_energy_J / thickness_mm ** 1.5`
+from `m.tai_notch_fraction` × `transverse_damage_width_mm(damage)` up to
+that width. Give both keywords for a damage state predicted from an impact
+(`BvidAnalysis` does); without them the hole follows the state's
+`dent_depth_mm`, which is meant for a measured dent, so a predicted state
+passed without its energy does not reproduce `BvidAnalysis`. `whitney_nuismer_tai(m, dpa_mm2, sigma_pristine_MPa, Kt_inf)`
 is the earlier model, a hole of the whole damage area in an infinite plate;
 no tier uses it.
 
@@ -663,7 +668,11 @@ my_mat = OrthotropicMaterial(
     soutis_k_s=4.8,       # Soutis CAI constant (calibrated on measured CAI data)
     soutis_m=0.5,         # Soutis exponent
     wn_d0_mm=1.0,         # Whitney-Nuismer characteristic distance
-    tai_notch_fraction=0.05,  # TAI hole diameter / footprint width (one TAI fit)
+    tai_notch_fraction=0.05,  # smallest TAI hole diameter / footprint width
+    tai_hole_slope_mm=11.25,  # TAI hole growth, mm per J/mm^1.5 of E / h^1.5
+    tai_energy_threshold=0.85,  # E / h^1.5 at which it starts (AS4/3501-6; calibrate)
+    tai_dent_hole_mm=19.0,    # TAI hole of a C-scan: 19.0 * dent^0.87 mm
+    tai_dent_exponent=0.87,
     dent_beta=0.044,      # Dent depth d = dent_beta (E - E_onset)^dent_gamma, mm (E in J)
     dent_gamma=0.57,      # Dent-depth exponent (both fitted to measured dents)
 )

@@ -16,6 +16,7 @@ from bvidfe.damage.state import DamageState, DelaminationEllipse
 from bvidfe.failure.laminate_strength import unnotched_strength
 from bvidfe.failure.lekhnitskii import biaxial_point_stress_factor
 from bvidfe.failure.soutis_openhole import fibre_damage_tai, tai_hole_radius_mm
+from tests._tai import small_hole
 
 QI8 = [0, 45, -45, 90, 90, -45, 45, 0]
 CROSS = [0, 90, 0, 90, 90, 0, 90, 0]
@@ -82,7 +83,9 @@ def test_tai_knockdown_carries_the_lekhnitskii_factor(layup, beta, energy):
     uni = _run(_cfg("tension", 0.0, energy, layup))
     bi = _run(_cfg("tension", beta, energy, layup))
     lam = Laminate(_IM7, layup, 0.152)
-    R = tai_hole_radius_mm(_IM7, bi.damage, 100.0)
+    R = tai_hole_radius_mm(
+        _IM7, bi.damage, 100.0, impact_energy_J=energy, thickness_mm=lam.thickness_mm
+    )
     F = biaxial_point_stress_factor(lam, R, _IM7.wn_d0_mm, beta)
     assert F != 1.0
     assert bi.pristine_strength_MPa == unnotched_strength(lam, "tension", beta)
@@ -93,13 +96,20 @@ def test_tai_knockdown_carries_the_lekhnitskii_factor(layup, beta, energy):
     assert any(f"F = {F:.3f}" in n for n in bi.notes if n.startswith("TAI:"))
 
 
-def test_tai_factor_is_small_at_bvid_hole_sizes():
-    """The TAI hole is 1-4 mm across, so the lateral stress moves the TAI
-    knockdown by a few percent only (probe 2.4)."""
+def test_tai_factor_is_small_at_a_small_hole_and_not_at_a_grown_one():
+    """Below the fibre-damage threshold the hole is a few mm across, and the
+    lateral stress moves the TAI knockdown by a few percent only (probe
+    2.4). A hole grown by the impact tends to the open hole's factors: on a
+    quasi-isotropic laminate 3 / (3 - beta), 0.75 at beta = -1 and 1.5 at 1."""
     for beta in (-1.0, 1.0):
-        uni = _run(_cfg("tension", 0.0, 15.0))
-        bi = _run(_cfg("tension", beta, 15.0))
+        uni = _run(_cfg("tension", 0.0, 15.0, material=small_hole()))
+        bi = _run(_cfg("tension", beta, 15.0, material=small_hole()))
         assert bi.knockdown / uni.knockdown == pytest.approx(1.0, abs=0.05)
+    grown = [
+        _run(_cfg("tension", beta, 15.0)).knockdown / _run(_cfg("tension", 0.0, 15.0)).knockdown
+        for beta in (-1.0, 1.0)
+    ]
+    assert 0.75 < grown[0] < 0.80 and 1.35 < grown[1] < 1.5
 
 
 @pytest.mark.parametrize("loading", ["compression", "tension"])

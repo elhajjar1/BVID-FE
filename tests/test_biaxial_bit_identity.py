@@ -168,8 +168,13 @@ def test_empirical_strengths_are_the_pre_change_call_chain(name, loading, no_bia
     if loading == "compression":
         expected = soutis_cai(mat, r.dpa_mm2, SOUTIS_REFERENCE_AREA_MM2, sigma_0)
     else:
+        sized_by = (
+            {}
+            if cfg.impact is None
+            else {"impact_energy_J": cfg.impact.energy_J, "thickness_mm": lam.thickness_mm}
+        )
         expected = soutis_openhole.fibre_damage_tai(
-            mat, r.damage, sigma_0, lekhnitskii_kt_infinity(lam), cfg.panel.Ly_mm
+            mat, r.damage, sigma_0, lekhnitskii_kt_infinity(lam), cfg.panel.Ly_mm, **sized_by
         )
     assert r.pristine_strength_MPa == sigma_0
     assert r.residual_strength_MPa == expected

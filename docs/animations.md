@@ -355,7 +355,7 @@ The preview above is that MP4, re-encoded smaller for the web with
 
 **Experimental, not validated.** No biaxial residual-strength data
 exist to check this against, and every frame says so. In tension the
-residual strength is TAI, which is over-predicted against test data.
+residual strength is TAI, which is fitted to tests on one material.
 
 A load ray σy/σx = β turns counterclockwise through the (σx, σy) plane:
 the tension half (σx > 0, β from −1 to 1), then the compression half
@@ -372,11 +372,12 @@ The grey sectors, where |σy| > |σx|, are outside the ratio range the
 model takes (β in [−1, 1]); the ray crosses them without data. Beside the
 plot, the frame prints the ray's β and, for the pristine laminate and
 each tier, σx, σy and the knockdown, with a note where the tiers differ.
-On this 16-ply panel at 20 J they agree on most rays. `semi_analytical`
-is lower where the delamination grows first: in tension with a lateral
-compression of half the axial stress or more (β from −1 to −0.5; 0.736 at
-β = −1, against 0.781 for `empirical`), and at equibiaxial compression
-(0.361 at β = 1, against 0.375).
+On this 16-ply panel at 20 J they agree on every ray but one:
+`semi_analytical` is lower at equibiaxial compression (0.361 at β = 1,
+against 0.375), where the delamination grows first. In tension the hole
+grown by the 20 J impact governs every ray (0.20 at β = −1, 0.26 at 0);
+at `E / h^1.5` = 5.3 it is just above the tested range, and the notes
+say so.
 
 The keyframes are `--n-ratios` load ratios per half (default 21), one
 analysis per ratio, tier and half: 84 by default, about 50 s on this
@@ -409,8 +410,8 @@ It reads the per-coupon CSV of `validation/plot_validation.py`
 (`docs/validation_plots/validation_points.csv`, or `--points`), so its
 numbers are that run's, the ones in `validation/README.md`. The frames
 carry the same caveats: the gated MAEs are in-sample (`soutis_k_s` is
-fitted to the two gated datasets), fe3d is qualitative, and TAI is
-over-predicted.
+fitted to the two gated datasets), fe3d is qualitative, and Portanova's
+TAI set is in-sample too (the growth of the TAI hole is fitted to it).
 
 ## In the app
 
@@ -529,7 +530,7 @@ and still-preview functions.
   dent.
 - **Biaxial loads** (`--transverse-stress-ratio`, β ≠ 0, and the whole
   biaxial envelope) carry "experimental, not validated" on every frame,
-  and TAI "over-predicted against test data".
+  and TAI "fitted to tests on one material".
 - **The stack is not to scale through the thickness.** The plies are spread
   apart (the frame gives the factor) and the dent is drawn on the impact
   face only, its depth shortened. In plan, ellipses, panel and impactor are
