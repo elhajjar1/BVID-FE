@@ -148,7 +148,9 @@ def flipping():
 
 def _overlaps(keyframes) -> np.ndarray:
     """The normalised overlap of each buckled surface with the next."""
-    w = [k.surface.ravel() / np.linalg.norm(k.surface) for k in keyframes if k.G > 0]
+    area = np.sqrt(np.hypot(*blister._grid()))
+    w = [area * k.surface for k in keyframes if k.G > 0]
+    w = [v.ravel() / np.linalg.norm(v) for v in w]
     return np.array([a @ b for a, b in zip(w, w[1:])])
 
 
@@ -161,7 +163,7 @@ def test_a_buckled_film_is_never_drawn_flat_or_flipped(flipping):
     unit = [w.ravel() / np.linalg.norm(w) for w, b in zip(raw, buckled) if b]
     assert min(a @ b for a, b in zip(unit, unit[1:])) < -0.8
     # The clip's does not, and its height is the film's peak deflection.
-    assert _overlaps(flipping.keyframes).min() > 0.8
+    assert _overlaps(flipping.keyframes).min() > 0.5
     for k, w, b in zip(flipping.keyframes, raw, buckled):
         assert k.w_max_mm == pytest.approx(np.abs(w).max())
         assert (k.w_max_mm > 0) == b
@@ -181,6 +183,49 @@ def test_drawing_signs_follow_the_film_not_its_largest_lobe():
     np.testing.assert_array_equal(blister.drawing_signs(w[:2], ones), [1, -1])
     flat = np.zeros(2)
     np.testing.assert_array_equal(blister.drawing_signs([flat, -w[0], w[0]], ones), [1, 1, -1])
+
+
+def test_the_clip_s_sign_keeps_every_state_in_sight():
+    """The last state's largest lobe is not the first one's: drawn up, it
+    would leave the first state below the substrate."""
+    w = [np.array([1.0, -0.1]), np.array([1.0, -0.6]), np.array([1.0, -1.06])]
+    np.testing.assert_array_equal(blister.drawing_signs(w, np.ones(2)), [1, 1, 1])
+    minus = [-v for v in w]
+    np.testing.assert_array_equal(blister.drawing_signs(minus, np.ones(2)), [-1, -1, -1])
+
+
+def test_a_snap_starts_a_new_run():
+    """Across a snap neither sign continues the film, so the new shape is
+    drawn up; two equal lobes keep the sign that continues it."""
+    before = np.array([1.0, 0.0, 0.0])
+    ones = np.ones(3)
+    down = np.array([0.1, -1.0, 0.0])
+    np.testing.assert_array_equal(blister.drawing_signs([before, down], ones), [1, -1])
+    equal = np.array([-0.3, 1.0, -1.0])
+    np.testing.assert_array_equal(blister.drawing_signs([before, equal], ones), [1, -1])
+
+
+def test_a_snapping_film_is_in_sight_throughout():
+    """This film jumps between two shapes on its way to growth. Followed
+    across the jumps, it would be drawn 0.02 mm high at 0.54 mm deflection."""
+    t = blister.build_timeline(_ellipse_config(2, 25.0, 8.0, -45.0))
+    for k in t.keyframes:
+        assert k.w_max_mm == pytest.approx(np.abs(k.surface).max(), rel=0.02)
+    w = _overlaps(t.keyframes)
+    assert (np.abs(w) < 0.5).sum() >= 2  # the snaps
+    assert w.min() > -0.5  # and no flip
+
+
+def test_an_equibiaxial_film_is_in_sight_throughout():
+    """Its later lobes grow deeper than its first one is high, so the frame
+    calls the height its highest point, not its peak deflection."""
+    d = DelaminationEllipse(0, (75.0, 50.0), 30.0, 8.0, 0.0)
+    cfg = small_config(impact=None, damage=DamageState([d], 0.1, 0.0), transverse_stress_ratio=1.0)
+    t = blister.build_timeline(cfg, n_buckled=60)
+    assert _overlaps(t.keyframes).min() > 0.5
+    assert all(k.w_max_mm > 0.9 * np.abs(k.surface).max() for k in t.keyframes if k.G > 0)
+    _, texts = _render(t, 1.0)
+    assert any(s.startswith("highest point of the film, against") for s in texts)
 
 
 def test_back_face_film_is_seen_from_behind(flipping, tl):

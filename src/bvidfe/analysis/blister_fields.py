@@ -230,8 +230,8 @@ def blister_film(cfg: AnalysisConfig, interface_index: Optional[int] = None) -> 
     largest = _largest_per_interface(damage)
     if not largest:
         raise ValueError(
-            "the damage state has no delamination (the impact is below the damage "
-            "onset): there is no film to buckle"
+            "the damage state has no delamination, so there is no film to buckle (an "
+            "impact at or below the damage onset, a one-ply layup or a C-scan without one)"
         )
     loading: LoadingMode = cfg.loading
     beta = cfg.transverse_stress_ratio

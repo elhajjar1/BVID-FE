@@ -79,7 +79,9 @@ def _add_output_arguments(p: argparse.ArgumentParser, default_out: str) -> None:
         help="mp4 (H.264, needs ffmpeg), gif (a reduced-size preview), png "
         "(one file per frame) or auto (mp4 if ffmpeg is found, else png)",
     )
-    g.add_argument("--fps", type=_positive_int, help="Frames per second (default: 30; 12 for gif)")
+    g.add_argument(
+        "--fps", type=_positive_int, help="Frames per second (default: 30; 12 for gif, at most 50)"
+    )
     g.add_argument(
         "--duration",
         type=_positive_float,

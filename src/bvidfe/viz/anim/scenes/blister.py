@@ -73,8 +73,9 @@ _NS = 241  # points of the section
 @dataclass(frozen=True, eq=False)
 class BlisterKeyframe:
     """The film at one keyframe stress: the energy release rates (N/mm),
-    the peak deflection (mm) and the deflection on the drawing grid and
-    the section (mm), signed by :func:`drawing_signs`, positive away from
+    the film's highest point (mm; its peak deflection, unless a lobe below
+    the substrate is deeper) and the deflection on the drawing grid and the
+    section (mm), signed by :func:`drawing_signs`, positive away from
     the substrate."""
 
     sigma_MPa: float
@@ -171,22 +172,58 @@ def stress_keys(film: BlisterFilm, n_buckled: int = N_BUCKLED, n_flat: int = N_F
     return np.concatenate([flat, s_cr + (s_end - s_cr) * u])
 
 
+#: Neighbouring states whose shapes overlap less than this (1 for the same
+#: shape) are a snap: the film jumps to another shape, and neither sign of
+#: the second continues the first.
+SNAP_OVERLAP = 0.5
+
+
+def _overlap(a: np.ndarray, b: np.ndarray, weights: np.ndarray) -> float:
+    """The normalised overlap of two deflections: 1 for the same shape, -1
+    for its mirror image. A flat state overlaps any other fully."""
+    norm = math.sqrt(float(np.sum(weights * a * a)) * float(np.sum(weights * b * b)))
+    return float(np.sum(weights * a * b)) / norm if norm > 0.0 else 1.0
+
+
+def _in_sight(states: Sequence[np.ndarray]) -> float:
+    """The film's highest point over its peak deflection, in the state
+    where that is lowest: 1 with the largest lobe up in every state, 0 with
+    a film wholly below the substrate."""
+    return min((float(w.max() / np.abs(w).max()) for w in states if np.any(w)), default=1.0)
+
+
 def drawing_signs(surfaces: Sequence[np.ndarray], weights: np.ndarray) -> np.ndarray:
     """The sign (1 or -1) each state's deflection is drawn with.
 
     ``+w`` and ``-w`` are the same solution, and the solver can go from one
-    to the other along the load. Each state gets the sign that overlaps the
-    state before it (the sum of their product times ``weights``, the grid's
-    areas), so the film cannot flip between frames. The sign left over, one
-    for the whole clip, draws the largest lobe of the last state up. (The
-    largest lobe up state by state would flip a film with two equal lobes.)
+    to the other along the load. Each state gets the sign that continues the
+    state before it (their overlap, with ``weights`` the grid's areas), so
+    the film does not flip between frames. That leaves one sign for each run
+    of states without a snap (:data:`SNAP_OVERLAP`): the one that keeps the
+    most of the film in sight in the run's worst state; when both keep as
+    much, the one that continues the run before, or for the first run draws
+    the largest lobe of its last state up. (The largest lobe up state by
+    state would flip a film with two equal lobes.)
     """
     signs = np.ones(len(surfaces))
+    starts = [0]
     for i in range(1, len(surfaces)):
-        overlap = float(np.sum(weights * surfaces[i - 1] * surfaces[i]))
-        signs[i] = -signs[i - 1] if overlap < 0.0 else signs[i - 1]
-    last = signs[-1] * surfaces[-1]
-    return -signs if last.flat[int(np.argmax(np.abs(last)))] < 0.0 else signs
+        c = _overlap(surfaces[i - 1], surfaces[i], weights)
+        if abs(c) < SNAP_OVERLAP:
+            starts.append(i)
+        else:
+            signs[i] = signs[i - 1] if c > 0.0 else -signs[i - 1]
+    for start, end in zip(starts, [*starts[1:], len(surfaces)]):
+        run = [sign * w for sign, w in zip(signs[start:end], surfaces[start:end])]
+        gain = _in_sight(run) - _in_sight([-w for w in run])
+        if abs(gain) <= 0.01:
+            if start:
+                gain = _overlap(signs[start - 1] * surfaces[start - 1], run[0], weights)
+            else:
+                gain = float(run[-1].flat[int(np.argmax(np.abs(run[-1])))])
+        if gain < 0.0:
+            signs[start:end] *= -1.0
+    return signs
 
 
 def check_config(cfg: AnalysisConfig) -> None:
@@ -768,7 +805,7 @@ def _curves(fig: Figure, tl: BlisterTimeline, kf: BlisterKeyframe) -> None:
         fig,
         _RIGHT_X,
         520,
-        f"peak deflection of the film, against its thickness h = {f.h_mm:.3f} mm",
+        f"{_height_word(tl)} of the film, against its thickness h = {f.h_mm:.3f} mm",
         fr.CAPTION_PX,
         TEXT_2,
         ha="left",
@@ -786,6 +823,13 @@ def _curves(fig: Figure, tl: BlisterTimeline, kf: BlisterKeyframe) -> None:
         ha="left",
         va="bottom",
     )
+
+
+def _height_word(tl: BlisterTimeline) -> str:
+    """What the blister height is: the film's peak deflection, unless a
+    lobe below the substrate is deeper than the blister is high."""
+    deeper = any(-float(k.surface.min()) > 1.001 * k.w_max_mm for k in tl.keyframes if k.G > 0)
+    return "highest point" if deeper else "peak deflection"
 
 
 def _line_labels(ax: Axes, tl: BlisterTimeline) -> None:

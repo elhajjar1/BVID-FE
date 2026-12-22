@@ -273,7 +273,8 @@ All notable changes to BVID-FE are documented in this file.
 - `AnalysisResults.warnings` holds exactly the warnings of its own run when
   analyses run in several threads, as in the Streamlit app, whose NCR prints
   them. Parallel runs recorded each other's warnings, lost their own, and
-  could leave Python's warning filters changed (#211).
+  could leave Python's warning filters changed (#211). The app's sweeps and
+  impact preview record their warnings the same way.
 - `DamageState` keeps the delaminations of a generator or `filter()`. It
   used the iterator up while validating it, and the panel ran as undamaged
   (#212).
