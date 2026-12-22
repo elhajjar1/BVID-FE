@@ -414,7 +414,7 @@ def draw_frame(fig: Figure, timeline: ValidationTimeline, t: float) -> None:
             [
                 "The gated MAEs are in-sample (soutis_k_s is fitted to NCAMP and Lovejoy & Scotti)",
                 "fe3d: qualitative",
-                "TAI: over-predicted",
+                "TAI: Portanova is in-sample too",
             ],
         )
         _plot(fig, tl, t)

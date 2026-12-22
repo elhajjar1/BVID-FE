@@ -165,9 +165,11 @@ CANONICAL_RUNS: list[tuple[str, list[str], dict[str, Any]]] = [
             # correction: 0.290 -> 0.859 (DPA unchanged). Membrane stiffening
             # in the onset energy (onset 8.6 -> 1.3 J; DPA 706 -> 1483 mm^2)
             # and olsson_alpha 0.0855 widen the footprint to 58.2 mm (2.9 mm
-            # hole): 0.805.
-            "knockdown": 0.8053419922369562,
-            "residual_strength_MPa": 901.6340072078395,
+            # hole): 0.805. Then the hole grows with the impact severity
+            # (issue #229): 15 J on 1.6 mm is E / h^1.5 = 7.4, far above the
+            # tested 4.8, and the hole is cut to the footprint width: 0.163.
+            "knockdown": 0.1633494912900421,
+            "residual_strength_MPa": 182.88063683120106,
             "pristine_strength_MPa": 1119.566613810138,
             "dpa_mm2": 1483.099134369824,
             "tier_used": "empirical",

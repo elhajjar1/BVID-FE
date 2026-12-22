@@ -80,11 +80,26 @@ class OrthotropicMaterial:
         Whitney-Nuismer characteristic distance (mm) of the TAI model;
         default 1.0.
     tai_notch_fraction : float
-        TAI equivalent-hole diameter as a fraction of the delamination
-        footprint width across the load, ``0 < f <= 1``, see
-        :func:`bvidfe.failure.soutis_openhole.fibre_damage_tai`. Default
+        Smallest TAI equivalent-hole diameter, as a fraction of the
+        delamination footprint width across the load, ``0 < f <= 1``, see
+        :func:`bvidfe.failure.soutis_openhole.tai_hole_radius_mm`. Default
         0.05, fitted (with ``wn_d0_mm`` = 1.0) to one measured TAI
         condition (Körbelin et al. 2020, M21/T800S).
+    tai_hole_slope_mm, tai_energy_threshold : float
+        Growth of the TAI hole with the impact: diameter ``tai_hole_slope_mm
+        * (E / h ** 1.5 - tai_energy_threshold)`` (mm; E in J, h the laminate
+        thickness in mm), between the smallest hole above and the footprint
+        width. Defaults 11.25 mm per J/mm^1.5 and 0.85 J/mm^1.5, fitted to
+        Portanova's AS4/3501-6 coupons (NASA CR-198265). The presets without
+        tension data take the same values, on the cautious side;
+        T800S/3900-2B takes a threshold of 2.9, the lowest that Körbelin et
+        al.'s coupons allow (to two digits). A slope of 0 switches the
+        growth off.
+    tai_dent_hole_mm, tai_dent_exponent : float
+        The TAI hole of a damage state without an impact energy (a C-scan):
+        diameter ``tai_dent_hole_mm * dent_depth_mm ** tai_dent_exponent``
+        (mm), with the same bounds. Defaults 19.0 and 0.87, fitted to the
+        nominal dents of the same coupons. 0 switches it off.
     fe3d_zone_inplane_factor : float
         fe3d only: in-plane stiffness fraction of the damage zone (every
         ply under the delamination footprints, a soft inclusion), ``0 < f
@@ -109,9 +124,10 @@ class OrthotropicMaterial:
     ``[1e-7, 1e-5]``, a non-positive ``Zt`` / ``Zc`` / ``S13``, a
     negative Puck parameter, ``olsson_alpha``, ``dent_beta``,
     ``fiber_break_eta`` or ``soutis_k_s``, a non-positive ``dent_gamma``,
-    ``soutis_m`` or ``wn_d0_mm``, or ``tai_notch_fraction`` or
-    ``fe3d_zone_inplane_factor`` outside ``(0, 1]``. Every number must be
-    finite.
+    ``soutis_m``, ``wn_d0_mm`` or ``tai_dent_exponent``, a negative
+    ``tai_hole_slope_mm``, ``tai_energy_threshold`` or ``tai_dent_hole_mm``,
+    or ``tai_notch_fraction`` or ``fe3d_zone_inplane_factor`` outside
+    ``(0, 1]``. Every number must be finite.
     """
 
     name: str
@@ -191,9 +207,29 @@ class OrthotropicMaterial:
     # delamination footprints (fe_mesh.apply_damage). The default is
     # fe_mesh.DAMAGE_ZONE_INPLANE_FACTOR, fitted to Lovejoy & Scotti's
     # IM7/8552 coupons (within 5%); see the comment there and validation/README.md
-    # (fe3d damage-zone factor). AS4/8552 sets its own value. The last
-    # field, so positional construction is unchanged.
+    # (fe3d damage-zone factor). AS4/8552 sets its own value. After the
+    # older fields, so positional construction is unchanged.
     fe3d_zone_inplane_factor: float = 0.13
+    # TAI hole against the impact (issue #229): diameter = tai_hole_slope_mm x
+    # (E / h^1.5 - tai_energy_threshold), E in J and h in mm, no smaller than
+    # tai_notch_fraction x the footprint width and no larger than that width.
+    # Least squares on the log of the twelve knockdowns of Portanova, NASA
+    # CR-198265 (AS4/3501-6 uniweave, [45/0/-45/90]ns of 2.3 to 6.8 mm, three
+    # damage levels, E / h^1.5 from 1.0 to 4.8): 11.25 and 0.845, MAE 4.0%
+    # (4.8% predicting each thickness from the other three, 11.2% each damage
+    # level from the other two; 92.4% with the fixed fraction alone). A free
+    # exponent of h fits 1.45. The coupon width is assumed (101.6 mm): 76.2
+    # and 127 mm give 9.0 / 0.78 and 13.3 / 0.88. The threshold depends on
+    # the material and is measured for this one only; see T800S/3900-2B below
+    # and docs/physics_models.md.
+    tai_hole_slope_mm: float = 11.25
+    tai_energy_threshold: float = 0.85
+    # The same hole from a measured dent, for a damage state without an impact
+    # energy: diameter = tai_dent_hole_mm x dent^tai_dent_exponent (mm). Same
+    # coupons, with the report's nominal dents (0.13, 1.0 and 2.5 mm): 19.0
+    # and 0.87, MAE 6.1% (7.0% and 18.6% left out as above).
+    tai_dent_hole_mm: float = 19.0
+    tai_dent_exponent: float = 0.87
 
     def __post_init__(self) -> None:
         # Every numeric field goes through bvidfe._validation so that NaN,
@@ -231,9 +267,12 @@ class OrthotropicMaterial:
             "soutis_k_s",
             "puck_p_nt_plus",
             "puck_p_nt_minus",
+            "tai_hole_slope_mm",
+            "tai_energy_threshold",
+            "tai_dent_hole_mm",
         ):
             require_non_negative(getattr(self, k), f"{cls}.{k}")
-        for k in ("dent_gamma", "soutis_m", "wn_d0_mm"):
+        for k in ("dent_gamma", "soutis_m", "wn_d0_mm", "tai_dent_exponent"):
             require_positive(getattr(self, k), f"{cls}.{k}")
         for k in (
             "nu12",
@@ -463,6 +502,12 @@ MATERIAL_LIBRARY: dict[str, OrthotropicMaterial] = {
         G_IIc=1.64,
         rho=1.54e-6,
         olsson_alpha=0.0605,
+        # TAI: the threshold at which the grown hole of Korbelin et al.'s five
+        # M21/T800S coupons (25 J on 4.08 mm, E / h^1.5 = 3.03, 0.889 of the
+        # tension strength kept) equals the smallest one, the 1.50 mm that
+        # tai_notch_fraction is fitted to on them. With the default 0.85 they
+        # would keep 0.33. One condition, on a proxy card: a lower bound.
+        tai_energy_threshold=2.9,
     ),
     "T800/epoxy": OrthotropicMaterial(
         name="T800/epoxy",

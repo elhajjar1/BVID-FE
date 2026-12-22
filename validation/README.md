@@ -10,14 +10,14 @@ composite-after-impact test data.
 | `ncamp_as4_8552_cai` | AS4/8552 | CAI | 7 | 15% | 1.5% | 1.5% | In-sample for `soutis_k_s` (pooled fit) and the AS4/8552 fe3d zone factor (coupon #0); damage area out of sample |
 | `lovejoy_scotti_im7_8552_cai` | IM7/8552 | CAI | 8 | 15% | 8.8% | 8.8% | In-sample for `soutis_k_s`, `olsson_alpha` (areas) and the IM7/8552 (default) fe3d zone factor (QI #0, hard #4) |
 | `hasebe_t800s_3900_2b_cai` (not gated) | T800S/3900-2B | CAI | 343 | 15% | 21.5% | 21.5% | Areas in-sample (T800S `olsson_alpha`, impactor shape and diameter factors); strengths not fitted |
-| `korbelin_m21_t800s_tai` (not gated) | M21/T800S (T800S/3900-2B card) | TAI | 5 | 15% | 3.5% | 3.5% | In-sample for `tai_notch_fraction` (the only TAI fit) |
+| `korbelin_m21_t800s_tai` (not gated) | M21/T800S (T800S/3900-2B card) | TAI | 5 | 15% | 3.5% | 3.5% | In-sample for `tai_notch_fraction` (the smallest TAI hole) and for the T800S/3900-2B `tai_energy_threshold` |
 | `gonzalez_as4_8552_cai` (reported, not gated) | AS4/8552 | CAI | 19 | 15% | 14.3% | 14.3% | Out of sample: nothing is fitted to it |
 | `sun_hallett_im7_8552_cai` (not gated) | IM7/8552 | CAI | 12 | 15% | 11.9% | 11.9% | Out of sample |
 | `rhead_as4_8552_cai` (not gated) | AS4/8552 | CAI | 4 | 15% | 9.5% | 9.5% | Out of sample |
 | `poe_as4_3501_6_cai` (not gated) | AS4/3501-6 | CAI | 7 | 15% | 27.9% | 27.9% | Out of sample |
 | `demuts_as4_3501_6_cai` (not gated) | AS4/3501-6 | CAI | 3 means | 15% | 35.1% | 35.1% | Out of sample |
 | `portanova_as4_3501_6_cai` (not gated) | AS4/3501-6 | CAI | 4 means | 15% | 3.6% | 3.6% | Out of sample |
-| `portanova_as4_3501_6_tai` (not gated) | AS4/3501-6 | TAI | 12 means | 15% | 92.4% | 92.4% | Out of sample |
+| `portanova_as4_3501_6_tai` (not gated) | AS4/3501-6 | TAI | 12 means | 15% | 4.1% | 4.1% | In-sample for the TAI hole growth (`tai_hole_slope_mm`, `tai_energy_threshold`) |
 | `synthetic_selfcheck` | IM7/8552 | CAI + TAI | 12 | 1% | 0.0% (by construction) | 0.0% (not gated) | Tautological (empirical-tier output) |
 
 These are the MAEs `validate_bvid_public.py` prints (rounded). Three
@@ -50,13 +50,17 @@ things the gate does not show:
   clamped-ellipse sublaminate of #132 the growth stresses were 205–206,
   182 and 227–228 MPa, and growth governed 256 Hasebe coupons: 25.6%
   against 23.0%, 17.2% on the other 87.)
-- **TAI fails its only out-of-sample test.** `tai_notch_fraction` is
-  fitted to one impact condition (`korbelin_m21_t800s_tai`, five coupons),
-  and `portanova_as4_3501_6_tai` (three damage levels, four thicknesses) is
-  over-predicted by 13–30% at barely visible damage and by 80–185% above it
-  (issue #229). fe3d scores 3.6% on the first (`--tier=fe3d`, not run
-  in CI), also partly in-sample, and 75.3% on the second: its fibre-damage
-  hole is the closed-form one.
+- **Both TAI sets are in-sample.** The smallest hole (`tai_notch_fraction`)
+  is fitted to one impact condition (`korbelin_m21_t800s_tai`, five
+  coupons), and the growth of the hole with the impact to
+  `portanova_as4_3501_6_tai` (three damage levels, four thicknesses), which
+  the fixed hole over-predicted by 13–185% (issue #229). The fair measures
+  are 4.8% (a thickness left out), 11.2% (a damage level left out) and two
+  outside series that are in no dataset: 10% on Nettles' AS4/3501
+  cross-ply coupons and 69% too strong on Symons' T300/914 ones; see
+  [TAI hole growth](#tai-hole-growth). fe3d scores 3.6% and 7.9% on the
+  two sets (`--tier=fe3d`, not run in CI): its fibre-damage hole is the
+  closed-form one.
 
 The Lovejoy & Scotti strength MAE also rests on a cancellation between
 the knockdown and the pristine strength. Against the measured pristine
@@ -743,11 +747,89 @@ the zone kept its fibres, it was softened in every direction in tension
 too and failed as if its fibres were cut: 0.335 (MAE 62.2%). See
 `docs/physics_models.md`, *Limitations*.
 
-Other TAI sources looked at and not used: NASA TP-2981 (Nettles 1990)
-tests eight-ply coupons over a 10.3 mm hole with a 4.2 mm tup, a puncture
-test, and reports its results only as plots (one of its
-materials is AS4/3501, [0/90]2s: no loss of strength up to 0.8 J, a quarter
-lost from 1.5 J, where fibres break); Lovejoy &
+With the hole growing with the impact (below), these coupons sit at
+`E / h^1.5` = 3.03. The T800S/3900-2B card's `tai_energy_threshold` of 2.9
+is the value at which their grown hole equals this smallest one (1.503
+against 1.5 mm), so their score does not move. It is a lower bound from
+one condition on a proxy card.
+
+### TAI hole growth
+
+`portanova_as4_3501_6_tai` (issue #229) is the only data at several
+energies and thicknesses: twelve means of two AS4/3501-6 coupons, 2.3 to
+6.8 mm thick, at nominal dents of 0.13, 1.0 and 2.5 mm. With the fixed 5%
+hole the model was 13–30% too strong at the first level and 80–185% at the
+other two (MAE 92.4%). The hole each case needs in the model's own formula
+runs from 2.4 to 45 mm, from 8% of the footprint width to all of it.
+
+**What the needed hole follows.** Each rule below is fitted to the twelve
+knockdowns by least squares on their logarithm, with the hole kept between
+5% of the footprint width and that width:
+
+| Hole diameter | Constants | MAE | One thickness left out | One dent level left out |
+|---|---|---|---|---|
+| 5% of the footprint width (the model until now) | – | 92.4% | – | – |
+| A refitted share of the footprint width | 33% | 26.0% | 26.6% | 37.5% |
+| `a (E / h − x₀)` | 4.57, 1.39 | 12.5% | 18.1% | 23.2% |
+| A share of the width that grows with `E / h^1.5` | 0.159, 0.43 | 10.2% | 13.2% | 19.8% |
+| **`a (E / h^1.5 − x₀)`** | **11.25, 0.845** | **4.0%** | **4.8%** | **11.2%** |
+| `a (E / h^n − x₀)`, `n` free | 10.6, 0.90, 1.45 | 3.5% | 5.5% | 10.5% |
+| `c · dent^p`, the nominal dent | 19.0, 0.87 | 6.1% | 7.0% | 18.6% |
+
+- **Adopted:** `2R = 11.25 (E / h^1.5 − 0.85)` mm (`tai_hole_slope_mm`,
+  `tai_energy_threshold`), 4.1% with the rounded constants, and no bias at
+  any dent level (+0.1%, +2.6%, +1.3%). The free exponent does not earn
+  its third constant. The per-case table is in `docs/physics_models.md`,
+  *Empirical tier*.
+- **The dent rule** is kept for damage states that have no impact energy
+  (a C-scan), with a measured dent.
+- **Assumed inputs:** the coupon width (101.6 mm; 76.2 and 127 mm give
+  9.0 / 0.78 and 13.3 / 0.88, MAE 4.4% and 5.1%) and the undamaged
+  strength (844 MPa, from printed percentages; 5% either way gives
+  10.5 / 0.90 and 12.2 / 0.83).
+
+**Outside checks**, on series that are in no dataset here because they
+need a stand-in card or a fixture the format does not have. Nothing is
+refitted:
+
+| Series | Cases | Fixed 5% hole | Grown hole |
+|---|---|---|---|
+| Nettles, NASA TP-2981 (1990): AS4/3501 [0/90]2s, 1.1 mm, a 4.2 mm tup over a 10.3 mm hole; five energies read from the plot of Appendix D | 5 | 14% (+12%) | 10.3% (−10.3%) |
+| Symons, Oxford thesis (1998), Table 5.4: T300/914 21-ply cross-ply, 2.8 mm, on a 45 mm window, AS4/3501-6 card | 4 | 212% (+212%) | 69% (+69%) |
+
+- **Nettles:** no loss of strength up to 0.8 J and a quarter lost from
+  1.5 J, where the report's sections show broken fibres. The model's
+  threshold is 0.99 J there. The same material as Portanova's at a sixth
+  of the thickness and in another fixture, so the `h^1.5` scaling carries.
+- **Symons:** half the strength is lost at 4.4 J, `E / h^1.5` = 0.94, where
+  the model has barely passed its threshold (0.90 against 0.54), and it is
+  49–87% too strong above. The undamaged coupons failed at their tabs, so
+  the true knockdowns are no higher. Fibres break earlier here than in
+  AS4/3501-6.
+
+**The threshold depends on the material.** With Portanova's slope, the
+threshold that fits each series is 0.85 (Portanova), about 1.1 (Nettles),
+0 (Symons, which still leaves 25%) and 2.9 or more (Körbelin et al.). The
+presets without tension data (AS4/8552, IM7/8552, T700/2510, T800/epoxy)
+take 0.85: cautious for a tougher material, and not measured for any of
+them. In the same report as the AS4/3501 series, Nettles' IM7/8551
+cross-ply loses strength from about 1.3–1.5 J, against 1.1–1.45 J for
+AS4/3501: not far apart.
+
+**fe3d** takes the same hole as a notch on the elements under it and
+scores 7.9% on Portanova's cases, all on the weak side (−7.9%; 75.3% too
+strong with the 5% hole), and 3.6% on Körbelin et al.'s, as before.
+
+**Not solved:** the threshold of every material but one; laminates other
+than quasi-isotropic (Symons' and Nettles' cross-plies bracket the model
+from both sides); `E / h^1.5` above 4.8, where the hole is extrapolated up
+to the footprint width; and the dent of a predicted damage state, which
+BVID-FE under-predicts above about 1 mm (issue #237) and does not use.
+
+Other TAI sources looked at and not used as datasets: NASA TP-2981
+(Nettles 1990) tests eight-ply coupons over a 10.3 mm hole with a 4.2 mm
+tup, a puncture test, and reports its results only as plots (its
+AS4/3501 [0/90]2s series is the outside check above); Lovejoy &
 Scotti 2019 has no TAI tests; Kötter's 2021 TUHH thesis has fatigue after
 impact at one energy only; Itakura et al. 2022 (JSME) is gas-gun
 penetration; Poe's NASA reports cover thick filament-wound rocket motor cases;
@@ -915,7 +997,9 @@ write the predicted residual strength into `measured_strength_MPa`.
 
 ### Out-of-sample sets added in December 2026
 
-Six sets, 42 cases from five sources, that nothing is fitted to. Every value
+Six sets, 42 cases from five sources, that nothing was fitted to when they
+were added. (The growth of the TAI hole has since been fitted to the TAI
+set, issue #229; its row below gives both scores.) Every value
 was read from the source's own tables, or from its figures where said, and
 checked against them. None is gated. Four of them, from three sources, are
 the first data on the AS4/3501-6 card.
@@ -927,7 +1011,7 @@ the first data on the AS4/3501-6 card.
 | `poe_as4_3501_6_cai` | Onset energy; 7 mm laminate, 6.8–61 J | 27.9% (+27.9%) |
 | `demuts_as4_3501_6_cai` | Thickness, 6–13 mm, 124–136 J | 35.1% (−35.1%) |
 | `portanova_as4_3501_6_cai` | 4.6 and 6.8 mm, barely visible and visible damage | 3.6% (+0.2%) |
-| `portanova_as4_3501_6_tai` | TAI against energy and thickness | 92.4% (+92.4%) |
+| `portanova_as4_3501_6_tai` | TAI against energy and thickness | 92.4% (+92.4%) when added; 4.1% (+1.3%) now, in-sample |
 
 The two closed-form tiers are identical on all of them. What they show:
 
@@ -952,16 +1036,18 @@ The two closed-form tiers are identical on all of them. What they show:
   onset is 6.85 J.
 - **Demuts' thick laminates with visible damage are predicted too weak**, by
   27% at 48 plies to 48% at 96, as on González's 48-ply coupons.
-- **TAI fails** (issue #229): 13–30% too strong at barely visible damage,
-  80–185% at a 1 to 2.5 mm dent. The predicted area is right at the first
-  level (82–87% of the measured one) and CAI on the same plates is within
-  1%, so the fault is in the TAI model: its hole is a fixed 5% of the damage
-  width, and these data need 8–18% at barely visible damage and over 30%
-  above it.
-- **fe3d is too weak in compression on all three sets it was run on, and as
-  wrong in tension** (5 mm mesh): MAE 14.5% (bias −12.9%) on Sun & Hallett's coupons, 20.1%
-  (−20.1%) on Rhead's, 19.7% (−19.7%) on Portanova's CAI cases and 75.3%
-  (+75.3%) on their TAI cases. Its damage-zone factor does not carry over
+- **TAI failed with its fixed hole** (issue #229): 13–30% too strong at
+  barely visible damage, 80–185% at a 1 to 2.5 mm dent. The predicted area
+  is right at the first level (82–87% of the measured one) and CAI on the
+  same plates is within 1%, so the fault was in the TAI model: its hole was
+  a fixed 5% of the damage width, and these data need 8–18% at barely
+  visible damage and over 30% above it. The hole now grows with the impact
+  and is fitted to these cases: see [TAI hole growth](#tai-hole-growth).
+- **fe3d is too weak in compression on all three sets it was run on** (5 mm
+  mesh): MAE 14.5% (bias −12.9%) on Sun & Hallett's coupons, 20.1%
+  (−20.1%) on Rhead's and 19.7% (−19.7%) on Portanova's CAI cases. On their
+  TAI cases it was 75.3% too strong with the fixed hole and is 7.9% too
+  weak with the grown one. Its damage-zone factor does not carry over
   from Lovejoy & Scotti to a second IM7/8552 laboratory (issue #235, and
   [One factor per material](#fe3d-damage-zone-factor)). Poe's and Demuts'
   coupons are over the mesh cap.
@@ -1013,7 +1099,8 @@ left out, because the report calls their strengths suspect (buckling).
 **Looked at and not added**, from the same search:
 - *Usable, with a stand-in card or a conflict to settle first:* Symons
   (Oxford thesis, 1998, Table 5.4), TAI of T300/914 at four energies, over-
-  predicted by 68% at a 0.09 mm dent and by 199–333% above it; Falcó et al.,
+  predicted by 68% at a 0.09 mm dent and by 49–87% above it (199–333% with
+  the fixed hole; see [TAI hole growth](#tai-hole-growth)); Falcó et al.,
   *Compos Struct* 287 (2022) 115278, AS4/8552, 19 CAI coupons plotted, one
   laminate of which differs by about 20% from another paper of the same
   campaign, and which prints C-scan areas (Fig. 5) typically 1.6 times those

@@ -217,15 +217,31 @@ def test_recommendation_from_a_real_result() -> None:
     assert f"{result['knockdown']:.3f}" in md
 
 
-def test_a_tension_analysis_is_flagged_as_not_conservative() -> None:
-    """The TAI model over-predicts the measured strength (issue #229)."""
+def test_a_tension_analysis_says_what_sized_the_broken_fibres() -> None:
+    """Issue #229: the fibre-damage hole follows the impact energy or the
+    dent, by rules fitted to one material; with neither, the strength is
+    over-predicted and the report says so."""
     for loading, flagged in (("tension", True), ("compression", False)):
         cfg = replace(_cfg(), loading=loading)
         result = BvidAnalysis(cfg).run().to_dict()
         rec = recommend_disposition(result)
         md, _ = build_ncr(FORM, cfg, result, rec)
-        assert any("NOT CONSERVATIVE" in f for f in rec["flags"]) is flagged
-        assert ("over-predicts the residual tension strength" in md) is flagged
+        assert any(f.startswith("Tension after impact") for f in rec["flags"]) is flagged
+        assert ("sized from the impact energy" in md) is flagged
+        assert not any("NOT CONSERVATIVE" in f for f in rec["flags"])
+    ellipse = DelaminationEllipse(3, (75.0, 50.0), 20.0, 12.0, 0.0)
+    for damage, expected in (
+        (DamageState([ellipse], dent_depth_mm=0.4), "sized from the dent depth"),
+        (DamageState([ellipse]), "NOT CONSERVATIVE"),
+        (DamageState([ellipse], fiber_break_radius_mm=3.0), None),
+    ):
+        cfg = replace(_cfg(), loading="tension", impact=None, damage=damage)
+        flags = recommend_disposition(BvidAnalysis(cfg).run().to_dict())["flags"]
+        tension = [f for f in flags if f.startswith("Tension after impact")]
+        if expected is None:
+            assert not tension
+        else:
+            assert len(tension) == 1 and expected in tension[0]
 
 
 # ---------------------------------------------------------------------------

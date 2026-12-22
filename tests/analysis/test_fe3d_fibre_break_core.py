@@ -120,11 +120,15 @@ def test_mesh_without_a_core_is_the_zone_alone_bit_for_bit():
         mesh.damage_factors, np.where(centre & plies, DAMAGE_OOP_FACTOR, 1.0)
     )
     assert np.all(mesh.fiber_tension_factors == 1.0)
-    # No core and no delaminations: nothing is softened and there is no hole.
+    # No core and no delaminations: nothing is softened. A dent alone has a
+    # hole, sized by it (issue #229); nothing at all has none.
     bare = DamageState([], dent_depth_mm=0.4)
     mesh = build_fe_mesh(_cfg(bare, "tension"), bare)
     assert np.all(mesh.in_plane_damage_factors == 1.0) and np.all(mesh.damage_factors == 1.0)
-    assert ft.tai_fibre_damage_hole(_cfg(bare, "tension"), bare, _LAM) is None
+    R, kd = ft.tai_fibre_damage_hole(_cfg(bare, "tension"), bare, _LAM)
+    assert R == pytest.approx(0.5 * 19.0 * 0.4**0.87) and 0.0 < kd < 1.0
+    nothing = DamageState([])
+    assert ft.tai_fibre_damage_hole(_cfg(nothing, "tension"), nothing, _LAM) is None
 
 
 @pytest.mark.parametrize("beta", [0.0, -0.3])

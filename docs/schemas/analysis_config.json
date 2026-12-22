@@ -243,6 +243,18 @@
         "soutis_m": {
           "type": "number"
         },
+        "tai_dent_exponent": {
+          "type": "number"
+        },
+        "tai_dent_hole_mm": {
+          "type": "number"
+        },
+        "tai_energy_threshold": {
+          "type": "number"
+        },
+        "tai_hole_slope_mm": {
+          "type": "number"
+        },
         "tai_notch_fraction": {
           "type": "number"
         },

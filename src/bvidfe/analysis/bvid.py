@@ -18,6 +18,7 @@ from bvidfe.analysis.fe_tier import (
     fe3d_cai_channels_and_modulus,
     fe3d_tai_and_modulus,
     tai_fibre_damage_hole,
+    tai_hole_inputs,
 )
 from bvidfe.analysis.results import AnalysisResults
 from bvidfe.analysis.semi_analytical import (
@@ -35,10 +36,11 @@ from bvidfe.failure.laminate_strength import unnotched_strength
 from bvidfe.failure.lekhnitskii import biaxial_point_stress_factor
 from bvidfe.failure.soutis_openhole import (
     SOUTIS_REFERENCE_AREA_MM2,
+    TAI_TESTED_SEVERITY_MAX,
     fibre_damage_tai,
     lekhnitskii_kt_infinity,
     soutis_cai,
-    tai_hole_radius_mm,
+    tai_hole,
     transverse_damage_width_mm,
 )
 from bvidfe.impact.mapping import impact_to_damage
@@ -127,29 +129,84 @@ def _pristine_strength(
     return unnotched_strength(lam, loading, transverse_stress_ratio)
 
 
+_TAI_DEFAULT_THRESHOLD = OrthotropicMaterial.__dataclass_fields__["tai_energy_threshold"].default
+
+
 def _tai_note(
     lam: Laminate,
     damage: DamageState,
     panel_width_mm: float,
     transverse_stress_ratio: float = 0.0,
+    impact_energy_J: float | None = None,
 ) -> str:
-    """``AnalysisResults.notes`` entry for a closed-form TAI run: the
-    equivalent hole and how the TAI model does against tests; on a biaxial
-    run also the point-stress factor ``F(beta)``."""
+    """``AnalysisResults.notes`` entry for a TAI run: the equivalent hole,
+    what sized it (``impact_energy_J`` for a damage state predicted from an
+    impact, else its dent) and what the rule rests on; on a biaxial run
+    also the point-stress factor ``F(beta)``."""
     mat = lam.material
     width = transverse_damage_width_mm(damage, panel_width_mm)
-    R = tai_hole_radius_mm(mat, damage, panel_width_mm)
+    sized_by = (
+        {}
+        if impact_energy_J is None
+        else {"impact_energy_J": impact_energy_J, "thickness_mm": lam.thickness_mm}
+    )
+    hole = tai_hole(mat, damage, panel_width_mm, **sized_by)
+    R = hole.radius_mm
+    floor = (
+        f"tai_notch_fraction {mat.tai_notch_fraction:g} x {width:.1f} mm footprint "
+        f"width across the load"
+    )
+    cut = f", cut to the {width:.1f} mm footprint width across the load" if hole.capped else ""
+    if hole.basis == "energy":
+        sized = (
+            f"tai_hole_slope_mm {mat.tai_hole_slope_mm:g} x (E / h^1.5 = "
+            f"{hole.severity:.2f} - tai_energy_threshold {mat.tai_energy_threshold:g} "
+            f"J/mm^1.5){cut}"
+        )
+    elif hole.basis == "dent":
+        sized = (
+            f"tai_dent_hole_mm {mat.tai_dent_hole_mm:g} x (dent {damage.dent_depth_mm:.2f} "
+            f"mm)^{mat.tai_dent_exponent:g}{cut}"
+        )
+    elif hole.basis == "core":
+        sized = "the damage state's fibre-break core"
+    elif hole.severity is not None:
+        sized = (
+            f"{floor}; E / h^1.5 = {hole.severity:.2f} J/mm^1.5 adds no more "
+            f"(tai_energy_threshold {mat.tai_energy_threshold:g})"
+        )
+    else:
+        sized = floor
     note = (
-        f"TAI: equivalent hole {2 * R:.2f} mm across (tai_notch_fraction "
-        f"{mat.tai_notch_fraction:g} x {width:.1f} mm footprint width across the load), "
+        f"TAI: equivalent hole {2 * R:.2f} mm across ({sized}), "
         f"Whitney-Nuismer point stress at d0 = {mat.wn_d0_mm:g} mm, Kt_inf = "
         f"{lekhnitskii_kt_infinity(lam):.2f}, finite-width corrected for a "
-        f"{panel_width_mm:g} mm wide panel. The TAI model over-predicts the "
-        f"only test data at several energies and thicknesses (Portanova 1995, "
-        f"AS4/3501-6): by 13-30% at barely visible damage and by 80-185% above it. "
-        f"tai_notch_fraction is fitted to one other condition (Korbelin et al. 2020, "
-        f"M21/T800S quasi-isotropic, 25 J)."
+        f"{panel_width_mm:g} mm wide panel."
     )
+    if hole.severity is not None:
+        note += (
+            " The growth of the hole with E / h^1.5 is fitted to one material "
+            f"(Portanova 1995, AS4/3501-6, E / h^1.5 from 1.0 to {TAI_TESTED_SEVERITY_MAX:g})."
+        )
+        if mat.name != "AS4/3501-6" and mat.tai_energy_threshold == _TAI_DEFAULT_THRESHOLD:
+            note += (
+                f" Its threshold is not measured for {mat.name}: the AS4/3501-6 value "
+                f"is assumed, on the cautious side."
+            )
+        if hole.severity > TAI_TESTED_SEVERITY_MAX:
+            note += f" E / h^1.5 = {hole.severity:.2f} is above that range: extrapolated."
+    elif damage.dent_depth_mm > 0:
+        note += (
+            " Without an impact energy the hole follows the dent depth, by a rule "
+            "fitted to one material (Portanova 1995, AS4/3501-6, nominal dents of "
+            "0.13 to 2.5 mm)."
+        )
+    else:
+        note += (
+            " Without an impact energy or a dent depth the fibre damage cannot be "
+            "sized: this is the smallest hole, and it over-predicts the strength of "
+            "a laminate with broken fibres."
+        )
     if transverse_stress_ratio != 0 and R > 0:
         F = biaxial_point_stress_factor(lam, R, mat.wn_d0_mm, transverse_stress_ratio)
         note += (
@@ -464,7 +521,9 @@ class BvidAnalysis:
                 ),
             )
         if self.config.loading == "tension" and self.config.tier != "fe3d":
-            notes.append(_tai_note(lam, damage, self.config.panel.Ly_mm, beta))
+            notes.append(
+                _tai_note(lam, damage, self.config.panel.Ly_mm, beta, self._impact_energy_J())
+            )
         # Residual stiffness (issue #114): CLT moduli for every tier, the
         # E11 residual from fe3d's reaction-force ratio only.
         E11_0, E22_0, G12_0, _ = lam.effective_engineering_constants()
@@ -647,15 +706,20 @@ class BvidAnalysis:
             size = (
                 "the damage state's fibre-break core, not meshed"
                 if damage.fiber_break_radius_mm >= hole[0]
-                else "below the mesh"
+                else "not meshed"
             )
             biaxial = "" if beta == 0 else " (1 / (knockdown x F), F as in the TAI note)"
+            effect = (
+                "as wide as the panel, so no net section is left"
+                if hole[1] <= 0
+                else f"a Whitney-Nuismer notch x{1 / hole[1]:.3f}{biaxial} on the stress "
+                "of the elements under it"
+            )
             notes.append(
                 f"fe3d TAI: fibre damage as the closed-form equivalent hole "
-                f"({2 * hole[0]:.2f} mm across, {size}), a Whitney-Nuismer "
-                f"notch x{1 / hole[1]:.3f}{biaxial} on the stress of the elements under it"
+                f"({2 * hole[0]:.2f} mm across, {size}), {effect}"
             )
-            notes.append(_tai_note(lam, damage, cfg.panel.Ly_mm, beta))
+            notes.append(_tai_note(lam, damage, cfg.panel.Ly_mm, beta, self._impact_energy_J()))
         sigma = sigma_0 * knockdown
         critical_interface = None
         if beta != 0:
@@ -738,17 +802,29 @@ class BvidAnalysis:
                 self.config.panel.Ly_mm,
                 boundary=boundary,
                 transverse_stress_ratio=transverse_stress_ratio,
+                impact_energy_J=self._impact_energy_J(),
             )
         if self.config.loading == "compression":
             return semi_analytical_cai(lam, damage, sigma_0, boundary=boundary)
         # tension: no sublaminate buckling channel — wrap the scalar result
         # so callers consume a uniform ``SemiAnalyticalResult`` shape.
-        sigma = semi_analytical_tai(lam, damage, sigma_0, self.config.panel.Ly_mm)
+        sigma = semi_analytical_tai(
+            lam,
+            damage,
+            sigma_0,
+            self.config.panel.Ly_mm,
+            impact_energy_J=self._impact_energy_J(),
+        )
         return SemiAnalyticalResult(
             residual_strength_MPa=sigma,
             critical_interface_index=None,
             critical_buckling_load_N=None,
         )
+
+    def _impact_energy_J(self) -> float | None:
+        """The impact energy that sizes the TAI hole; ``None`` for a given
+        damage state (``tai_hole_inputs``)."""
+        return None if self.config.impact is None else self.config.impact.energy_J
 
     def _empirical(
         self,
@@ -768,8 +844,11 @@ class BvidAnalysis:
         if self.config.loading == "compression":
             return soutis_cai(mat, dpa, SOUTIS_REFERENCE_AREA_MM2, sigma_0)
         Kt_inf = lekhnitskii_kt_infinity(lam)
+        sized_by = tai_hole_inputs(self.config, lam)
         if transverse_stress_ratio == 0:
-            return fibre_damage_tai(mat, damage, sigma_0, Kt_inf, self.config.panel.Ly_mm)
+            return fibre_damage_tai(
+                mat, damage, sigma_0, Kt_inf, self.config.panel.Ly_mm, **sized_by
+            )
         return fibre_damage_tai(
             mat,
             damage,
@@ -778,4 +857,5 @@ class BvidAnalysis:
             self.config.panel.Ly_mm,
             transverse_stress_ratio=transverse_stress_ratio,
             laminate=lam,
+            **sized_by,
         )

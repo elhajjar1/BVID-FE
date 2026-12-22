@@ -1438,6 +1438,9 @@ def fe3d_tai_and_modulus(
     sigma, modulus = _basis_failure_stress_and_modulus(
         cfg, basis, lam, "tsai_wu", notch, cfg.transverse_stress_ratio
     )
+    hole = tai_fibre_damage_hole(cfg, damage, lam)
+    if hole is not None and hole[1] <= 0.0:
+        sigma = 0.0  # the hole is as wide as the panel: no net section left
     _log.info(
         "%s done: first-ply failure at %.1f MPa (total %.2fs)",
         _run_label("fe3d TAI", damage),
@@ -1447,11 +1450,22 @@ def fe3d_tai_and_modulus(
     return min(sigma, sigma_pristine_MPa), modulus
 
 
+def tai_hole_inputs(cfg: AnalysisConfig, lam: Laminate) -> dict:
+    """Keyword arguments that size the TAI hole of ``cfg``'s damage
+    (:func:`~bvidfe.failure.soutis_openhole.tai_hole`): the impact energy
+    and the laminate thickness when the damage is predicted from an impact,
+    none for a given damage state, whose dent sizes it."""
+    if cfg.impact is None:
+        return {}
+    return {"impact_energy_J": cfg.impact.energy_J, "thickness_mm": lam.thickness_mm}
+
+
 def tai_fibre_damage_hole(
     cfg: AnalysisConfig, damage: DamageState, lam: Laminate
 ) -> tuple[float, float] | None:
     """``(radius_mm, knockdown)`` of fe3d TAI's fibre-damage hole: the
-    closed-form equivalent hole (:func:`~bvidfe.failure.soutis_openhole.tai_hole_radius_mm`)
+    closed-form equivalent hole (:func:`~bvidfe.failure.soutis_openhole.tai_hole`,
+    sized by ``cfg``'s impact energy, or by the dent of a given damage state)
     and its Whitney-Nuismer knockdown, finite-width corrected for the panel
     width ``Ly`` (:func:`~bvidfe.failure.soutis_openhole.fibre_damage_tai`).
     The radius is at least ``damage.fiber_break_radius_mm``, so a measured
@@ -1465,16 +1479,24 @@ def tai_fibre_damage_hole(
     of the empirical tier (``fibre_damage_tai`` with the ratio), so the
     notch is ``1 / (k_h F)``: the same law, no new constant."""
     width = cfg.panel.Ly_mm
-    R = tai_hole_radius_mm(lam.material, damage, width)
+    sized_by = tai_hole_inputs(cfg, lam)
+    R = tai_hole_radius_mm(lam.material, damage, width, **sized_by)
     if R <= 0:
         return None
     Kt_inf = lekhnitskii_kt_infinity(lam)
     beta = cfg.transverse_stress_ratio
     if beta == 0:
-        kd = fibre_damage_tai(lam.material, damage, 1.0, Kt_inf, width)
+        kd = fibre_damage_tai(lam.material, damage, 1.0, Kt_inf, width, **sized_by)
     else:
         kd = fibre_damage_tai(
-            lam.material, damage, 1.0, Kt_inf, width, transverse_stress_ratio=beta, laminate=lam
+            lam.material,
+            damage,
+            1.0,
+            Kt_inf,
+            width,
+            transverse_stress_ratio=beta,
+            laminate=lam,
+            **sized_by,
         )
     return R, kd
 
@@ -1487,10 +1509,13 @@ def _tai_fibre_damage_notch(
     Tension strength after impact is set by the fibres broken under the
     impactor. fe3d takes them to be the closed-form tiers' equivalent hole
     (``tai_fibre_damage_hole``), so both share one fibre-damage size and
-    notch law and no constant is added. The hole (about 1-4 mm across at
-    BVID energies) is far below the mesh: elements of 2-5 mm, an index
-    averaged over ``FPF_AVERAGING_RADIUS_MM`` (2.5 mm), against the
-    Whitney-Nuismer distance ``wn_d0_mm`` (1 mm) that sets its strength.
+    notch law and no constant is added. Below its fibre-damage threshold
+    the hole (about 1-4 mm across) is far below the mesh: elements of 2-5
+    mm, an index averaged over ``FPF_AVERAGING_RADIUS_MM`` (2.5 mm), against
+    the Whitney-Nuismer distance ``wn_d0_mm`` (1 mm) that sets its strength.
+    Above the threshold it spans several elements and is still not meshed:
+    its strength is the closed form's, which the tests it is fitted to
+    support, not a stress field that fe3d resolves.
     Meshed as a soft or empty core it was either missed (no element centre
     inside it at 5 mm) or smeared into the elements around it, and the
     knockdown did not converge (8-ply QI 30 J: 0.86 / 0.74 at 5 / 2.5 mm).
@@ -1510,4 +1535,6 @@ def _tai_fibre_damage_notch(
     if hole is None:
         return None
     R, kd = hole
+    if kd <= 0.0:
+        return None  # no net section left: fe3d_tai_and_modulus returns 0
     return np.where(fibre_damage_hole_elements(mesh, damage, R), 1.0 / kd, 1.0)

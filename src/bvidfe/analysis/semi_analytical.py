@@ -1808,6 +1808,7 @@ def semi_analytical_tai(
     *,
     boundary: BoundaryKind = "simply_supported",
     transverse_stress_ratio: float = 0.0,
+    impact_energy_J: Optional[float] = None,
 ) -> float:
     """Semi-analytical tension-after-impact residual strength.
 
@@ -1815,7 +1816,10 @@ def semi_analytical_tai(
     damage (:func:`~bvidfe.failure.soutis_openhole.fibre_damage_tai`) on a
     panel ``panel_width_mm`` wide across the load (``None``: infinite
     plate). A cohesive-zone notch model with in-situ ply strength is not
-    implemented.
+    implemented. ``impact_energy_J`` (keyword only) is the energy of the
+    impact that ``damage`` is predicted from, which sizes the hole; without
+    it the state's dent depth does
+    (:func:`~bvidfe.failure.soutis_openhole.tai_hole`).
 
     ``transverse_stress_ratio`` (keyword only; experimental and not
     validated, issue #115) loads the panel along ``(sigma_x, sigma_y) =
@@ -1828,7 +1832,14 @@ def semi_analytical_tai(
     """
     if transverse_stress_ratio == 0:
         Kt_inf = lekhnitskii_kt_infinity(lam)
-        return fibre_damage_tai(lam.material, damage, sigma_pristine_MPa, Kt_inf, panel_width_mm)
+        return fibre_damage_tai(
+            lam.material,
+            damage,
+            sigma_pristine_MPa,
+            Kt_inf,
+            panel_width_mm,
+            **_tai_hole_inputs(lam, impact_energy_J),
+        )
     return _semi_analytical_tai_result(
         lam,
         damage,
@@ -1836,7 +1847,16 @@ def semi_analytical_tai(
         panel_width_mm,
         boundary=boundary,
         transverse_stress_ratio=transverse_stress_ratio,
+        impact_energy_J=impact_energy_J,
     ).residual_strength_MPa
+
+
+def _tai_hole_inputs(lam: Laminate, impact_energy_J: Optional[float]) -> dict:
+    """Keyword arguments that size the TAI hole from an impact energy
+    (``tai_hole``): the energy and the laminate thickness, or none."""
+    if impact_energy_J is None:
+        return {}
+    return {"impact_energy_J": impact_energy_J, "thickness_mm": lam.thickness_mm}
 
 
 def _semi_analytical_tai_result(
@@ -1847,6 +1867,7 @@ def _semi_analytical_tai_result(
     *,
     boundary: BoundaryKind,
     transverse_stress_ratio: float,
+    impact_energy_J: Optional[float] = None,
 ) -> SemiAnalyticalResult:
     """Biaxial :func:`semi_analytical_tai` (``transverse_stress_ratio !=
     0``) with the growing interface: ``min(fibre_damage_tai(..., beta),
@@ -1862,6 +1883,7 @@ def _semi_analytical_tai_result(
         panel_width_mm,
         transverse_stress_ratio=transverse_stress_ratio,
         laminate=lam,
+        **_tai_hole_inputs(lam, impact_energy_J),
     )
     weakest = weakest_sublaminate_growth(
         lam,
