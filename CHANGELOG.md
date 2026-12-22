@@ -376,6 +376,10 @@ All notable changes to BVID-FE are documented in this file.
   when the solver went from one of the two equivalent solutions, `+w`, to the
   other, `-w`. The film is now followed from state to state, so it never
   flips and stays in sight in every state (#223).
+- Animations: a caveat row or a label that had to be set smaller to fit is now
+  measured again until it does. Hinted text (matplotlib's default) does not
+  scale exactly with its size, so a row could still wrap onto a second line,
+  and a label be cut with an ellipsis, that fitted at a slightly smaller size.
 - Animations, `blister`: the last keyframe is exactly at the growth stress.
   Round-off could leave it one digit below, and the clip then said that the
   solved branch ends before the delamination grows.

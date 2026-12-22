@@ -7,6 +7,7 @@ import hashlib
 from dataclasses import replace
 from pathlib import Path
 
+import matplotlib as mpl
 import numpy as np
 import pytest
 from matplotlib.text import Text
@@ -368,6 +369,42 @@ def test_the_longest_scene_caveats_fit_one_row():
     assert fr.pt(13) <= sizes[0] < fr.pt(18)
     assert len({round(top) for _, top, _, _ in boxes}) == 1
     _assert_inside_caveat_band(boxes)
+
+
+@pytest.mark.parametrize("hinting", ["default", "no_hinting", "force_autohint"])
+def test_shrunk_caveats_stay_on_one_row(hinting):
+    """Hinted text does not scale exactly with its size: one shrink left
+    rows up to 1% too wide, and they wrapped above the smallest type."""
+    n_shrunk = 0
+    for k in range(17, 30):
+        notes = [
+            "Biaxial load σy/σx = -0.5: experimental, not validated",
+            "TAI: over-predicted" + " against test data and more"[:k],
+            "fe3d: qualitative; linear elastic to first-ply failure, no progressive damage",
+        ]
+        with mpl.rc_context({"text.hinting": hinting}):
+            texts, boxes, sizes = _drawn_caveats(notes)
+        assert texts == notes
+        if fr.pt(13) < sizes[0] < fr.pt(18):
+            n_shrunk += 1
+            assert len({round(top) for _, top, _, _ in boxes}) == 1, k
+        _assert_inside_caveat_band(boxes)
+    assert n_shrunk >= 5
+
+
+@pytest.mark.parametrize("hinting", ["default", "no_hinting", "force_autohint"])
+def test_fit_width_shrinks_before_it_shortens(hinting):
+    """A text that fits above the smallest type is never cut with an ellipsis."""
+    s = "8-ply [0/45/-45/90]s IM7/8552, 150 x 100 mm, 5.5 kg hemispherical impactor"
+    with mpl.rc_context({"text.hinting": hinting}), fr.style_context():
+        fig = fr.new_figure()
+        t = fr.text_px(fig, 0, 100, s, 18, fr.TEXT)
+        full = fr.text_width_px(fig, t)
+        for share in np.linspace(0.75, 0.995, 50):
+            t.set_fontsize(fr.pt(18))
+            t.set_text(s)
+            fr.fit_width(fig, t, share * full)
+            assert t.get_text() == s and fr.text_width_px(fig, t) <= share * full
 
 
 def test_caveats_too_long_for_one_row_wrap_to_two():
