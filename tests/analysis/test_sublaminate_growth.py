@@ -85,7 +85,7 @@ def test_strip_reference_releases_exactly_the_mixed_mode_toughness():
 
 def test_2d_growth_stress_is_above_the_strips_on_this_sublaminate():
     """The 2D blister releases less energy than the strip at the same
-    buckling stress, so it grows at a higher film stress: 417.3 against
+    buckling stress, so it grows at a higher film stress: 416.5 against
     272.3 MPa (1.53x) for this 4-ply film over a near-circular 20 x 15 mm
     ellipse, which buckles at 106.8 MPa and grows across the load."""
     ell = DelaminationEllipse(3, (0.0, 0.0), 20.0, 15.0, 0.0)
@@ -93,8 +93,8 @@ def test_2d_growth_stress_is_above_the_strips_on_this_sublaminate():
     g = sublaminate_growth_stress(lam, ell)
     strip = _strip_growth_film_stress(g.film_buckling_stress_MPa, E_f, mixed_mode_toughness(_M), h)
     assert g.film_growth_stress_MPa > g.film_buckling_stress_MPa
-    assert g.film_growth_stress_MPa == pytest.approx(417.32, abs=0.01)
-    assert g.film_growth_stress_MPa / strip == pytest.approx(1.532, abs=1e-3)
+    assert g.film_growth_stress_MPa == pytest.approx(416.53, abs=0.01)
+    assert g.film_growth_stress_MPa / strip == pytest.approx(1.530, abs=1e-3)
     assert g.growth_axis == "minor"
 
 

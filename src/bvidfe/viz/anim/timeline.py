@@ -161,8 +161,8 @@ def nearest(keys: ArrayLike, x: float) -> int:
 
 
 def lerp(a: float, b: float, w: float) -> float:
-    """``a + (b - a) w``."""
-    return a + (b - a) * w
+    """``a + (b - a) w``, exactly ``b`` at ``w`` = 1."""
+    return b if w == 1.0 else a + (b - a) * w
 
 
 class Timeline:

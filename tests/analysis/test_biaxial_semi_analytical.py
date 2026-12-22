@@ -131,9 +131,6 @@ def no_biaxial_code(monkeypatch):
         raise AssertionError("biaxial code called at the uniaxial load")
 
     for name in (
-        "_biaxial_growth_terms",
-        "_film_compression_per_unit_load",
-        "_biaxial_film_load",
         "_ssss_ritz_load_factor",
         "_weakest_biaxial_growth",
         "_semi_analytical_tai_result",
@@ -167,10 +164,17 @@ def test_zero_ratio_run_does_not_touch_the_biaxial_code(loading, no_biaxial_code
     assert not any("Biaxial" in n for n in r.notes)
 
 
-def test_the_new_growth_fields_default_to_the_uniaxial_load():
+def test_uniaxial_growth_reports_the_films_lateral_stress_and_shear():
+    """The [45/0] film of the 8-ply QI laminate, compressed along x, is
+    also compressed along y and sheared by the +45 ply (#209); the same
+    fields at a vanishing ratio."""
     lam = Laminate(_IM7, QI8, 0.152)
-    g = sublaminate_growth_stress(lam, _largest(_damage(QI8, 10.0))[5])
-    assert (g.film_stress_axis, g.film_stress_ratio) == ("x", 0.0)
+    e = _largest(_damage(QI8, 10.0))[5]
+    for beta in (0.0, 1e-12):
+        g = sublaminate_growth_stress(lam, e, transverse_stress_ratio=beta)
+        assert g.film_stress_axis == "x"
+        assert g.film_stress_ratio == pytest.approx(0.119, abs=1e-3)
+        assert g.film_shear_ratio == pytest.approx(0.134, abs=1e-3)
 
 
 def test_arguments_are_validated():
@@ -186,7 +190,7 @@ def test_arguments_are_validated():
         )
 
 
-# --- the film load (Option A) ----------------------------------------------
+# --- the film load ----------------------------------------------
 
 
 @pytest.mark.parametrize("loading, s", [("compression", -1.0), ("tension", 1.0)])
@@ -194,12 +198,12 @@ def test_arguments_are_validated():
 def test_film_with_the_laminates_layup_takes_the_laminate_stress(loading, s, beta):
     """For a film with the laminate's own in-plane stiffness per unit
     thickness (an isotropic ply, or [0/90] in a [0/90]2s laminate) ``A_sub a*
-    = h_sub I``: the film stress is the laminate stress, and Option A leaves
-    nothing out."""
+    = h_sub I``: the film stress is the laminate stress."""
     for lam, iface in ((_iso_lam(), 0), (Laminate(_IM7, CP8, 0.152), 1)):
-        c_x, c_y = _film_compression_per_unit_load(lam, iface, loading, beta)
+        c_x, c_y, c_xy = _film_compression_per_unit_load(lam, iface, loading, beta)
         assert c_x == pytest.approx(-s, abs=1e-12)
         assert c_y == pytest.approx(-s * beta, abs=1e-12)
+        assert c_xy == pytest.approx(0.0, abs=1e-12)
 
 
 def test_lateral_tension_compresses_a_zero_degree_film_more_along_x():
@@ -208,8 +212,8 @@ def test_lateral_tension_compresses_a_zero_degree_film_more_along_x():
     compression. This is why lateral tension can lower the growth stress of
     a quasi-isotropic laminate (docs/physics_models.md, Biaxial loading)."""
     lam = Laminate(_IM7, QI8, 0.152)
-    c0, _ = _film_compression_per_unit_load(lam, 6, "compression", 1e-300)
-    c_x, c_y = _film_compression_per_unit_load(lam, 6, "compression", -1.0)
+    c0, _, _ = _film_compression_per_unit_load(lam, 6, "compression", 0.0)
+    c_x, c_y, _ = _film_compression_per_unit_load(lam, 6, "compression", -1.0)
     assert c_x > 1.2 * c0 and c_y < 0
 
 
@@ -425,6 +429,47 @@ def test_quarter_turn_of_the_load_and_the_ellipse_gives_the_same_growth(theta):
     assert g_t.growth_stress_MPa == pytest.approx(g_c.growth_stress_MPa, rel=1e-6)
 
 
+def _turned(lam, damage, angle):
+    """The laminate and its delaminations turned by ``angle`` degrees."""
+    return (
+        Laminate(lam.material, [p + angle for p in lam.layup_deg], lam.ply_thickness_mm),
+        replace(
+            damage,
+            delaminations=[
+                replace(e, orientation_deg=e.orientation_deg + angle) for e in damage.delaminations
+            ],
+        ),
+    )
+
+
+@pytest.mark.parametrize("energy", [5.0, 10.0])
+def test_equibiaxial_growth_does_not_change_when_the_problem_is_turned(energy):
+    """Equibiaxial compression has no axes, so turning the layup and the
+    ellipses by any angle, 90 deg among them, changes nothing (#209). With
+    the lateral stress of the applied sigma_y alone the turned 8-ply QI
+    panel grew at 259.8 instead of 321.9 MPa at 5 J."""
+    lam, damage = Laminate(_IM7, QI8, 0.152), _damage(QI8, energy)
+    ref = weakest_sublaminate_growth(lam, damage, transverse_stress_ratio=1.0)
+    for angle in (90.0, 30.0, -72.0):
+        turned = _turned(lam, damage, angle)
+        g = weakest_sublaminate_growth(*turned, transverse_stress_ratio=1.0)
+        assert g.interface_index == ref.interface_index
+        assert g.growth_stress_MPa == pytest.approx(ref.growth_stress_MPa, rel=1e-6)
+
+
+@pytest.mark.parametrize("beta", [-1.0, 0.5])
+def test_quarter_turn_with_the_load_swaps_the_axes(beta):
+    """The film stress of the ray (1, beta) on a laminate is that of (beta, 1)
+    on the laminate turned by 90 deg, with x and y swapped and the shear
+    reversed: here as ``beta`` times the ray (1, 1 / beta)."""
+    lam = Laminate(_IM7, QI8, 0.152)
+    turned = Laminate(_IM7, [p + 90 for p in QI8], 0.152)
+    for iface in range(len(QI8) - 1):
+        c = _film_compression_per_unit_load(lam, iface, "compression", beta)
+        d = np.array(_film_compression_per_unit_load(turned, iface, "compression", 1 / beta)) * beta
+        assert (d[1], d[0], -d[2]) == pytest.approx(c, abs=1e-12)
+
+
 def test_tension_with_lateral_compression_grows_the_cross_ply_delamination():
     """D10: under axial tension a laterally compressed film buckles along y
     and grows; on the 8-ply cross-ply at 10 J it governs over the hole
@@ -434,15 +479,15 @@ def test_tension_with_lateral_compression_grows_the_cross_ply_delamination():
         lam, _damage(CP8, 10.0), loading="tension", transverse_stress_ratio=-1.0
     )
     assert g.film_stress_axis == "y" and g.film_stress_ratio < 0
-    assert g.interface_index == 4 and g.growth_axis == "major"
-    assert g.growth_stress_MPa == pytest.approx(578.4, abs=0.2)
+    assert g.interface_index == 1 and g.growth_axis == "minor"
+    assert g.growth_stress_MPa == pytest.approx(581.9, abs=0.2)
     r = _run(_cfg(CP8, 10.0, "tension", -1.0))
     assert r.residual_strength_MPa == pytest.approx(g.growth_stress_MPa, rel=1e-9)
-    assert r.critical_sublaminate == 4
+    assert r.critical_sublaminate == 1
     assert r.buckling_eigenvalues == [pytest.approx(g.buckling_load_N_per_mm, rel=1e-12)]
     note = r.notes[0]
     assert "Biaxial sigma_y/sigma_x = -1.00: experimental, not validated" in note
-    assert "interface 4 grows" in note and "more compressed along y" in note
+    assert "interface 1 grows" in note and "more compressed along y" in note
     assert "whole panel buckles" in note
     assert any(n.startswith("TAI: equivalent hole") for n in r.notes)
 
@@ -548,12 +593,12 @@ def test_pruned_search_finds_the_full_minimum_grid(layup, energy, loading, beta)
 _PINNED = [
     # layup, J, loading, beta, knockdown, governs
     (QI8, 5.0, "compression", -1.0, 0.5459, "bound"),
-    (QI8, 5.0, "compression", 0.5, 0.4803, "growth"),
-    (QI8, 5.0, "compression", 1.0, 0.3839, "growth"),
-    (QI8, 10.0, "compression", 1.0, 0.3937, "growth"),
+    (QI8, 5.0, "compression", 0.5, 0.5459, "bound"),
+    (QI8, 5.0, "compression", 1.0, 0.4402, "growth"),
+    (QI8, 10.0, "compression", 1.0, 0.3950, "growth"),
     (CP8, 5.0, "compression", 1.0, 0.4853, "growth"),
-    (CP8, 5.0, "tension", -1.0, 0.8397, "growth"),
-    (CP8, 10.0, "tension", -1.0, 0.7035, "growth"),
+    (CP8, 5.0, "tension", -1.0, 0.8416, "growth"),
+    (CP8, 10.0, "tension", -1.0, 0.7078, "growth"),
     (CP8, 10.0, "tension", -0.5, 0.8313, "bound"),
     (QI8, 10.0, "tension", -1.0, 0.8409, "bound"),
 ]
@@ -579,15 +624,17 @@ def test_pinned_knockdowns(layup, energy, loading, beta, knockdown, governs):
     assert "semi_analytical puts the film's lateral stress" in s.notes[0]
 
 
-def test_biaxial_compression_lowers_the_growth_stress():
-    """Lateral compression destabilises the film: on the 8-ply QI at 5 J
-    the growth stress falls from beta = 0 to beta = 1, and growth then
-    governs over the homothetic Soutis bound."""
+def test_growth_does_not_follow_the_pristine_strength_under_biaxial_compression():
+    """On the 8-ply QI at 5 J the pristine strength along the ray rises by
+    41% from beta = 0 to 1, the growth stress by at most 8% (365.6 MPa at 0,
+    392.8 at 0.5, 373.4 at 1): lateral compression destabilises the film,
+    and the laminate's Poisson expansion takes axial compression off it. So
+    growth governs at beta = 1 over the homothetic Soutis bound."""
     lam = Laminate(_IM7, QI8, 0.152)
     damage = _damage(QI8, 5.0)
     values = [
         weakest_sublaminate_growth(lam, damage, transverse_stress_ratio=b).growth_stress_MPa
         for b in (1e-12, 0.5, 1.0)
     ]
-    assert all(v1 < v0 for v0, v1 in zip(values, values[1:]))
+    assert values == pytest.approx([365.6, 392.8, 373.4], abs=0.1)
     assert np.isclose(values[0], weakest_sublaminate_growth(lam, damage).growth_stress_MPa)

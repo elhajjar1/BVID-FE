@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -34,7 +35,8 @@ N = 24  # buckled keyframes in the fast timelines
 
 
 def _cfg(**kw):
-    return small_config(**{"impact": ImpactEvent(energy_J=10.0), **kw})
+    # At 5 J the film grows as one lobe, clear of the substrate.
+    return small_config(**{"impact": ImpactEvent(energy_J=5.0), **kw})
 
 
 @pytest.fixture(scope="module")
@@ -65,7 +67,8 @@ def test_keyframes_run_from_zero_to_growth(tl):
     flat = s <= f.sigma_cr_MPa
     assert flat.sum() == blister.N_FLAT + 1
     assert np.all(tl.series("w_max_mm")[flat] == 0.0) and np.all(tl.series("G_a")[flat] == 0.0)
-    G = np.maximum(tl.series("G_a"), tl.series("G_b"))
+    G = tl.series("G")
+    assert np.all(G >= np.maximum(tl.series("G_a"), tl.series("G_b")))
     assert np.all(np.diff(G[~flat]) > 0) and np.all(np.diff(tl.series("w_max_mm")[~flat]) > 0)
     assert G[-1] == pytest.approx(f.G_c, rel=1e-6)
 
@@ -80,12 +83,21 @@ def test_keyframes_are_the_film_s_states(tl):
     sign = 1.0 if end.flat[int(np.argmax(np.abs(end)))] > 0 else -1.0
     for k in (tl.keyframes[-5], tl.keyframes[blister.N_FLAT + 2]):
         st = f.state(k.sigma_MPa)
-        assert (k.G_a, k.G_b) == (st.G_a, st.G_b)
+        assert (k.G_a, k.G_b, k.G) == (st.G_a, st.G_b, st.G)
         w = f.deflection(st, xi, eta)
         np.testing.assert_array_equal(k.surface, sign * w)
         assert k.w_max_mm == float(np.max(sign * w)) > 0
         assert k.surface.flags.writeable is False
     np.testing.assert_array_equal(tl.keyframes[-1].surface, sign * end)
+
+
+@pytest.mark.parametrize("s_cr, s_end", [(104.986, 240.28), (105.787, 433.353)])
+def test_last_keyframe_is_exactly_at_the_end_stress(s_cr, s_end):
+    """s_cr + (s_end - s_cr) rounds below s_end for the first pair (the clip
+    then said that the branch ends before growth) and above it for the second."""
+    assert s_cr + (s_end - s_cr) != s_end
+    keys = blister.stress_keys(SimpleNamespace(sigma_cr_MPa=s_cr, sigma_max_MPa=s_end), N)
+    assert keys[-1] == s_end and np.all(np.diff(keys) > 0)
 
 
 def test_schedule_maps_frames_onto_keyframes(tl):
@@ -140,9 +152,9 @@ def _ellipse_config(interface, major, minor, angle):
 
 
 @pytest.fixture(scope="module")
-def flipping():
-    """A back-face film at 30 deg whose solution changes from -w to +w
-    along the load (the C-scan of issue 223)."""
+def back_film():
+    """A back-face film at 30 deg (the C-scan of issue 223, whose solution
+    went from -w to +w along the load before the solver of #222)."""
     return blister.build_timeline(_ellipse_config(6, 20.0, 8.0, 30.0), n_buckled=60)
 
 
@@ -154,24 +166,21 @@ def _overlaps(keyframes) -> np.ndarray:
     return np.array([a @ b for a, b in zip(w, w[1:])])
 
 
-def test_a_buckled_film_is_never_drawn_flat_or_flipped(flipping):
-    f = flipping.film
+def test_a_buckled_film_is_never_drawn_flat_or_flipped(back_film):
+    f = back_film.film
     xi, eta = blister._grid()
-    raw = [f.deflection(f.state(s), xi, eta) for s in flipping.stresses]
-    buckled = [k.G > 0 for k in flipping.keyframes]
-    # The solver's own sign changes along the branch, by a whole film.
-    unit = [w.ravel() / np.linalg.norm(w) for w, b in zip(raw, buckled) if b]
-    assert min(a @ b for a, b in zip(unit, unit[1:])) < -0.8
-    # The clip's does not, and its height is the film's peak deflection.
-    assert _overlaps(flipping.keyframes).min() > 0.5
-    for k, w, b in zip(flipping.keyframes, raw, buckled):
+    raw = [f.deflection(f.state(s), xi, eta) for s in back_film.stresses]
+    buckled = [k.G > 0 for k in back_film.keyframes]
+    # The film never flips, and its height is its peak deflection.
+    assert _overlaps(back_film.keyframes).min() > 0.5
+    for k, w, b in zip(back_film.keyframes, raw, buckled):
         assert k.w_max_mm == pytest.approx(np.abs(w).max())
         assert (k.w_max_mm > 0) == b
         np.testing.assert_array_equal(np.abs(k.surface), np.abs(w))
     # The section has the surface's sign: up where the film is up.
-    assert all(k.section.max() > 0 for k in flipping.keyframes if k.G > 0)
+    assert all(k.section.max() > 0 for k in back_film.keyframes if k.G > 0)
     # A flat film's height prints as 0.000, not -0.000.
-    assert "0.000 mm" in _render(flipping, 0.0)[1]
+    assert "0.000 mm" in _render(back_film, 0.0)[1]
 
 
 def test_drawing_signs_follow_the_film_not_its_largest_lobe():
@@ -206,12 +215,10 @@ def test_a_snap_starts_a_new_run():
 
 
 def test_a_snapping_film_is_in_sight_throughout():
-    """This film jumps between two shapes on its way to growth. Followed
-    across the jumps, it would be drawn 0.02 mm high at 0.54 mm deflection.
-    Which jumps the solver takes depends on round-off (two on Linux, one on
-    Windows), so they are not counted here; ``test_a_snap_starts_a_new_run``
+    """This film jumps to another shape on its way to growth, where round-off
+    may put it (so the jump is not asserted); ``test_a_snap_starts_a_new_run``
     has fixed ones."""
-    t = blister.build_timeline(_ellipse_config(2, 25.0, 8.0, -45.0))
+    t = blister.build_timeline(_ellipse_config(5, 27.1, 8.35, 45.0))
     for k in t.keyframes:
         assert k.w_max_mm == pytest.approx(np.abs(k.surface).max(), rel=0.02)
     assert _overlaps(t.keyframes).min() > -0.5  # no flip
@@ -229,25 +236,25 @@ def test_an_equibiaxial_film_is_in_sight_throughout():
     assert any(s.startswith("highest point of the film, against") for s in texts)
 
 
-def test_back_face_film_is_seen_from_behind(flipping, tl):
+def test_back_face_film_is_seen_from_behind(back_film, tl):
     """With x to the right, y points the other way from the back face: the
     +30 deg ellipse is drawn at -30 deg, and the frame says so."""
-    assert flipping.film.side == "back" and blister.view_angle_deg(flipping.film) == -30.0
-    x, y = blister._to_view(flipping, np.array([1.0, 0.0]), np.array([0.0, 1.0]))
+    assert back_film.film.side == "back" and blister.view_angle_deg(back_film.film) == -30.0
+    x, y = blister._to_view(back_film, np.array([1.0, 0.0]), np.array([0.0, 1.0]))
     t = np.radians(30.0)
     np.testing.assert_allclose([x[0], y[0]], [20 * np.cos(t), -20 * np.sin(t)])  # major axis
     np.testing.assert_allclose([x[1], y[1]], [-8 * np.sin(t), -8 * np.cos(t)])  # minor axis
     # The film's height is looked up in the same frame.
-    k = flipping.keyframes[-1]
+    k = back_film.keyframes[-1]
     xi, eta = blister._grid()
     i, j = np.unravel_index(int(np.argmax(k.surface)), k.surface.shape)
-    x, y = blister._to_view(flipping, xi[i, j : j + 1], eta[i, j : j + 1])
-    assert blister._film_height(flipping, k.surface, x, y)[0] == pytest.approx(k.w_max_mm)
-    _, texts = _render(flipping, 0.5)
+    x, y = blister._to_view(back_film, xi[i, j : j + 1], eta[i, j : j + 1])
+    assert blister._film_height(back_film, k.surface, x, y)[0] == pytest.approx(k.w_max_mm)
+    _, texts = _render(back_film, 0.5)
     title = "The film over interface 6, seen from the back face: 30° appears as -30°"
     assert title in texts
     # From the impact face the angle is the panel's.
-    front = replace(flipping.film, side="impact")
+    front = replace(back_film.film, side="impact")
     assert blister.view_angle_deg(front) == 30.0
 
 

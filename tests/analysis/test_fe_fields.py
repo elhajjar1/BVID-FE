@@ -80,7 +80,7 @@ CONFIGS: dict[str, AnalysisConfig] = {
     "cai_biaxial": replace(impact_cfg("compression", 10.0), transverse_stress_ratio=0.5),
     "tai_biaxial": replace(impact_cfg("tension", 20.0), transverse_stress_ratio=-0.5),
     # Delamination growth governs (see test_fe3d_knockdown_normalization).
-    "cai_growth": replace(impact_cfg("compression", 5.0), layup_deg=[45, -45, 90, 90, -45, 45]),
+    "cai_growth": replace(impact_cfg("compression", 5.0), layup_deg=[30, -30, 90, 90, -30, 30]),
     "cai_2p5mm": _small_cfg("compression"),
     "tai_2p5mm": _small_cfg("tension"),
     "cai_2p5mm_biaxial": _small_cfg("compression", beta=-0.5),
@@ -97,12 +97,17 @@ GOVERNING = {name: "first_ply_failure" for name in CONFIGS} | {"cai_growth": "de
 # Recaptured for #205 (compliance damage in compression, zone factor
 # 0.15 -> 0.13): cai was 225.8 MPa, tai 509.7, cai_biaxial 246.1, cai_2p5mm
 # 198.5; cai_growth's strength is the growth stress and did not move.
+# cai_growth recaptured for #208 and #209 (the cross term of the energy
+# release rate; the film's lateral stress and shear) on [30/-30/90]s:
+# growth no longer governs the [45/-45/90]s laminate used before. The
+# critical sublaminate of the two impact-driven biaxial cases moved with
+# #209 (5 to 4 and 4 to 6); first-ply failure governs them.
 PINNED_RUN = {
     "cai": (223.55544314475924, 0.3717951093714488, 0.8961717082763545, 5, 2),
     "tai": (508.6191262245787, 0.675240519215722, 0.9851593317940737, None, 2),
-    "cai_biaxial": (250.07774743867344, 0.3553496776242175, 0.8961717082763545, 5, 4),
-    "tai_biaxial": (430.89456983608676, 0.6677399076788048, 0.9851593317940737, 4, 4),
-    "cai_growth": (266.1697359926951, 0.5188528426604728, 0.9577324885949525, 4, 2),
+    "cai_biaxial": (250.07774743867344, 0.3553496776242175, 0.8961717082763545, 4, 4),
+    "tai_biaxial": (430.89456983608676, 0.6677399076788048, 0.9851593317940737, 6, 4),
+    "cai_growth": (397.86693979308404, 0.4488044637119062, 0.9541914488943034, 1, 2),
     "cai_2p5mm": (192.54620263507334, 0.3202236342839074, 0.7459096813068492, 5, 2),
     "tai_2p5mm": (668.6756883424167, 0.8877309084595816, 0.9827651884622092, None, 2),
     "cai_2p5mm_biaxial": (185.63580855963014, 0.3626951059842427, 0.7459096813068492, 5, 4),

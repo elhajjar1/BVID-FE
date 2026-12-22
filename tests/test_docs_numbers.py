@@ -49,22 +49,21 @@ def _knockdowns(layup, panel, energy_J):
     "layup, panel, energies, quote",
     [
         # "The delamination growth stress": semi-analytical tier.
-        (QI8, SMALL, [4], "at 4 J ({s0:.3f} against {e0:.3f})"),
-        (QI8 * 2, SMALL, [5], "at 5 J ({s0:.3f} against {e0:.3f})"),
+        (QI8, SMALL, [1.5], "the 8-ply QI panel at 1.5 J ({s0:.3f} against {e0:.3f})"),
+        (CROSS8, SMALL, [1.5], "the cross-ply at 1.5 J ({s0:.3f} against {e0:.3f})"),
         # "Cross-tier numbers and silent fallbacks".
-        (QI8 * 2, LARGE, [6], "({s0:.3f} against empirical {e0:.3f} at 6 J"),
         (
             QI8 * 2,
             LARGE,
-            [5, 10, 15, 20],
-            "the Soutis bound governs at 5 J, {s0:.3f}, "
-            "and at 10/15/20 J, {s1:.3f}/{s2:.3f}/{s3:.3f})",
+            [5, 6, 10, 15, 20],
+            "({s0:.3f}/{s1:.3f}/{s2:.3f}/{s3:.3f}/{s4:.3f} at 5/6/10/15/20 J)",
         ),
         (
             QI8,
             SMALL,
-            [3, 5],
-            "({s0:.3f} against empirical {e0:.3f} at 3 J; Soutis at 5 J, {s1:.3f})",
+            [1.5, 3, 5],
+            "({s0:.3f} against empirical {e0:.3f} at 1.5 J; "
+            "Soutis at 3 and 5 J, {s1:.3f} and {s2:.3f})",
         ),
         (
             CROSS8,
@@ -88,9 +87,9 @@ def test_quoted_knockdowns_are_current(layup, panel, energies, quote):
 @pytest.mark.parametrize(
     "layup, panel, quote, growth, soutis",
     [
-        (QI8 * 2, LARGE, "at about 5.3–7.3 J", (5.5, 7.0), (5.0, 7.5)),
-        (QI8, SMALL, "at about 1.2–4 J", (1.4, 3.8), (1.0, 4.2)),
-        (CROSS8, SMALL, "at about 1.2–1.7 J", (1.4, 1.6), (1.0, 1.9)),
+        (QI8, SMALL, "at about 1.2–1.7 J", (1.2, 1.6), (1.1, 1.8)),
+        (CROSS8, SMALL, "at about 1.2–1.9 J", (1.2, 1.9), (1.1, 2.1)),
+        (QI8 * 2, LARGE, "On a 16-ply [0/45/-45/90]s × 2", (), (4.0, 4.5, 6.0, 8.0)),
     ],
 )
 def test_quoted_growth_governed_ranges_are_current(layup, panel, quote, growth, soutis):

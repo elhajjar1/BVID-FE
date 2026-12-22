@@ -29,6 +29,7 @@ import pytest
 from scipy.integrate import solve_bvp
 from scipy.special import j1, jn_zeros
 
+from bvidfe.analysis import semi_analytical
 from bvidfe.analysis.semi_analytical import (
     _growth_stress_lower_bound,
     _growth_terms,
@@ -164,6 +165,57 @@ def test_release_rates_are_the_derivatives_of_the_postbuckled_energy():
     assert film.potential_energy(N) < 0.0
 
 
+def _qi_film(interface, major, minor, theta):
+    """The film of an ellipse in the 8-ply quasi-isotropic laminate, its
+    sublaminate and its load turned into the ellipse's frame."""
+    lam = Laminate(MATERIAL_LIBRARY["IM7/8552"], [0, 45, -45, 90, 90, -45, 45, 0], 0.152)
+    terms = _sublaminate_film(lam, DelaminationEllipse(interface, (0.0, 0.0), major, minor, theta))
+    assert terms is not None
+    D, A, a, b, n = terms
+    return _PostbuckledFilm(D, A, a, b, *n)
+
+
+def test_cross_release_rate_is_the_derivative_of_the_sheared_films_energy():
+    """``G_ab = -(dPi/ds) / (2 pi a b)`` for the front ``T (I + S) zeta``,
+    ``S = [[0, s], [s, 0]]`` (#208), from films re-solved on the sheared
+    ellipse with its own semi-axes and orientation, on an unsymmetric
+    [0/45/-45] sublaminate."""
+    a, b, theta = 10.0, 9.0, 70.0
+    film = _qi_film(2, a, b, theta)
+    N = 4.0 * film.N_cr
+    G_a, G_b, G_ab = film.release_rate_matrix(N)
+    assert (G_a, G_b) == film.release_rates(N)
+    s = 1e-3
+    energy = []
+    for shear in (s, -s):
+        turn, axes, _ = np.linalg.svd(np.diag([a, b]) @ np.array([[1.0, shear], [shear, 1.0]]))
+        angle = theta + math.degrees(math.atan2(turn[1, 0], turn[0, 0]))
+        energy.append(_qi_film(2, axes[0], axes[1], angle).potential_energy(N))
+    expected = -(energy[0] - energy[1]) / (2 * s) / (2 * math.pi * a * b)
+    assert G_ab == pytest.approx(expected, rel=1e-3)
+    assert abs(G_ab) > 0.3 * max(G_a, G_b)  # not a small term here
+
+
+def test_release_rate_matrix_of_a_circle_turns_with_the_frame():
+    """A circle's ``[[G_a, G_ab], [G_ab, G_b]]`` is a tensor of the panel:
+    turned back from any frame it is the same matrix, so its largest
+    eigenvalue, the release rate of growth, is too. ``max(G_a, G_b)`` alone
+    is not, and is never above it (#208)."""
+    ref = None
+    for theta in (0.0, 30.0, 45.0, 90.0, 133.0):
+        film = _qi_film(1, 8.0, 8.0, theta)
+        G_a, G_b, G_ab = film.release_rate_matrix(3.0 * film.N_cr)
+        c, s = math.cos(math.radians(theta)), math.sin(math.radians(theta))
+        Q = np.array([[c, -s], [s, c]])
+        panel = Q @ np.array([[G_a, G_ab], [G_ab, G_b]]) @ Q.T
+        G, _ = film.largest_release_rate(3.0 * film.N_cr)
+        assert G == pytest.approx(np.linalg.eigvalsh(panel)[-1], rel=1e-12)
+        assert max(G_a, G_b) <= G
+        if ref is None:
+            ref = panel
+        np.testing.assert_allclose(panel, ref, rtol=1e-7)
+
+
 def test_buckling_load_is_the_onset_one():
     """The post-buckling basis has the onset basis's buckling load
     (:func:`sublaminate_buckling_load`)."""
@@ -245,6 +297,54 @@ def test_growth_stress_is_above_onset_and_its_lower_bound(interface):
     assert g.growth_axis in ("major", "minor")
 
 
+@pytest.mark.parametrize(
+    "interface, major, minor, theta, beta",
+    [(2, 25.0, 8.0, 0.0, 0.0), (5, 27.0, 8.35, -45.0, 0.0), (1, 21.0, 10.0, 0.0, 1.0)],
+)
+def test_growth_does_not_depend_on_the_continuation_step(
+    interface, major, minor, theta, beta, monkeypatch
+):
+    """#222: these films change their buckle pattern on the way to growth.
+    Which branch the solver was on, and so the growth stress, used to depend
+    on the load steps (434.4, 406.2 and 406.2 MPa on the first film for steps
+    of 3, 1.5 and 1.1). It now follows the branch from onset to its end,
+    whatever the steps."""
+    lam = Laminate(_M, [0, 45, -45, 90, 90, -45, 45, 0], 0.152)
+    ellipse = DelaminationEllipse(interface, (0.0, 0.0), major, minor, theta)
+    stresses = []
+    for step in (3.0, 1.5, 1.1):
+        monkeypatch.setattr(semi_analytical, "_CONTINUATION_STEP", step)
+        g = sublaminate_growth_stress(lam, ellipse, transverse_stress_ratio=beta)
+        stresses.append(g.growth_stress_MPa)
+    assert stresses == pytest.approx([stresses[0]] * 3, rel=1e-4)
+
+
+def test_film_snaps_where_its_branch_ends():
+    """The [45/0] film at interface 5 of the 8-ply QI panel at 10 J, with the
+    lateral stress and shear of its strain, loses its one-lobe branch at
+    8.57 times its buckling load and snaps to a lower energy. The states just below and above differ, the energy falls, and
+    the states on either side are minima of the energy."""
+    lam = Laminate(_M, [0, 45, -45, 90, 90, -45, 45, 0], 0.152)
+    e = DelaminationEllipse(5, (0.0, 0.0), 27.1, 8.35, 45.0)
+    terms = _sublaminate_film(lam, e)
+    assert terms is not None
+    # 1 along x, 0.119 along y and 0.134 in shear, in axes at 45 deg.
+    film = _PostbuckledFilm(*terms[:4], 0.6935, 0.4255, -0.4405)
+    film._state(9.5 * film.N_cr)
+    (N_snap,) = film._snaps
+    states = sorted(film._states, key=lambda s: s[0])
+    i = [N for N, _ in states].index(N_snap)
+    (N_0, before), (N_1, after) = states[i - 1], states[i]
+    assert N_1 / N_0 - 1.0 < 1e-3
+    energies = [film._energy(c, N_1)[0] for c in (before, after)]
+    assert energies[1] < 1.01 * energies[0] < 0.0
+    # The lowest curvature falls to zero along the branch that ends there.
+    lowest = [film._curvatures(N, c)[0][0] for N, c in states[1:]]
+    assert all(k > 0.0 for k in lowest)
+    assert lowest[i - 2] < 0.05 * max(lowest)
+    assert lowest[i - 1] > 5.0 * lowest[i - 2]
+
+
 def test_growth_releases_exactly_the_mixed_mode_toughness():
     lam = Laminate(_M, _QI16, 0.152)
     ellipse = DelaminationEllipse(3, (0.0, 0.0), 20.0, 15.0, 0.0)
@@ -254,6 +354,9 @@ def test_growth_releases_exactly_the_mixed_mode_toughness():
     D, A, a, b, n = film_terms
     film = _PostbuckledFilm(D, A, a, b, *n)
     h = 4 * 0.152
-    G = film.release_rates(g.film_growth_stress_MPa * h)
-    assert max(G) == pytest.approx(mixed_mode_toughness(_M), rel=1e-6)
-    assert g.growth_axis == ("major", "minor")[int(G[1] > G[0])]
+    G, axis = film.largest_release_rate(g.film_growth_stress_MPa * h)
+    assert G == pytest.approx(mixed_mode_toughness(_M), rel=1e-6)
+    assert g.growth_axis == ("major", "minor")[axis]
+    G_a, G_b = film.release_rates(g.film_growth_stress_MPa * h)
+    assert max(G_a, G_b) < G  # D16, D26: the growth is off the axes (#208)
+    assert axis == int(G_b > G_a)

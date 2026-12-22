@@ -63,10 +63,11 @@ def test_growth_is_sublaminate_growth_stress(film):
 def test_states_are_flat_to_buckling_then_release_G_c_at_growth(film):
     s = np.linspace(0.0, film.sigma_cr_MPa, 5)
     for st in (film.state(v) for v in s):
-        assert not st.buckled and st.G_a == st.G_b == 0.0
+        assert not st.buckled and st.G_a == st.G_b == st.G == 0.0
     sigmas = np.linspace(film.sigma_cr_MPa, film.sigma_g_MPa, 12)[1:]
     states = [film.state(v) for v in sigmas]
-    G = np.array([max(st.G_a, st.G_b) for st in states])
+    G = np.array([st.G for st in states])
+    assert all(st.G >= max(st.G_a, st.G_b) for st in states)
     assert all(st.buckled for st in states)
     assert np.all(np.diff(G) > 0)
     assert G[-1] == pytest.approx(film.G_c, rel=1e-6)
@@ -148,4 +149,4 @@ def test_biaxial_film_is_run_s():
     assert f.residual_strength_MPa == r.residual_strength_MPa
     assert f.interface_index == r.critical_sublaminate
     st = f.state(f.sigma_g_MPa)
-    assert max(st.G_a, st.G_b) == pytest.approx(f.G_c, rel=1e-6)
+    assert st.G == pytest.approx(f.G_c, rel=1e-6)

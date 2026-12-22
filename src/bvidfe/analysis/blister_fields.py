@@ -12,7 +12,8 @@ animation can draw it at any load:
 
 - :meth:`BlisterFilm.state` gives the film's Ritz state at a laminate
   stress: the film force, the energy release rates ``G_a`` and ``G_b`` of
-  growth of either semi-axis, and the Ritz coefficients;
+  growth of either semi-axis and the largest one ``G`` of any elliptical
+  growth, and the Ritz coefficients;
 - :meth:`BlisterFilm.deflection` evaluates a state's deflection (mm) at
   points of the ellipse.
 
@@ -79,13 +80,16 @@ class BlisterState:
     ``sigma_MPa`` is ``|sigma_x|`` along the load ray (MPa); ``N_per_mm``
     the film force along the film's stress axis (``sigma * k * h``, N/mm);
     ``G_a`` and ``G_b`` the energy release rates (N/mm) of growth of the
-    semi-axis ``a`` (along the ellipse's major axis) and ``b``, zero up to
+    semi-axis ``a`` (along the ellipse's major axis) and ``b``, and ``G``
+    the largest over the directions the front can grow in, the one that
+    reaches ``G_c`` at growth (at or above both, #208), all zero up to
     buckling; ``coefficients`` the Ritz state (zero up to buckling)."""
 
     sigma_MPa: float
     N_per_mm: float
     G_a: float
     G_b: float
+    G: float
     coefficients: np.ndarray
 
     @property
@@ -174,7 +178,8 @@ class BlisterFilm:
         :attr:`sigma_max_MPa`). States are followed from buckling onset, so
         call them by increasing stress for the cheapest path. Raises
         ``ValueError`` outside that range, and ``RuntimeError`` if the
-        continuation loses the branch (a biaxial film snapping)."""
+        continuation loses the film. Where the branch ends the film snaps to
+        another shape, and the states change at that stress."""
         s = float(sigma_MPa)
         if not (0.0 <= s <= self.sigma_max_MPa * (1.0 + 1e-12)):
             raise ValueError(
@@ -184,13 +189,14 @@ class BlisterFilm:
         film = self._film
         # At the buckling stress itself (to round-off) the film is flat.
         if not N > film.N_cr * (1.0 + 1e-9):
-            return BlisterState(s, N, 0.0, 0.0, _frozen(np.zeros_like(film._mode)))
+            return BlisterState(s, N, 0.0, 0.0, 0.0, _frozen(np.zeros_like(film._mode)))
         try:
             c = film._state(N)
             G_a, G_b = film.release_rates(N)
+            G, _ = film.largest_release_rate(N)
         except _ContinuationError as exc:
             raise RuntimeError(str(exc)) from exc
-        return BlisterState(s, N, float(G_a), float(G_b), _frozen(c))
+        return BlisterState(s, N, float(G_a), float(G_b), float(G), _frozen(c))
 
     def deflection(self, state: BlisterState, xi: np.ndarray, eta: np.ndarray) -> np.ndarray:
         """The deflection (mm) of ``state`` at ``(xi, eta) = (x'/a, y'/b)``,

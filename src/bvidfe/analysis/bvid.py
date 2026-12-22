@@ -202,9 +202,9 @@ def _biaxial_note(
             else "the fibre-damage hole with the far-field sigma_y term (see the TAI note)"
         )
         note += (
-            "; semi_analytical puts the film's lateral stress (the applied sigma_y "
-            "through the sublaminate's A; the Poisson-mismatch part is left out, as "
-            "in the uniaxial model) into the clamped-ellipse buckling and the 2D "
+            "; semi_analytical puts the film's lateral stress and shear (the "
+            "sublaminate's A times the laminate's strain, as in the uniaxial model) "
+            "into the clamped-ellipse buckling and the 2D "
             f"blister, and takes the lower of {bound} and the growth stress" + semi_detail
         )
     elif tier == "fe3d":
