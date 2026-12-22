@@ -59,7 +59,7 @@ def _cfg(**kw) -> AnalysisConfig:
 
 # Delamination growth governs (as in tests/analysis/test_fe_fields.py).
 GROWTH = dict(
-    layup_deg=[45, -45, 90, 90, -45, 45],
+    layup_deg=[30, -30, 90, 90, -30, 30],
     panel=PanelGeometry(150.0, 100.0),
     impact=ImpactEvent(energy_J=5.0),
     mesh=MeshParams(elements_per_ply=1, in_plane_size_mm=10.0),

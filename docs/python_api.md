@@ -417,10 +417,10 @@ blister = build_blister(cfg, n_buckled=40)       # 30 flat states, then 40 buckl
 f = blister.film                                 # bvidfe.analysis.blister_fields.BlisterFilm
 print(f.interface_index, f.film_plies, f.side, round(f.h_mm, 3))   # 1 (0, 1) impact 0.304
 print(round(f.sigma_cr_MPa, 1), round(f.sigma_g_MPa, 1), f.growth.growth_axis)
-# 130.3 372.6 minor: it buckles at 130.3 MPa and grows along its minor axis at 372.6
+# 115.4 378.7 minor: it buckles at 115.4 MPa and grows along its minor axis at 378.7
 print(f.governing, round(f.residual_strength_MPa, 1))   # soutis 193.5: run()'s
 k = blister.keyframes[-1]                        # the state at growth
-print(round(k.G / f.G_c, 6), round(k.w_max_mm, 3))   # 1.0 0.335
+print(round(k.G / f.G_c, 6), round(k.w_max_mm, 3))   # 1.0 0.383
 ```
 
 Rendering a clip takes one to two minutes at 1080p (0.2–0.3 s per frame):
@@ -549,7 +549,7 @@ print(unnotched_strength(lam, "compression"))    # 601.28... MPa (pristine stren
 print(lam.effective_engineering_constants())     # (Ex, Ey, Gxy, nu_xy): 62434 MPa, 62434 MPa, 23885 MPa, 0.307
 
 g = weakest_sublaminate_growth(lam, load_cscan_json("examples/sample_cscan.json"))
-print(g.interface_index, g.growth_stress_MPa)    # 5 330.5... MPa
+print(g.interface_index, g.growth_stress_MPa)    # 4 340.1... MPa
 ```
 
 `weakest_sublaminate_growth` returns a `SublaminateGrowth` with the
@@ -570,7 +570,7 @@ dpa = damage.projected_damage_area_mm2
 print(SOUTIS_REFERENCE_AREA_MM2)                  # 15000.0 (the 150 x 100 mm coupon)
 print(f"{soutis_cai(lam.material, dpa, SOUTIS_REFERENCE_AREA_MM2, sigma_0):.0f}")   # 266 MPa
 r = semi_analytical_cai(lam, damage, sigma_0)
-print(f"{r.residual_strength_MPa:.0f}", r.critical_interface_index)   # 266 5
+print(f"{r.residual_strength_MPa:.0f}", r.critical_interface_index)   # 266 4
 ```
 
 `soutis_cai(m, dpa_mm2, A_ref_mm2, sigma_pristine_MPa)` is the empirical

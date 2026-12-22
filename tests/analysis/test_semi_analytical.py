@@ -9,6 +9,7 @@ from bvidfe.analysis.semi_analytical import (
     SemiAnalyticalResult,
     _clamped_ellipse_load_factor,
     _reduced_bending_stiffness,
+    _sublaminate_film,
     find_critical_interface,
     semi_analytical_cai,
     semi_analytical_tai,
@@ -159,11 +160,27 @@ def test_semi_analytical_tai_monotonic_in_dpa():
     assert t1 > t2
 
 
-def _reference_clamped_ellipse_N_cr(D, a, b, theta_deg, degree=14):
+def _x_compression_load(lam, ellipse):
+    """Buckling load of the sublaminate under a film stress along x alone,
+    without the lateral stress and shear its strain gives it (#209)."""
+    D_star, _, a, b, x_unit = _sublaminate_film(lam, ellipse)
+    return _clamped_ellipse_load_factor(D_star, a, b, *x_unit)
+
+
+def _film_stress(lam, sub_layup, ply_mm, load=(1.0, 0.0, 0.0)):
+    """Stress (x, y, xy) of a sublaminate that shares the laminate's strain
+    under the unit laminate stress ``load``, in the panel frame."""
+    A = lam.abd_matrices()[0]
+    A_sub = Laminate(lam.material, sub_layup, ply_mm).abd_matrices()[0]
+    strain = np.linalg.solve(A, np.array(load) * lam.thickness_mm)
+    return A_sub @ strain / (len(sub_layup) * ply_mm)
+
+
+def _reference_clamped_ellipse_N_cr(D, a, b, theta_deg, degree=14, load=(1.0, 0.0, 0.0)):
     """Independent Rayleigh-Ritz reference for a clamped ellipse, worked in
     the PANEL frame: semi-axes ``a`` (at ``theta_deg`` from x) and ``b``,
-    the panel-frame bending stiffness ``D`` and uniaxial compression along
-    x. Monomials ``x^p y^q`` (``p + q <= degree``) times the clamp factor
+    the panel-frame bending stiffness ``D`` and the compression ``load``
+    (x, y, xy; along x by default). Monomials ``x^p y^q`` (``p + q <= degree``) times the clamp factor
     ``g^2``, ``g = 1 - r^T Q r``; the kernel under test instead rotates the
     plies into the ellipse's frame and uses a Legendre basis there."""
     t = math.radians(theta_deg)
@@ -213,7 +230,12 @@ def _reference_clamped_ellipse_N_cr(D, a, b, theta_deg, degree=14):
         + 2.0 * D[0, 2] * (integral("xx", "xy") + integral("xy", "xx"))
         + 2.0 * D[1, 2] * (integral("yy", "xy") + integral("xy", "yy"))
     )
-    return 1.0 / scipy.linalg.eigh(integral("x", "x"), K, eigvals_only=True)[-1]
+    G = (
+        load[0] * integral("x", "x")
+        + load[1] * integral("y", "y")
+        + load[2] * (integral("x", "y") + integral("y", "x"))
+    )
+    return 1.0 / scipy.linalg.eigh(G, K, eigvals_only=True)[-1]
 
 
 # --- #132 PR0: the sublaminate is a clamped ellipse with D* = D - B A^-1 B ---
@@ -255,7 +277,8 @@ def test_buckling_load_is_the_clamped_ellipse_with_semi_axes():
 )
 def test_buckling_load_matches_the_design_probe(layup, iface, major, minor, film_MPa):
     lam = Laminate(MATERIAL_LIBRARY["IM7/8552"], layup, 0.152)
-    N = sublaminate_buckling_load(lam, DelaminationEllipse(iface, (0, 0), major, minor, 0.0))
+    # The probes compressed the film along x alone.
+    N = _x_compression_load(lam, DelaminationEllipse(iface, (0, 0), major, minor, 0.0))
     assert N / ((iface + 1) * 0.152) == pytest.approx(film_MPa, abs=0.06)
 
 
@@ -275,7 +298,7 @@ def test_bending_extension_coupling_lowers_the_sublaminate_buckling_load():
     assert plain == pytest.approx(103.5, abs=0.1)
     assert coupled == pytest.approx(49.4, abs=0.1)
     lam = Laminate(mat, [0, 45, -45, 90, 90, -45, 45, 0], 0.152)
-    N = sublaminate_buckling_load(lam, DelaminationEllipse(1, (0, 0), 12.0, 12.0, 0.0))
+    N = _x_compression_load(lam, DelaminationEllipse(1, (0, 0), 12.0, 12.0, 0.0))
     assert N / 0.304 == pytest.approx(coupled, rel=1e-12)
     symmetric = [0.0, 45.0, -45.0, 90.0, 90.0, -45.0, 45.0, 0.0]
     D_sym = Laminate(mat, symmetric, 0.152).abd_matrices()[2]
@@ -401,26 +424,36 @@ def test_growth_stress_of_a_circle_does_not_depend_on_its_orientation(ply_mm, ra
 @pytest.mark.parametrize("major, minor, theta", [(20.0, 14.0, 30.0), (20.0, 8.0, -45.0)])
 def test_rotated_buckling_load_matches_a_panel_frame_reference(major, minor, theta):
     """The ellipse-frame kernel equals an independent Ritz worked in the
-    panel frame on the rotated ellipse, with the panel-frame D*."""
+    panel frame on the rotated ellipse, with the panel-frame D* and film
+    stress: along x alone, and with the lateral stress and shear that the
+    laminate's strain puts in the film (#209). The [0/45] film has all
+    three."""
     lam = _lam8()
-    D_star = _reduced_bending_stiffness(MATERIAL_LIBRARY["IM7/8552"], [0.0, 45.0, -45.0], 0.152)
-    N = sublaminate_buckling_load(lam, DelaminationEllipse(2, (75, 50), major, minor, theta))
-    assert N == pytest.approx(
-        _reference_clamped_ellipse_N_cr(D_star, major, minor, theta), rel=1e-6
-    )
+    for iface, layup in ((2, [0.0, 45.0, -45.0]), (1, [0.0, 45.0])):
+        D_star = _reduced_bending_stiffness(MATERIAL_LIBRARY["IM7/8552"], layup, 0.152)
+        e = DelaminationEllipse(iface, (75, 50), major, minor, theta)
+        assert _x_compression_load(lam, e) == pytest.approx(
+            _reference_clamped_ellipse_N_cr(D_star, major, minor, theta), rel=1e-6
+        )
+        stress = _film_stress(lam, layup, 0.152)
+        assert sublaminate_buckling_load(lam, e) == pytest.approx(
+            _reference_clamped_ellipse_N_cr(D_star, major, minor, theta, load=stress / stress[0]),
+            rel=1e-6,
+        )
+    assert min(abs(stress)) > 0.1  # the last film's shear is not small
 
 
 def test_buckling_load_pins_issue_165_probe():
     """The 20 x 8 mm ellipse at interface 2 of the 8-ply QI laminate from
     #165: 77.7 N/mm along the load and 70.7 N/mm across it as a clamped
-    ellipse on D* (#132). The #165 enclosing rectangle gave 78.4 and 39.5."""
+    ellipse on D* (#132) compressed along x alone. The #165 enclosing
+    rectangle gave 78.4 and 39.5. With the film's lateral compression, 0.20
+    of that along x, too: 61.49 and 67.46 (#209)."""
     lam = _lam8()
-    assert sublaminate_buckling_load(
-        lam, DelaminationEllipse(2, (75, 50), 20.0, 8.0, 0.0)
-    ) == pytest.approx(77.71, abs=0.05)
-    assert sublaminate_buckling_load(
-        lam, DelaminationEllipse(2, (75, 50), 20.0, 8.0, 90.0)
-    ) == pytest.approx(70.73, abs=0.05)
+    for theta, along_x, film in ((0.0, 77.71, 61.49), (90.0, 70.73, 67.46)):
+        e = DelaminationEllipse(2, (75, 50), 20.0, 8.0, theta)
+        assert _x_compression_load(lam, e) == pytest.approx(along_x, abs=0.05)
+        assert sublaminate_buckling_load(lam, e) == pytest.approx(film, abs=0.05)
 
 
 def test_tai_width_still_uses_the_extents():
@@ -436,13 +469,13 @@ def test_tai_width_still_uses_the_extents():
 
 def test_template_damage_growth_end_to_end_pins():
     """End-to-end regression pins on 150 x 100 mm IM7/8552 panels (16 mm,
-    5.5 kg impactor), re-pinned for the 2D blister energy release rate and
-    its cross term (#208; before it, ``max(G_a, G_b)``, in brackets). 8-ply
-    QI at 5 J: the weakest delamination, interface 5, grows at 336.0 MPa
-    (347.7), knockdown 0.559 (0.578), nearer to its minor axis, so the
-    Soutis bound, 0.546, governs. At 10 J the weakest is the same two-ply
-    film, which buckles at 40.3 MPa and grows at 328.7 MPa (347.9); Soutis
-    governs (0.448). On the [0/90]2s panel
+    5.5 kg impactor), re-pinned for the 2D blister energy release rate, its
+    cross term (#208) and the film's lateral stress and shear (#209; before
+    both in brackets). 8-ply QI at 5 J: the weakest delamination, interface
+    5, grows at 365.6 MPa (347.7), knockdown 0.608 (0.578), nearer to its
+    minor axis, so the Soutis bound, 0.546, governs. At 10 J the weakest is
+    the same two-ply film, which buckles at 44.0 MPa (40.3) and grows at
+    365.5 MPa (347.9); Soutis governs (0.448). On the [0/90]2s panel
     Soutis governs at 5 and 10 J: 0.544 / 0.447 (unchanged)."""
     from bvidfe import AnalysisConfig, BvidAnalysis
     from bvidfe.analysis.semi_analytical import weakest_sublaminate_growth
@@ -465,14 +498,14 @@ def test_template_damage_growth_end_to_end_pins():
     assert r5.knockdown == pytest.approx(0.546, abs=5e-4)
     assert r5.critical_sublaminate == 5
     g5 = weakest_sublaminate_growth(_lam8(), r5.damage)
-    assert g5.growth_stress_MPa / r5.pristine_strength_MPa == pytest.approx(0.559, abs=5e-4)
+    assert g5.growth_stress_MPa / r5.pristine_strength_MPa == pytest.approx(0.608, abs=5e-4)
     assert g5.growth_stress_MPa > r5.residual_strength_MPa  # Soutis governs
     assert g5.growth_axis == "minor"
     r10 = run(_QI8, 10.0)
     assert r10.knockdown == pytest.approx(0.448, abs=5e-4)
     g10 = weakest_sublaminate_growth(_lam8(), r10.damage)
     assert g10.interface_index == 5
-    assert g10.film_buckling_stress_MPa == pytest.approx(40.3, abs=0.1)
+    assert g10.film_buckling_stress_MPa == pytest.approx(44.0, abs=0.1)
     assert g10.growth_stress_MPa > r10.residual_strength_MPa  # Soutis governs
     xp = [0, 90, 0, 90, 90, 0, 90, 0]
     for energy, knockdown in ((5.0, 0.544), (10.0, 0.447)):

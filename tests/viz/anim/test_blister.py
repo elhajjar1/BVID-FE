@@ -34,7 +34,8 @@ N = 24  # buckled keyframes in the fast timelines
 
 
 def _cfg(**kw):
-    return small_config(**{"impact": ImpactEvent(energy_J=10.0), **kw})
+    # At 5 J the film grows as one lobe, clear of the substrate.
+    return small_config(**{"impact": ImpactEvent(energy_J=5.0), **kw})
 
 
 @pytest.fixture(scope="module")

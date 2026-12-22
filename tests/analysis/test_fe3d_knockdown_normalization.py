@@ -151,19 +151,15 @@ def _impact_config(material: str, layup: list, tier: str, energy_J: float = 5.0)
 
 # Delamination growth governs both tiers on a 150 x 100 mm panel (10 mm
 # fe3d mesh), and fe3d's undamaged LaRC05 first-ply failure is below sigma0
-# (FPF_undamaged / sigma0 = 0.64 and 0.86), so rescaling the growth stress
-# put fe3d 27% and 3% above semi_analytical at 5 J (282.9 against 221.9 MPa
-# and 298.1 against 288.7 MPa). [+-45]2s is not here: its damaged
-# first-ply failure governs (129 MPa against a 217 MPa growth stress). The
-# AS4/3501-6 QI8 case (3 J since the clamped-ellipse sublaminate, #132 PR0)
-# left with the 2D blister energy release rate: its growth stress is now
-# 1.15-1.24x the Soutis bound from 1.5 to 4 J. The 16-ply IM7/8552
-# [0/45/-45/90]s x 2 panel at 5 J takes its place: growth governs both
-# tiers at 367.7 MPa, below the Soutis bound (390.9) and fe3d's first-ply
-# failure (372.4).
+# (FPF_undamaged / sigma0 = 0.94 and 1.00), so rescaling the growth stress
+# would put fe3d above semi_analytical on the first. Growth is below the
+# Soutis bound (475.8 and 621.1 MPa) and fe3d's first-ply failure (434.3 and
+# 645.6) at 397.9 and 597.5 MPa. The [45/-45/90]s and [0/45/-45/90]s x 2
+# panels used before left with the film's lateral stress and shear (#209):
+# their growth stresses are now above the Soutis bound.
 _GROWTH_GOVERNS = [
-    pytest.param("IM7/8552", [45, -45, 90, 90, -45, 45], 5.0, id="IM7/8552 [45/-45/90]s"),
-    pytest.param("IM7/8552", [0, 45, -45, 90, 90, -45, 45, 0] * 2, 5.0, id="IM7/8552 QI16"),
+    pytest.param("IM7/8552", [30, -30, 90, 90, -30, 30], 5.0, id="IM7/8552 [30/-30/90]s"),
+    pytest.param("IM7/8552", [0, 90, 0, 90, 90, 0, 90, 0], 1.5, id="IM7/8552 [0/90]2s"),
 ]
 
 

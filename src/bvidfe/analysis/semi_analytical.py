@@ -5,8 +5,10 @@ front, which is the actual ellipse (semi-axes ``major_mm`` x ``minor_mm``
 rotated by ``orientation_deg``, #165): the front is held by the substrate,
 so its edges are near-clamped (Chai & Babcock 1985; Shivakumar & Whitcomb
 1985), which is also the edge condition the thin-film energy release rate
-of :func:`sublaminate_growth_stress` assumes. Its buckling load under the
-far-field compression along x comes from a Rayleigh-Ritz solution
+of :func:`sublaminate_growth_stress` assumes. It takes the laminate's
+strain, and its buckling load under the film stress that follows (along x,
+along y and in shear, :func:`_film_compression_per_unit_load`, #209) comes
+from a Rayleigh-Ritz solution
 (:func:`_clamped_ellipse_load_factor`; trial functions
 ``(1 - (x'/a)^2 - (y'/b)^2)^2 P_i(x'/a) P_j(y'/b)`` in the ellipse's own
 frame, Legendre ``P_i``) with the full anisotropic bending stiffness,
@@ -40,21 +42,17 @@ is the empirical fibre-damage open-hole model unchanged.
 
 Biaxial loading (``transverse_stress_ratio = beta != 0``, issue #115;
 experimental and not validated): the laminate is loaded along the ray
-``(sigma_x, sigma_y) = lambda (s, s beta)``. The film takes the laminate's
-strain; its compression along x is the x-row of ``A_sub a* (s, s beta, 0)
-/ h`` and along y the y-row of ``A_sub a* (0, s beta, 0) / h`` (the
-y-stress of the applied ``sigma_y`` only: the Poisson-mismatch y-stress of
-``sigma_x`` and the film shear stay out, as at the uniaxial load; Option A
-of the #115 design). That biaxial film prestress enters the clamped-ellipse
-onset Ritz, the post-buckled film and the whole-panel Ritz, so at a fixed
-axial film stress lateral compression lowers the growth load and lateral
-tension raises it (a lateral laminate tension also raises the film's axial
-stress, by Poisson's effect); a film in tension along both axes does not
-buckle. Under ``loading="tension"`` a
-laterally compressed film (``beta < 0``) can buckle and grow, and
+``(sigma_x, sigma_y) = lambda (s, s beta)``. The film stress ``A_sub a* (s,
+s beta, 0) / h`` enters the clamped-ellipse onset Ritz and the post-buckled
+film as at the uniaxial load, and the applied biaxial load the whole-panel
+Ritz. At a fixed axial film stress lateral compression lowers the growth
+load and lateral tension raises it (a lateral laminate tension also raises
+the film's axial stress, by Poisson's effect); a film in tension along both
+axes is taken not to buckle. Under ``loading="tension"`` a laterally
+compressed film (``beta < 0``) can buckle and grow, and
 :func:`semi_analytical_tai` takes the lower of the hole model and that
-growth stress. At ``beta == 0`` (and ``loading="compression"`` for the
-growth functions) every function runs its uniaxial code unchanged.
+growth stress. The film model is the same at every ``beta``; at ``beta ==
+0`` the strength functions run their uniaxial code unchanged.
 """
 
 from __future__ import annotations
@@ -184,14 +182,18 @@ class SublaminateGrowth:
     film_stress_axis : str
         The panel axis (``"x"`` or ``"y"``) along which the film is more
         compressed, and along which ``buckling_load_N_per_mm`` and the two
-        film stresses are measured. ``"x"`` at the uniaxial load; ``"y"``
-        only under a biaxial load (``transverse_stress_ratio != 0``) that
-        compresses the film more along y, e.g. axial tension with lateral
-        compression.
+        film stresses are measured: ``"y"`` e.g. under axial tension with
+        lateral compression.
     film_stress_ratio : float
         The film's compressive stress along the other panel axis over that
         along ``film_stress_axis`` (at most 1; negative when the other
-        axis is in tension). ``0.0`` at the uniaxial load.
+        axis is in tension). Not 0 at the uniaxial load: a film with
+        another Poisson's ratio than the laminate's is stressed across the
+        load too (#209).
+    film_shear_ratio : float
+        The film's in-plane shear stress in the panel axes over its
+        compressive stress along ``film_stress_axis``, compression positive
+        (a positive value compresses the film along the +45 deg diagonal).
     """
 
     interface_index: int
@@ -202,6 +204,7 @@ class SublaminateGrowth:
     growth_axis: Optional[str] = None
     film_stress_axis: str = "x"
     film_stress_ratio: float = 0.0
+    film_shear_ratio: float = 0.0
 
 
 def mixed_mode_toughness(material: OrthotropicMaterial) -> float:
@@ -243,8 +246,10 @@ def sublaminate_buckling_load(
 
     The sublaminate is a plate **clamped** along the delamination front,
     the ellipse itself (semi-axes ``major_mm`` and ``minor_mm``, rotated by
-    ``orientation_deg`` from the load axis x), loaded by the far-field
-    compression along x. The front is held by the substrate, so it is
+    ``orientation_deg`` from the load axis x), under the film stress that
+    the laminate's strain puts in it
+    (:func:`_film_compression_per_unit_load`: along x, along y and in shear;
+    before #209 along x alone). The front is held by the substrate, so it is
     near-clamped (Chai & Babcock 1985; Shivakumar & Whitcomb 1985), the
     edge condition the thin-film energy release rate of
     :func:`sublaminate_growth_stress` assumes. The Rayleigh-Ritz solution
@@ -286,13 +291,10 @@ def sublaminate_buckling_load(
         The far-field load ray ``(sigma_x, sigma_y) = lambda (s, s beta)``,
         ``s = -1`` for ``"compression"`` and ``+1`` for ``"tension"``
         (keyword only; experimental for ``beta != 0``, issue #115). The
-        default, uniaxial compression, is the load above, computed by the
-        unchanged code. Otherwise the film is under the biaxial
-        compression of :func:`_film_compression_per_unit_load` (both
-        axes in the Ritz geometric stiffness), and the result is the
-        film's compressive force per unit width along the panel axis it
-        is more compressed along (``SublaminateGrowth.film_stress_axis``)
-        at buckling; ``inf`` when the film is in tension along both axes
+        default is uniaxial compression. The result is the film's
+        compressive force per unit width along the panel axis it is more
+        compressed along (``SublaminateGrowth.film_stress_axis``) at
+        buckling; ``inf`` when the film is in tension along both axes
         (e.g. under uniaxial or biaxial tension).
 
     The ellipse aspect ratio (longer over shorter semi-axis) is clipped to
@@ -315,14 +317,14 @@ def sublaminate_buckling_load(
     film = _sublaminate_film(lam, ellipse, warn_stacklevel=3)
     if film is None:
         return float("inf")
-    D_star, _, a, b, (n_xx, n_yy, n_xy) = film
-    if _is_uniaxial_compression(loading, transverse_stress_ratio):
-        return _clamped_ellipse_load_factor(D_star, a, b, n_xx, n_yy, n_xy)
-    load = _biaxial_film_load(
+    D_star, _, a, b, x_unit = film
+    require_choice(loading, _LOADING_MODES, "loading")
+    require_finite(transverse_stress_ratio, "transverse_stress_ratio")
+    load = _film_load(
         _film_compression_per_unit_load(
             lam, ellipse.interface_index, loading, transverse_stress_ratio
         ),
-        (n_xx, n_yy, n_xy),
+        x_unit,
     )
     if load is None:
         return float("inf")
@@ -330,9 +332,7 @@ def sublaminate_buckling_load(
 
 
 def _is_uniaxial_compression(loading: str, transverse_stress_ratio: float) -> bool:
-    """``True`` for the uniaxial compression every function computed before
-    biaxial loading (#115), which then runs its unchanged code; validates
-    both arguments."""
+    """``True`` for uniaxial compression; validates both arguments."""
     require_choice(loading, _LOADING_MODES, "loading")
     require_finite(transverse_stress_ratio, "transverse_stress_ratio")
     return loading == "compression" and transverse_stress_ratio == 0
@@ -340,64 +340,61 @@ def _is_uniaxial_compression(loading: str, transverse_stress_ratio: float) -> bo
 
 def _film_compression_per_unit_load(
     lam: Laminate, interface_index: int, loading: str, transverse_stress_ratio: float
-) -> tuple[float, float]:
+) -> tuple[float, float, float]:
     """Compressive stress (MPa) of the thinner sublaminate at
-    ``interface_index`` along the panel's x and y axes per MPa of
-    ``|sigma_x|`` on the load ray ``(s, s beta, 0)`` (Option A of the #115
-    design). Film and laminate share the laminate's strain ``a* (s, s beta,
-    0)`` (``a* = h A^-1``, 1/MPa): the x-stress is the x-row of ``A_sub``
-    times that strain over ``h_sub``, as at the uniaxial load (where it is
-    ``k``); the y-stress is the y-row of ``A_sub`` times the strain of the
-    applied ``sigma_y`` alone. The Poisson-mismatch y-stress of ``sigma_x``
-    and the film shear are left out, as at the uniaxial load, so that
-    ``beta -> 0`` tends to the uniaxial film load (Option B, the full film
-    stress, would change uniaxial results by up to 1.7%)."""
+    ``interface_index`` along the panel's x and y axes and its shear (the
+    negative of ``sigma_xy``), per MPa of ``|sigma_x|`` on the load ray ``(s,
+    s beta, 0)``. Film and laminate share the laminate's strain ``a* (s, s
+    beta, 0)`` (``a* = h A^-1``, 1/MPa), so the film stress is ``A_sub``
+    times that strain over ``h_sub``, all three components: it turns with
+    the panel axes as a tensor, so turning the whole problem by 90 deg
+    changes nothing. Before #209 (Option A of the #115 design) the y-stress
+    was that of the applied ``sigma_y`` alone and the shear was left out."""
     sub_layup, sub_thicknesses = _thinner_sublaminate(lam, interface_index)
     h = float(sum(sub_thicknesses))
     s = 1.0 if loading == "tension" else -1.0
     A_lam, _, _ = lam.abd_matrices()
     a_star = np.linalg.solve(A_lam, np.eye(3)) * lam.thickness_mm  # 1/MPa
     A_sub, _, _ = Laminate(lam.material, sub_layup, sub_thicknesses).abd_matrices()
-    strain = a_star @ np.array([s, s * transverse_stress_ratio, 0.0])
-    lateral_strain = a_star @ np.array([0.0, s * transverse_stress_ratio, 0.0])
-    return -float(A_sub[0] @ strain) / h, -float(A_sub[1] @ lateral_strain) / h
+    c_x, c_y, c_xy = -(A_sub @ (a_star @ np.array([s, s * transverse_stress_ratio, 0.0]))) / h
+    return float(c_x), float(c_y), float(c_xy)
 
 
 @dataclass(frozen=True)
-class _BiaxialFilmLoad:
-    """The film load of :func:`_biaxial_film_load`: the panel axis the film
-    is more compressed along, its compressive stress per MPa of
-    ``|sigma_x|`` along that axis (``k > 0``), the compression along the
-    other axis over ``k``, and the unit film load in the ellipse's frame
+class _FilmLoad:
+    """The film load of :func:`_film_load`: the panel axis the film is more
+    compressed along, its compressive stress per MPa of ``|sigma_x|`` along
+    that axis (``k > 0``), the compression along the other axis and the
+    shear over ``k``, and the unit film load in the ellipse's frame
     (compression positive, 1 along ``axis``)."""
 
     axis: str
     k: float
     ratio: float
+    shear: float
     unit: tuple[float, float, float]
 
 
-def _biaxial_film_load(
-    compression_xy: tuple[float, float], x_unit: tuple[float, float, float]
-) -> Optional[_BiaxialFilmLoad]:
-    """The film load for the compressive film stresses ``compression_xy``
-    along the panel's x and y per MPa of ``|sigma_x|``
+def _film_load(
+    compression: tuple[float, float, float], x_unit: tuple[float, float, float]
+) -> Optional[_FilmLoad]:
+    """The film load for the compressive film stresses ``compression`` (x, y
+    and shear, in the panel axes) per MPa of ``|sigma_x|``
     (:func:`_film_compression_per_unit_load`), with ``x_unit`` the unit
     compression along x in the ellipse's frame (from
-    :func:`_sublaminate_film`). ``None`` when the film is not in
-    compression along either axis: it cannot buckle."""
-    c_x, c_y = compression_xy
+    :func:`_sublaminate_film`). ``None`` when the film is not in compression
+    along either axis: it is taken not to buckle (its shear could still
+    compress it along a diagonal, which is left out)."""
+    c_x, c_y, c_xy = compression
     axis = "x" if c_x >= c_y else "y"
     k, other = (c_x, c_y) if axis == "x" else (c_y, c_x)
-    if not (math.isfinite(k) and math.isfinite(other) and k > 0):
+    if not (math.isfinite(k) and math.isfinite(other) and math.isfinite(c_xy) and k > 0):
         return None
-    ratio = other / k
-    n_xx, n_yy, n_xy = x_unit
-    # Compression along y in the ellipse's frame: y = (sin t, cos t).
-    y_unit = (n_yy, n_xx, -n_xy)
-    main, side = (x_unit, y_unit) if axis == "x" else (y_unit, x_unit)
-    unit = (main[0] + ratio * side[0], main[1] + ratio * side[1], main[2] + ratio * side[2])
-    return _BiaxialFilmLoad(axis, k, ratio, unit)
+    n_xx, n_yy, n_xy = x_unit  # x = (cos t, -sin t) in the ellipse's frame
+    # The unit stress tensors along y = (sin t, cos t) and in shear, x y + y x.
+    units = np.array([x_unit, (n_yy, n_xx, -n_xy), (-2.0 * n_xy, 2.0 * n_xy, n_xx - n_yy)])
+    unit = np.array([c_x, c_y, c_xy]) / k @ units
+    return _FilmLoad(axis, k, other / k, c_xy / k, (float(unit[0]), float(unit[1]), float(unit[2])))
 
 
 def _sublaminate_film(
@@ -1328,24 +1325,25 @@ def _strip_growth_film_stress(sigma_c: float, E_f: float, G_c: float, h: float) 
 
 @dataclass(frozen=True)
 class _GrowthTerms:
-    """What :func:`sublaminate_growth_stress` needs besides the 2D solve:
-    the buckling load (N/mm), film thickness (mm), film stress per unit
-    laminate stress ``k``, and the film's uniaxial modulus along x (MPa).
-
-    Under a biaxial load (#115) ``N_cr``, ``k`` and ``E_x_film`` are along
-    the panel axis ``axis`` the film is more compressed along, ``ratio`` is
-    the film compression along the other axis over ``k``, and
-    ``film_load`` the unit film load in the ellipse's frame (``None``: the
-    uniaxial one of :func:`_sublaminate_film`)."""
+    """What :func:`sublaminate_growth_stress` needs besides the 2D solve.
+    ``N_cr`` is the buckling load (N/mm) and ``k`` the film stress per unit
+    laminate stress, both along the panel axis ``axis`` the film is more
+    compressed along; ``h`` the film thickness (mm); ``ratio`` and
+    ``shear`` the film compression along the other axis and its shear over
+    ``k``; ``film_load`` the unit film load in the ellipse's frame; and
+    ``E_film`` the modulus (MPa) with which ``sigma^2 / (2 E_film)`` is the
+    strain energy density of the film stress ``sigma (1, ratio, shear)``
+    (its uniaxial modulus when the last two are 0)."""
 
     interface_index: int
     N_cr: float
     h: float
     k: float
-    E_x_film: float
+    E_film: float
     axis: str = "x"
     ratio: float = 0.0
-    film_load: Optional[tuple[float, float, float]] = None
+    shear: float = 0.0
+    film_load: tuple[float, float, float] = (1.0, 0.0, 0.0)
 
 
 def _growth_terms(
@@ -1355,36 +1353,9 @@ def _growth_terms(
     loading: LoadingMode = "compression",
     transverse_stress_ratio: float = 0.0,
 ) -> _GrowthTerms:
-    if not _is_uniaxial_compression(loading, transverse_stress_ratio):
-        return _biaxial_growth_terms(lam, ellipse, boundary, loading, transverse_stress_ratio)
-    i = ellipse.interface_index
-    sub_layup, sub_thicknesses = _thinner_sublaminate(lam, i)
-    N_cr = sublaminate_buckling_load(lam, ellipse, boundary=boundary)
-    h = float(sum(sub_thicknesses))
-    if len(sub_layup) == 0 or h <= 0 or not math.isfinite(N_cr) or N_cr <= 0:
-        return _GrowthTerms(i, N_cr, h, math.nan, math.nan)
-    A_lam, _, _ = lam.abd_matrices()
-    a_star = np.linalg.solve(A_lam, np.eye(3)) * lam.thickness_mm  # 1/MPa
-    A_sub, _, _ = Laminate(lam.material, sub_layup, sub_thicknesses).abd_matrices()
-    k = float(A_sub[0, :] @ a_star[:, 0]) / h
-    if not math.isfinite(k):
-        k = 0.0
-    E_x_film = 1.0 / (float(np.linalg.solve(A_sub, np.eye(3))[0, 0]) * h)
-    return _GrowthTerms(i, N_cr, h, k, E_x_film)
-
-
-def _biaxial_growth_terms(
-    lam: Laminate,
-    ellipse: DelaminationEllipse,
-    boundary: BoundaryKind,
-    loading: LoadingMode,
-    transverse_stress_ratio: float,
-) -> _GrowthTerms:
-    """:class:`_GrowthTerms` under the biaxial load ray (#115): the film
-    load of :func:`_film_compression_per_unit_load`, with ``N_cr``, ``k``
-    and the uniaxial film modulus along the axis the film is more
-    compressed along. ``N_cr = inf`` and ``k = nan`` (no growth) when the
-    film is in tension along both axes or degenerate."""
+    """:class:`_GrowthTerms` along the load ray. ``N_cr = inf`` and ``k =
+    nan`` (no growth) when the film is in tension along both axes or
+    degenerate."""
     i = ellipse.interface_index
     sub_layup, sub_thicknesses = _thinner_sublaminate(lam, i)
     h = float(sum(sub_thicknesses))
@@ -1398,27 +1369,27 @@ def _biaxial_growth_terms(
     film = _sublaminate_film(lam, ellipse)
     if film is None or h <= 0 or not math.isfinite(N_cr) or N_cr <= 0:
         return _GrowthTerms(i, math.inf, h, math.nan, math.nan)
-    load = _biaxial_film_load(
+    load = _film_load(
         _film_compression_per_unit_load(lam, i, loading, transverse_stress_ratio), film[4]
     )
     assert load is not None  # N_cr is finite
-    A_sub, _, _ = Laminate(lam.material, sub_layup, sub_thicknesses).abd_matrices()
-    j = 0 if load.axis == "x" else 1
-    E_film = 1.0 / (float(np.linalg.solve(A_sub, np.eye(3))[j, j]) * h)
-    return _GrowthTerms(i, N_cr, h, load.k, E_film, load.axis, load.ratio, load.unit)
+    n = np.array(load.unit)
+    E_film = 1.0 / (float(n @ np.linalg.solve(film[1], n)) * h)
+    return _GrowthTerms(i, N_cr, h, load.k, E_film, load.axis, load.ratio, load.shear, load.unit)
 
 
 def _growth_stress_lower_bound(terms: _GrowthTerms, G_c: float) -> float:
     """A lower bound on the laminate growth stress (MPa) of
     :func:`sublaminate_growth_stress`, used to skip interfaces that cannot
     be the weakest: the straight-sided blister's growth stress at the same
-    buckling stress, with the film's uniaxial modulus along x (the softest
-    of its moduli). The 2D blister releases less energy at the same film
-    stress: stiffening across the load holds its deflection down."""
+    buckling stress and the same strain energy per area of the flat film
+    (``E_film``). The strip lets go of all of that energy far above onset;
+    the 2D blister keeps some of it, as stiffening across its deflection
+    holds it down. Not proven: checked against the full solutions."""
     if not (math.isfinite(terms.k) and terms.k > 0):
         return math.inf
     sigma_c = terms.N_cr / terms.h
-    return _strip_growth_film_stress(sigma_c, terms.E_x_film, G_c, terms.h) / terms.k
+    return _strip_growth_film_stress(sigma_c, terms.E_film, G_c, terms.h) / terms.k
 
 
 def _growth_film(
@@ -1430,11 +1401,8 @@ def _growth_film(
     ``terms.N_cr`` must be finite."""
     film_terms = _sublaminate_film(lam, ellipse)
     assert film_terms is not None  # N_cr is finite
-    D_star, A_sub, a, b, (n_xx, n_yy, n_xy) = film_terms
-    if terms.film_load is not None:
-        # Biaxial (#115): the film load along both axes, 1 along terms.axis.
-        n_xx, n_yy, n_xy = terms.film_load
-    return _PostbuckledFilm(D_star, A_sub, a, b, n_xx, n_yy, n_xy)
+    D_star, A_sub, a, b, _ = film_terms
+    return _PostbuckledFilm(D_star, A_sub, a, b, *terms.film_load)
 
 
 def _growth_from_terms(
@@ -1447,13 +1415,7 @@ def _growth_from_terms(
     A growth stress above ``cap_MPa`` is not solved for: it is ``inf``."""
     i, N_cr, h, k = terms.interface_index, terms.N_cr, terms.h, terms.k
     if not math.isfinite(k):
-        return SublaminateGrowth(
-            i, N_cr, math.inf, math.inf, math.inf, None, terms.axis, terms.ratio
-        )
-    if k <= 0:
-        return SublaminateGrowth(
-            i, N_cr, N_cr / h, math.inf, math.inf, None, terms.axis, terms.ratio
-        )
+        return SublaminateGrowth(i, N_cr, math.inf, math.inf, math.inf)
     film = _growth_film(lam, ellipse, terms)
     N_g, axis = film.growth_load(mixed_mode_toughness(lam.material), N_cap=cap_MPa * k * h)
     sigma_g = N_g / h
@@ -1466,6 +1428,7 @@ def _growth_from_terms(
         growth_axis=("major", "minor")[axis] if math.isfinite(sigma_g) else None,
         film_stress_axis=terms.axis,
         film_stress_ratio=terms.ratio,
+        film_shear_ratio=terms.shear,
     )
 
 
@@ -1487,8 +1450,8 @@ def sublaminate_growth_stress(
     state comes from a nonlinear (von Karman) Rayleigh-Ritz solution with
     the onset basis (:class:`_PostbuckledFilm`): the reduced bending
     stiffness ``D*`` and the extensional stiffness ``A`` of the
-    sublaminate, in the ellipse's frame, under the uniform film stress
-    ``sigma`` along x. The delamination grows when the energy released per
+    sublaminate, in the ellipse's frame, under the uniform film stress that
+    the laminate's strain puts in it. The delamination grows when the energy released per
     unit of new delaminated area, as the elliptical front grows into a
     larger ellipse, reaches the mixed-mode toughness ``G_c``
     (:func:`mixed_mode_toughness`) in any direction: the largest eigenvalue
@@ -1506,8 +1469,9 @@ def sublaminate_growth_stress(
     Film and laminate share the far-field strain: under a uniaxial
     laminate stress ``sigma_x`` (strains from the laminate's extensional
     compliance) the film x-stress is ``k * sigma_x`` with
-    ``k = A_sub[0, :] . a*[:, 0] / h``, and the laminate stress at growth
-    is ``sigma_g / k``.
+    ``k = A_sub[0, :] . a*[:, 0] / h``, its y-stress and shear follow from
+    the other rows of ``A_sub`` (:func:`_film_compression_per_unit_load`,
+    #209), and the laminate stress at growth is ``sigma_g / k``.
 
     The thin-film model assumes the sublaminate is thin compared with the
     rest of the laminate; it is least accurate for sublaminates near the
@@ -1516,19 +1480,15 @@ def sublaminate_growth_stress(
     **Biaxial load** (``loading`` and ``transverse_stress_ratio``, keyword
     only; experimental and not validated, issue #115): the far-field load
     is the ray ``(sigma_x, sigma_y) = lambda (s, s beta)``, ``s = -1`` for
-    ``"compression"`` and ``+1`` for ``"tension"``. The film is under the
-    compression of :func:`_film_compression_per_unit_load` along both
-    axes (the y-stress of the applied ``sigma_y`` through the sublaminate's
-    ``A``; the Poisson-mismatch y-stress and the film shear left out, as
-    above), in the geometric stiffness of the onset Ritz and in the
-    prestress of the post-buckled film, so lateral compression lowers the
-    growth stress and lateral tension raises it. ``growth_stress_MPa`` is
+    ``"compression"`` and ``+1`` for ``"tension"``. The film stress is that
+    of the biaxial strain, so at a fixed axial film stress lateral
+    compression lowers the growth stress and lateral tension raises it.
+    ``growth_stress_MPa`` is
     ``|sigma_x|`` at growth, the film fields are along the axis the film is
     more compressed along (``film_stress_axis``, with
     ``film_stress_ratio``), and a film in tension along both axes does not
     buckle (``inf``): under ``loading="tension"`` only a laterally
-    compressed film (``beta < 0``) can grow. The default, uniaxial
-    compression, runs the unchanged code.
+    compressed film (``beta < 0``) can grow.
 
     Returns a :class:`SublaminateGrowth` with ``growth_stress_MPa = inf``
     when the sublaminate is degenerate (no plies, zero-area ellipse).
@@ -1557,13 +1517,9 @@ def weakest_sublaminate_growth(
 
     ``loading`` and ``transverse_stress_ratio`` (keyword only) are the load
     ray of :func:`sublaminate_growth_stress`. Under a biaxial load the
-    strip bound is no lower bound (a laterally compressed 2D blister can
-    release more energy than the uniaxial strip), so interfaces are only
-    taken in its order, the skip uses the one bound that holds at any
-    load (no delamination grows before its sublaminate buckles, ``N_cr /
-    (k h)``), and the others are solved in full (see
-    :func:`_weakest_biaxial_growth`): the result is the minimum over the
-    interfaces exactly.
+    interfaces whose bound or whose buckling onset is not above the lowest
+    growth stress are solved in full (see :func:`_weakest_biaxial_growth`),
+    so the result is exactly the minimum over them.
     """
     uniaxial = _is_uniaxial_compression(loading, transverse_stress_ratio)
     largest: dict[int, DelaminationEllipse] = {}
@@ -1609,7 +1565,7 @@ def _weakest_biaxial_growth(
     transverse_stress_ratio: float,
 ) -> SublaminateGrowth:
     """:func:`weakest_sublaminate_growth` under a biaxial load: interfaces
-    in order of the strip estimate (an ordering only), skipped when their
+    in order of :func:`_growth_stress_lower_bound`, skipped when it or their
     buckling onset is above the lowest growth stress found, and otherwise
     solved in full. A capped solve is not used: under a mixed load the
     post-buckled state can depend on the continuation path, and the jump
@@ -1625,7 +1581,9 @@ def _weakest_biaxial_growth(
     order = sorted(terms, key=lambda i: (_growth_stress_lower_bound(terms[i], G_c), i))
     best: Optional[SublaminateGrowth] = None
     for i in order:
-        if best is not None and _onset_stress(terms[i]) > best.growth_stress_MPa:
+        if best is not None and best.growth_stress_MPa < max(
+            _onset_stress(terms[i]), _growth_stress_lower_bound(terms[i], G_c)
+        ):
             continue
         g = _growth_from_terms(lam, largest[i], terms[i])
         if best is None or (g.growth_stress_MPa, i) < (
@@ -1707,7 +1665,7 @@ def semi_analytical_cai(
     >>> lam = Laminate(MATERIAL_LIBRARY["IM7/8552"], [0, 45, -45, 90, 90, -45, 45, 0], 0.152)
     >>> r = semi_analytical_cai(lam, load_cscan_json("examples/sample_cscan.json"), 601.3)
     >>> round(r.residual_strength_MPa), r.critical_interface_index
-    (266, 5)
+    (266, 4)
     """
     if not damage.delaminations:
         return SemiAnalyticalResult(

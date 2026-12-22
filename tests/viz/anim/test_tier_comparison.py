@@ -35,9 +35,12 @@ N = 8
 
 @pytest.fixture(scope="module")
 def tl():
-    """8-ply QI at 10 J: the Soutis bound governs just above the onset
-    (0.84 J), delamination growth from 1.18 J, the Soutis bound from 4.0 J."""
-    return tc.build_timeline(small_config(impact=ImpactEvent(energy_J=10.0)), n_energies=N)
+    """[0/30/-30/90]s at 10 J: the Soutis bound governs just above the onset,
+    delamination growth from 1.0 J, the Soutis bound from 3.7 J."""
+    cfg = small_config(
+        layup_deg=[0, 30, -30, 90, 90, -30, 30, 0], impact=ImpactEvent(energy_J=10.0)
+    )
+    return tc.build_timeline(cfg, n_energies=N)
 
 
 def _texts(fig) -> list[str]:
