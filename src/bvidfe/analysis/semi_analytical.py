@@ -126,8 +126,8 @@ _BOUNDARY_BUCKLING_FACTOR: dict[BoundaryKind, float] = {
 }
 
 # Maximum sublaminate aspect ratio (longer / shorter semi-axis) the
-# clamped-ellipse Rayleigh-Ritz basis is converged on (< 0.1% at 10:1 with
-# degree 40 along the longer axis). The peanut template never comes near it
+# clamped-ellipse Rayleigh-Ritz basis is used on (degree 40 along the longer
+# axis at 10:1; see _ELLIPSE_BASE_DEGREE for its convergence). The peanut template never comes near it
 # (its aspect ratio is at most 3.25, see ``bvidfe.impact.shape_templates``),
 # so the clip only fires on user-supplied C-scan ellipses: a slender one
 # (e.g. b ~ 0.01 mm, a ~ 5 mm) would buckle far above the Soutis empirical
@@ -298,8 +298,8 @@ def sublaminate_buckling_load(
         (e.g. under uniaxial or biaxial tension).
 
     The ellipse aspect ratio (longer over shorter semi-axis) is clipped to
-    ``_MAX_SUBLAMINATE_ASPECT`` (10), the domain the Ritz basis is
-    converged on, by widening the shorter semi-axis. A slender ellipse
+    ``_MAX_SUBLAMINATE_ASPECT`` (10), the domain the Ritz basis is made
+    for, by widening the shorter semi-axis. A slender ellipse
     (e.g. a 0.01 mm wide C-scan slice) would otherwise buckle at a stress
     far above the Soutis bound, so the buckling channel would go silently
     inert. When the clip fires a :class:`DegenerateThinSublaminateWarning`
@@ -418,8 +418,8 @@ def _sublaminate_film(
     if not (a > 0 and b > 0 and math.isfinite(a) and math.isfinite(b)):
         return None
 
-    # Clip the aspect ratio to the domain the Ritz basis is converged on,
-    # and surface the clip.
+    # Clip the aspect ratio to the domain the Ritz basis is made for, and
+    # surface the clip.
     aspect = max(a, b) / min(a, b)
     if aspect > _MAX_SUBLAMINATE_ASPECT:
         if warn_stacklevel is not None:
@@ -482,9 +482,17 @@ def _legendre_table(s: np.ndarray, n: int) -> np.ndarray:
 
 # Ritz basis sizes. The clamped ellipse uses total degree 8 in its own
 # frame for a circle and up to _ELLIPSE_MAX_DEGREE along the longer axis of a
-# slender one (a strip buckles in several half-waves along it); with these
+# slender one (a strip buckles in several half-waves along it). With these
 # sizes the eigenvalue is converged to < 0.1% up to the aspect-ratio clip
-# (_MAX_SUBLAMINATE_ASPECT). The simply supported panel uses
+# (_MAX_SUBLAMINATE_ASPECT) for films of two or more plies and for single
+# plies along the longer axis. A single ply with its fibres across the longer
+# axis buckles in more half-waves than the basis holds when it is compressed
+# along that axis: 0.2% high at 3.25:1, the impact model's most slender
+# ellipse, and 13% at 10:1 (#220). The lateral tension that the laminate's
+# strain puts in such a film (#209) shortens the waves: 17% high at 3.25:1 and
+# not converged above. The impact model makes this film from a 90 deg face
+# ply over a 0 deg one; its growth stress was five times the weakest's or
+# more there, so it did not matter. The simply supported panel uses
 # _PANEL_BASE_TERMS Legendre terms in y and three more in x per Navier
 # half-wave along the load.
 _ELLIPSE_BASE_DEGREE: int = 8

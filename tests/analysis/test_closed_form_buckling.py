@@ -9,6 +9,7 @@ import pytest
 
 from bvidfe.analysis.semi_analytical import (
     _clamped_ellipse_load_factor,
+    _reduced_bending_stiffness,
     _ssss_ritz_N_cr,
     panel_buckling_load,
 )
@@ -229,6 +230,31 @@ def test_elongated_along_the_load_tends_to_the_clamped_strip():
     assert all(v > strip for v in values)
     assert all(v1 > v2 for v1, v2 in zip(values, values[1:]))
     assert values[-1] / strip == pytest.approx(1.0, abs=0.06)
+
+
+@pytest.mark.parametrize(
+    "layup, aspect, high_by",
+    [
+        ([0], 10.0, 0.0),
+        ([0, 45], 10.0, 0.0),
+        ([90, 0], 10.0, 0.0),
+        ([0, 45, -45], 10.0, 0.0),
+        ([90], 3.25, 0.0015),
+        ([90], 10.0, 0.131),  # not converged: documented (#220)
+    ],
+)
+def test_clamped_ellipse_basis_convergence(layup, aspect, high_by, monkeypatch):
+    """The basis sizes against a larger basis (degree 16 across, up to 60
+    along the longer axis), for compression along the longer axis. Converged
+    to 0.1% except for a single ply with its fibres across it."""
+    from bvidfe.analysis import semi_analytical as sa
+
+    D = _reduced_bending_stiffness(_IM7, layup, 0.152)
+    N = _clamped_ellipse_load_factor(D, 20.0, 20.0 / aspect, 1.0, 0.0, 0.0)
+    monkeypatch.setattr(sa, "_ELLIPSE_BASE_DEGREE", 16)
+    monkeypatch.setattr(sa, "_ELLIPSE_MAX_DEGREE", 60)
+    larger = _clamped_ellipse_load_factor(D, 20.0, 20.0 / aspect, 1.0, 0.0, 0.0)
+    assert N / larger - 1.0 == pytest.approx(high_by, abs=1e-3)
 
 
 def test_clamped_ellipse_is_frame_independent():

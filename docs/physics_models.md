@@ -697,6 +697,14 @@ axis of its 45° ellipse, off the short span that buckles.
 
 **Numerical limits.**
 
+- The buckling load is converged to 0.1% up to the 10:1 aspect-ratio clip,
+  except for a single ply whose fibres run across the longer axis of an
+  ellipse that is compressed along it. It is 0.2% high at 3.25:1 and 13% at
+  10:1 under that compression alone, and 17% at 3.25:1 with the lateral
+  tension of its film stress. The impact model makes this film from a 90°
+  face ply over a 0° one. On three such laminates at 4–30 J it grew at more
+  than five times the stress of the weakest delamination, so it set no
+  strength (issue #220).
 - The continuation stops at 100 times onset, or earlier if Newton's
   method loses the branch. On the exact circle the Ritz `G` is within
   0.2% up to there. Beyond it `G` is continued with the strip's shape
