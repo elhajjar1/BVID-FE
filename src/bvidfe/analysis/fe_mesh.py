@@ -103,12 +103,12 @@ first, compression with #205.
 from __future__ import annotations
 
 import math
-import warnings
 from dataclasses import dataclass, field
 from typing import List, cast
 
 import numpy as np
 
+from bvidfe._diagnostics import warn
 from bvidfe.analysis.config import AnalysisConfig, MeshParams
 from bvidfe.core.material import MATERIAL_LIBRARY
 from bvidfe.damage.state import DamageState, DelaminationEllipse
@@ -522,7 +522,7 @@ def apply_damage(
             # of side h, and the impact point is usually a node.
             corners = skeleton.node_coords[skeleton.element_connectivity[0], :2]
             h = float((corners.max(axis=0) - corners.min(axis=0)).max())
-            warnings.warn(
+            warn(
                 f"fibre-break core of radius {r:.2f} mm holds no element centre on the "
                 f"{h:g} mm mesh, so the mesh softens no element for it (in tension it is "
                 f"still fe3d TAI's fibre-damage hole); an in-plane element size of about "

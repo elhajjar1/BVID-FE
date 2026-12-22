@@ -60,7 +60,6 @@ from __future__ import annotations
 
 import functools
 import math
-import warnings
 from dataclasses import dataclass
 from typing import Callable, Optional, Sequence, Union
 
@@ -68,6 +67,7 @@ import numpy as np
 import scipy.linalg
 from numpy.polynomial import legendre
 
+from bvidfe._diagnostics import warn
 from bvidfe._types import _LOADING_MODES, BoundaryKind, LoadingMode
 from bvidfe._validation import require_choice, require_finite
 from bvidfe.core.laminate import Laminate
@@ -424,7 +424,7 @@ def _sublaminate_film(
     aspect = max(a, b) / min(a, b)
     if aspect > _MAX_SUBLAMINATE_ASPECT:
         if warn_stacklevel is not None:
-            warnings.warn(
+            warn(
                 f"Sublaminate ellipse aspect ratio ({aspect:.1f}) exceeds the "
                 f"trusted Rayleigh-Ritz domain ({_MAX_SUBLAMINATE_ASPECT:.0f}); "
                 f"clipping to {_MAX_SUBLAMINATE_ASPECT:.0f} by widening the shorter "

@@ -24,8 +24,8 @@ analysis tiers no longer use it.
 from __future__ import annotations
 
 import math
-import warnings
 
+from bvidfe._diagnostics import warn
 from bvidfe.core.laminate import Laminate
 from bvidfe.core.material import OrthotropicMaterial
 from bvidfe.damage.state import DamageState
@@ -126,7 +126,7 @@ def _point_stress_knockdown(R_mm: float, d0_mm: float, Kt_inf: float) -> float:
     denom = 2.0 + xi**2 + 3 * xi**4 - (Kt_inf - 3.0) * (5 * xi**6 - 7 * xi**8)
     if denom < 2.0:
         raw = "undefined (denominator <= 0)" if denom <= 0 else f"{2.0 / denom:.3g}"
-        warnings.warn(
+        warn(
             f"Whitney-Nuismer stress-ratio approximation is outside its valid "
             f"range for Kt_inf={Kt_inf:.3g} at xi={xi:.3g} (raw knockdown "
             f"{raw}); clamping the knockdown to 1.0.",
@@ -163,7 +163,7 @@ def whitney_nuismer_tai(
     ``_point_stress_knockdown``.
     """
     if Kt_inf is None:
-        warnings.warn(
+        warn(
             "whitney_nuismer_tai called without Kt_inf; falling back to the "
             "isotropic value 3.0. This underpredicts the notch sensitivity of "
             "orthotropic CFRP laminates. Pass lekhnitskii_kt_infinity(lam).",
