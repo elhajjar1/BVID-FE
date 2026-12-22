@@ -132,6 +132,10 @@ The intro drops the plies into place one by one, from the back face up;
 then the camera orbits 360°. `--no-intro` leaves the intro out, for an orbit
 that loops. With `--cscan FILE` the stack shows a measured damage state
 instead of the impact model's (a C-scan has no impactor, so none is drawn).
+Its dent is drawn at the centre the delaminations share; when they have
+several, or there is none, the frame says that the dent is not drawn. A
+fibre-break core is drawn on the back face where fe3d places it: at every
+delamination's centre, or at the panel's when there is none.
 
 ## fe3d load ramp
 
@@ -518,7 +522,9 @@ and still-preview functions.
   kept, and the clip stops where growth starts: nothing after it is
   modelled.
 - **Below the onset energy** the plan view says "below damage onset
-  (x.x J)", and so does the stack when there is no delamination.
+  (x.x J)", and so does the stack. Above it, a panel that cannot
+  delaminate (a single ply) is labelled "no delamination": it still has a
+  dent.
 - **Biaxial loads** (`--transverse-stress-ratio`, β ≠ 0, and the whole
   biaxial envelope) carry "experimental, not validated" on every frame,
   and TAI "not validated".

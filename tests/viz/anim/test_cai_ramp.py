@@ -34,6 +34,7 @@ from bvidfe.viz.anim import (
 from bvidfe.viz.anim import frame as fr
 from bvidfe.viz.anim.cli import main
 from bvidfe.viz.anim.scenes import cai_ramp
+from bvidfe.viz.anim.scenes._common import onset_energy_J
 from tests.viz.anim._anim_helpers import LAYUP_8, needs_ffmpeg, probe
 from tests.viz.anim.test_scenes import SAMPLE_CSCAN
 
@@ -279,6 +280,17 @@ def test_tai_and_biaxial_frames(kw, caveat):
     if kw.get("loading") == "tension":
         assert any(s.startswith("Tension after impact") for s in texts)
         assert "End extension (mm)" in texts
+
+
+def test_no_delamination_above_the_onset_is_not_called_below_it():
+    tl = cai_ramp.build_timeline(
+        _cfg(layup_deg=[0], ply_thickness_mm=1.0, impact=ImpactEvent(energy_J=5.0))
+    )
+    assert not tl.fields.damage.delaminations and onset_energy_J(tl.config) < 5.0
+    _, texts = _render(tl, 1.0)
+    assert any(s.startswith("Panel without delaminations, cut") for s in texts)
+    assert any(s.startswith("No delamination: the panel reaches the pristine") for s in texts)
+    assert not any("elow damage onset" in s for s in texts)
 
 
 def test_below_onset_and_cscan_frames():

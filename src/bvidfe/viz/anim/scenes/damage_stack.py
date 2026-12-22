@@ -32,7 +32,13 @@ from bvidfe.core.laminate import Laminate, _normalise_ply_thicknesses
 from bvidfe.damage.state import DamageState, DelaminationEllipse
 from bvidfe.impact.mapping import ImpactEvent
 from bvidfe.viz.anim import frame as fr
-from bvidfe.viz.anim.scenes._common import damage_region, impact_point, onset_energy_J
+from bvidfe.viz.anim.scenes._common import (
+    below_onset,
+    damage_region,
+    impact_point,
+    onset_energy_J,
+    shared_centre,
+)
 from bvidfe.viz.anim.timeline import Phase, Schedule, Timeline, clamp01, ease_out, smoothstep
 from bvidfe.viz.style import (
     BAND,
@@ -129,7 +135,7 @@ def build_timeline(
         lam = Laminate(_resolve_material(cfg.material), cfg.layup_deg, cfg.ply_thickness_mm)
         damage = BvidAnalysis(cfg)._resolve_damage(lam)
         onset = None
-        point = None
+        point = shared_centre(damage)
         if cfg.impact is not None:
             onset = onset_energy_J(cfg)
             point = impact_point(cfg)
@@ -168,15 +174,13 @@ def build_timeline(
     thicknesses = None
     if ply_thickness_mm is not None:
         thicknesses = tuple(_normalise_ply_thicknesses(ply_thickness_mm, n))
-    centroids = {d.centroid_mm for d in damage.delaminations}
-    point = next(iter(centroids)) if len(centroids) == 1 else None
     return DamageStackTimeline(
         damage=damage,
         n_plies=n,
         panel=panel if panel is not None else _infer_panel(damage),
         layup_deg=layup,
         ply_thicknesses_mm=thicknesses,
-        impact_point_mm=point,
+        impact_point_mm=shared_centre(damage),
         source="supplied damage state",
         schedule=schedule,
     )
@@ -208,6 +212,24 @@ def stack_region(tl: DamageStackTimeline) -> Tuple[Tuple[float, float, float, fl
         tl.panel.Lx_mm / tl.panel.Ly_mm,
         min_half,
     )
+
+
+def core_centres(tl: DamageStackTimeline) -> List[Tuple[float, float]]:
+    """Where the fibre-break core is drawn: the impact point, or, as fe3d
+    places it, every delamination's centre, or the panel's without any.
+    Empty when there is no core."""
+    if tl.damage.fiber_break_radius_mm <= 0:
+        return []
+    if tl.impact_point_mm is not None:
+        return [tl.impact_point_mm]
+    centres = sorted({d.centroid_mm for d in tl.damage.delaminations})
+    return centres or [(tl.panel.Lx_mm / 2, tl.panel.Ly_mm / 2)]
+
+
+def dent_drawn(tl: DamageStackTimeline) -> bool:
+    """Whether the frames draw the dent: it needs a depth and a place, the
+    impact point or the centre all the delaminations share."""
+    return tl.damage.dent_depth_mm > 0 and tl.impact_point_mm is not None
 
 
 def _stack(tl: DamageStackTimeline) -> _Stack:
@@ -421,8 +443,7 @@ def _draw_3d(fig: Figure, tl: DamageStackTimeline, t: float) -> None:
                 lines.set_zorder(order)
                 order += 1
                 fr.add_collection3d(ax, lines)
-        if k == tl.n_plies - 1 and tl.damage.fiber_break_radius_mm > 0 and tl.impact_point_mm:
-            cx, cy = tl.impact_point_mm
+        for cx, cy in core_centres(tl) if k == tl.n_plies - 1 else ():
             th = np.linspace(0, 2 * np.pi, 48, endpoint=False)
             r_fb = tl.damage.fiber_break_radius_mm
             disc = Poly3DCollection(
@@ -533,8 +554,10 @@ def _draw_3d(fig: Figure, tl: DamageStackTimeline, t: float) -> None:
 
 
 def _no_damage_text(tl: DamageStackTimeline) -> str:
-    if tl.onset_J is not None:
+    if below_onset(tl.config, tl.onset_J):
         return f"below damage onset ({tl.onset_J:.1f} J): no delamination"
+    if tl.impact is not None:
+        return f"no delamination at {tl.impact.energy_J:.1f} J"
     return "no delamination in this damage state"
 
 
@@ -609,12 +632,13 @@ def _key(fig: Figure, tl: DamageStackTimeline, t: float) -> None:
 def _scale_note(tl: DamageStackTimeline) -> str:
     st = _stack(tl)
     if st.exaggeration is not None:
-        note = (
-            f"Not to scale through the thickness: plies spread ×{st.exaggeration:.0f}; "
-            "the dent is drawn on the impact face, its depth shortened"
-        )
+        note = f"Not to scale through the thickness: plies spread ×{st.exaggeration:.0f}"
+        if dent_drawn(tl):
+            note += "; the dent is drawn on the impact face, its depth shortened"
     else:
         note = "Not to scale through the thickness: plies spread apart"
+    if tl.damage.dent_depth_mm > 0 and not dent_drawn(tl):
+        note += "; the dent is not drawn, its position is not given"
     (x0, y0, x1, y1), zoomed = stack_region(tl)
     if zoomed:
         note += (

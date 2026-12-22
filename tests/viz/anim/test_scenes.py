@@ -235,6 +235,63 @@ def test_below_onset_stack_says_so():
     assert any("below damage onset" in s for s in texts)
 
 
+def _one_ply(**kw):
+    """A one-ply panel: damaged above its onset, with no interface to
+    delaminate."""
+    return small_config(layup_deg=[0], ply_thickness_mm=1.0, **kw)
+
+
+def test_no_delamination_above_the_onset_is_not_called_below_it():
+    tl = damage_stack.build_timeline(_one_ply())
+    assert not tl.damage.delaminations and tl.damage.dent_depth_mm > 0
+    assert tl.impact.energy_J > tl.onset_J
+    _, texts = _render(tl, 0.8)
+    assert "no delamination at 20.0 J" in texts
+    assert not any("below damage onset" in s for s in texts)
+
+
+CSCAN = DamageState(
+    [
+        DelaminationEllipse(2, (75.0, 50.0), 15.0, 8.0, 45.0),
+        DelaminationEllipse(4, (75.0, 50.0), 20.0, 10.0, 0.0),
+    ],
+    dent_depth_mm=0.4,
+    fiber_break_radius_mm=6.0,
+)
+DENT_NOTE = "the dent is drawn on the impact face"
+NO_DENT_NOTE = "the dent is not drawn, its position is not given"
+
+
+def test_cscan_config_draws_the_dent_and_the_core():
+    """A C-scan in a config gives the picture of the bare damage state."""
+    from_config = damage_stack.build_timeline(small_config(impact=None, damage=CSCAN))
+    bare = damage_stack.build_timeline(CSCAN, layup_deg=LAYUP_8, ply_thickness_mm=0.152)
+    assert from_config.impact_point_mm == bare.impact_point_mm == (75.0, 50.0)
+    a, texts = _render(from_config, 0.9)
+    b, _ = _render(bare, 0.9)
+    stack = (slice(150, 960), slice(0, 1200))  # the 3D view, without the titles
+    np.testing.assert_array_equal(a[stack], b[stack])
+    without = replace(CSCAN, dent_depth_mm=0.0, fiber_break_radius_mm=0.0)
+    c, _ = _render(damage_stack.build_timeline(small_config(impact=None, damage=without)), 0.9)
+    assert (a[stack] != c[stack]).any(axis=-1).sum() > 1000
+    assert any(DENT_NOTE in s for s in texts)
+
+
+@pytest.mark.parametrize(
+    "centres, core_at",
+    [([(40.0, 50.0), (110.0, 50.0)], [(40.0, 50.0), (110.0, 50.0)]), ([], [(75.0, 50.0)])],
+)
+def test_a_dent_without_a_position_is_not_claimed(centres, core_at):
+    """Delaminations apart, or none: the core goes where fe3d puts it, and
+    the frame does not say it draws a dent."""
+    ellipses = [DelaminationEllipse(k, c, 12.0, 6.0, 0.0) for k, c in enumerate(centres)]
+    cfg = small_config(impact=None, damage=replace(CSCAN, delaminations=ellipses))
+    tl = damage_stack.build_timeline(cfg)
+    assert tl.impact_point_mm is None and damage_stack.core_centres(tl) == core_at
+    _, texts = _render(tl, 0.9)
+    assert any(NO_DENT_NOTE in s for s in texts) and not any(DENT_NOTE in s for s in texts)
+
+
 @pytest.mark.parametrize("scene", ["sweep", "stack"])
 def test_frames_are_deterministic(scene, request):
     tl = request.getfixturevalue(f"{scene}_timeline")

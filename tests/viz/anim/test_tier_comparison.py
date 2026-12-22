@@ -246,6 +246,20 @@ def test_all_soutis_summary_and_caveats():
     assert "fe3d not run in this clip" in texts
 
 
+def test_no_delamination_above_the_onset_is_not_called_undamaged():
+    """A one-ply panel has a dent and no interface to delaminate."""
+    cfg = small_config(layup_deg=[0], ply_thickness_mm=1.0)
+    t = tc.build_timeline(cfg, n_energies=3)
+    assert t.keyframes[-1].dent_mm > 0 and t.keyframes[-1].dpa_mm2 == 0
+    _, texts = _render(t, 1.0)
+    assert "No delamination in this sweep: every tier gives the pristine strength" in texts
+    assert f"no delamination, dent {t.keyframes[-1].dent_mm:.2f} mm" in texts
+    assert "the lower: no delamination" in texts
+    assert not any("no damage" in s or "onset: " in s for s in texts)
+    _, texts = _render(t, 0.0)
+    assert "below the damage onset: no damage" in texts
+
+
 def test_tension_names_the_hole_model():
     t = tc.build_timeline(small_config(loading="tension"), n_energies=3)
     _, texts = _render(t, 1.0)

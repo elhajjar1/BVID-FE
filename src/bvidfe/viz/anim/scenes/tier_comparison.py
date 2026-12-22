@@ -87,8 +87,9 @@ class TierKeyframe:
     @property
     def governing(self) -> Governing:
         """What sets the semi_analytical residual strength: ``"pristine"``
-        (no damage), ``"growth"`` or ``"empirical"``."""
-        if self.dpa_mm2 <= 0.0:
+        (no delamination, and no hole from a fibre-break core), ``"growth"``
+        or ``"empirical"``."""
+        if self.dpa_mm2 <= 0.0 and self.empirical_MPa >= self.pristine_MPa:
             return "pristine"
         return "growth" if self.growth_MPa < self.empirical_MPa else "empirical"
 
@@ -425,6 +426,13 @@ def _empirical_input(cfg: AnalysisConfig) -> str:
     return "damage area" if cfg.loading == "compression" else "damage width"
 
 
+def _pristine_word(tl: TierComparisonTimeline, energy_J: float) -> str:
+    """What an undamaged strength at ``energy_J`` is put down to. Above the
+    onset there is damage (the dent), only no delamination: a one-ply panel
+    has no interface."""
+    return "no damage" if energy_J <= tl.onset_J else "no delamination"
+
+
 def _crossover_labels(tl: TierComparisonTimeline) -> List[str]:
     """The crossover energies, to 0.1 J or as finely as tells them apart."""
     labels: List[str] = []
@@ -631,7 +639,6 @@ def _ribbon(fig: Figure, tl: TierComparisonTimeline, t: float, cursor: float) ->
     emp = _empirical_name(tl.config)
     # The name of each mechanism, and a short one for a narrow segment.
     names = {
-        "pristine": ("no damage",),
         "empirical": (emp, "Soutis" if emp == "Soutis bound" else "hole"),
         "growth": ("delamination growth", "growth"),
     }
@@ -651,7 +658,8 @@ def _ribbon(fig: Figure, tl: TierComparisonTimeline, t: float, cursor: float) ->
             continue
         ax.axvspan(x0, x1d, color=colours[g], alpha=0.85, linewidth=0)
         px = (x1d - x0) / (1.02 * float(e[-1])) * width
-        name = next((v for v in names[g] if 0.65 * fr.CAPTION_PX * len(v) + 8 < px), None)
+        words = names.get(g) or (_pristine_word(tl, x1),)
+        name = next((v for v in words if 0.65 * fr.CAPTION_PX * len(v) + 8 < px), None)
         if name is not None:
             ax.text(
                 0.5 * (x0 + x1d),
@@ -682,7 +690,11 @@ def _panel(fig: Figure, tl: TierComparisonTimeline, t: float, cursor: float) -> 
     damage = (
         f"damage area {kf.dpa_mm2:,.0f} mm², dent {kf.dent_mm:.2f} mm"
         if kf.dpa_mm2 > 0
-        else "below the damage onset: no damage"
+        else (
+            "below the damage onset: no damage"
+            if kf.energy_J <= tl.onset_J
+            else f"no delamination, dent {kf.dent_mm:.2f} mm"
+        )
     )
     fr.text_px(fig, _RIGHT_X, 220, damage, fr.CAPTION_PX + 2, TEXT_2, ha="left")
     if kf.dpa_mm2 > 0:
@@ -743,7 +755,7 @@ def _panel(fig: Figure, tl: TierComparisonTimeline, t: float, cursor: float) -> 
         rows.append(("empirical", strength(kf.empirical_MPa), _empirical_name(tl.config), _C_EMP))
     if tl.revealed(t, "tiers") > 0:
         gov = {
-            "pristine": "no damage",
+            "pristine": _pristine_word(tl, kf.energy_J),
             "empirical": _empirical_name(tl.config),
             "growth": "delamination growth",
         }[kf.governing]
@@ -790,9 +802,10 @@ def _event(tl: TierComparisonTimeline, t: float) -> str:
 
 def _summary(tl: TierComparisonTimeline) -> str:
     emp = _empirical_name(tl.config)
-    damaged = [k for k in tl.keyframes if k.dpa_mm2 > 0]
+    damaged = [k for k in tl.keyframes if k.governing != "pristine"]
     if not damaged:
-        return "No damage in this sweep: every tier gives the pristine strength"
+        what = _pristine_word(tl, float(tl.energies[-1])).capitalize()
+        return f"{what} in this sweep: every tier gives the pristine strength"
     govs = {k.governing for k in damaged}
     if govs == {"empirical"}:
         return f"The {emp} governs at every energy: semi_analytical equals empirical"
