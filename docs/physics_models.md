@@ -760,9 +760,12 @@ governed the 8-ply QI up to 4 J, 0.579 against 0.580, and the 16-ply
 the cross-ply at 4 J (0.543).
 
 **The growth channel is unvalidated, and on the validation data it no
-longer acts.** On the NCAMP and Lovejoy & Scotti validation cases
-(`validation/datasets/`), the two gated measured datasets, Soutis
-governs every coupon, by a wide margin:
+longer acts.** An outside check on 18 specimens with one embedded
+delamination puts the growth stress at about twice the measured one
+(issue #230), probably because the model compares the energy release rate
+averaged along the front, not its peak, with the toughness. On the NCAMP
+and Lovejoy & Scotti validation cases (`validation/datasets/`), the two
+gated measured datasets, Soutis governs every coupon, by a wide margin:
 
 | Dataset | Growth stress (MPa) | Soutis bound (MPa) | Strip growth stress (MPa) |
 |---|---|---|---|

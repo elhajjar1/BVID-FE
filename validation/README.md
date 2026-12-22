@@ -25,11 +25,13 @@ things the gate does not show:
 - **The semi-analytical growth channel is not exercised by any
   dataset.** On every NCAMP and Lovejoy & Scotti coupon the Soutis bound
   is lower than the delamination growth stress (176–177 against
-  285–287 MPa on NCAMP; 156 against 307–308 MPa and 224 against 408 MPa
-  on Lovejoy & Scotti), and with the energy release rate of the 2D
+  282–284 MPa on NCAMP; 156 against 303–304 MPa and 224 against
+  417–418 MPa on Lovejoy & Scotti), and with the energy release rate of the 2D
   blister (the post-buckled elliptical film) it is lower on every Hasebe
   et al. coupon too, so the two tiers give identical numbers on all
-  three. The growth channel is therefore unvalidated. With the
+  three. The growth channel is therefore unvalidated here, and an outside
+  check on 18 embedded delaminations puts its growth stress at about twice
+  the measured one (issue #230). With the
   straight-sided strip's energy release rate the growth stresses were
   217–219, 225–226 and 271 MPa, and growth governed 176 of the 343
   Hasebe coupons (94 of 157 cross-ply c8/c16/c24, 15 of 27 hard r0, 67
