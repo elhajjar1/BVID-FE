@@ -6,14 +6,18 @@ import os
 import sys
 
 import matplotlib as mpl
+import numpy as np
 import pytest
+from PIL import Image
 
 from bvidfe.viz.anim import writer
 from bvidfe.viz.anim.spec import AnimationSpec
 from bvidfe.viz.anim.writer import (
     FFmpegFallbackWarning,
     FFmpegNotFoundError,
+    encode,
     find_ffmpeg,
+    gif_delays_ms,
     output_path,
     require_ffmpeg,
     resolve_format,
@@ -124,6 +128,67 @@ def test_auto_without_ffmpeg_writes_pngs(no_ffmpeg, tmp_path, sweep_timeline):
     files = sorted(os.listdir(result.path))
     assert files == ["frame_00000.png", "frame_00001.png"]
     assert result.size_bytes > 0
+
+
+def _dot(fig, t):
+    """A frame that differs from every other: nothing for Pillow to merge."""
+    fig.clear()
+    fig.add_axes((0, 0, 1, 1)).plot([t], [0.5], "o", markersize=60)
+    fig.axes[0].set_xlim(-0.1, 1.1)
+    fig.axes[0].set_axis_off()
+
+
+@pytest.mark.parametrize("fmt", ["png", "gif"])
+def test_savefig_bbox_tight_does_not_crop_the_frames(fmt, tmp_path, monkeypatch):
+    from bvidfe.viz.anim.frame import new_figure
+
+    monkeypatch.setitem(mpl.rcParams, "savefig.bbox", "tight")
+    spec = AnimationSpec(format=fmt, duration_s=1, fps=2, width=640)
+    result = encode(new_figure(spec), _dot, tmp_path / "clip", spec)
+    first = result.path / "frame_00000.png" if fmt == "png" else result.path
+    with Image.open(first) as im:
+        assert im.size == (result.width, result.height) == (640, 360)
+    assert mpl.rcParams["savefig.bbox"] == "tight"
+
+
+def test_png_sequence_keeps_the_preview_stills(tmp_path, sweep_timeline):
+    """Stills and a sequence in one folder: the render replaces the frames
+    of an earlier, longer sequence and nothing else."""
+    from bvidfe.viz.anim import encode_timeline, preview_frames
+
+    folder = tmp_path / "frames"
+    folder.mkdir()
+    spec = AnimationSpec(duration_s=1, fps=2, format="png", width=320)
+    preview_frames(sweep_timeline, spec=spec, out_dir=folder)
+    stills = ["frame_t0.00.png", "frame_t0.50.png", "frame_t1.00.png"]
+    assert sorted(os.listdir(folder)) == stills
+    (folder / "frame_00007.png").write_bytes(b"old")
+    result = encode_timeline(sweep_timeline, folder, spec)
+    frames = ["frame_00000.png", "frame_00001.png"]
+    assert sorted(os.listdir(folder)) == frames + stills
+    assert result.size_bytes == sum((folder / f).stat().st_size for f in frames)
+
+
+@pytest.mark.parametrize("fps", [12, 24, 30, 50])
+def test_gif_plays_for_its_duration(fps, tmp_path):
+    from bvidfe.viz.anim.frame import new_figure
+
+    spec = AnimationSpec(format="gif", duration_s=2, fps=fps, width=160)
+    encode(new_figure(spec), _dot, tmp_path / "clip.gif", spec)
+    delays = []
+    with Image.open(tmp_path / "clip.gif") as im:
+        for k in range(im.n_frames):
+            im.seek(k)
+            delays.append(im.info["duration"])
+    assert len(delays) == 2 * fps and sum(delays) == pytest.approx(2000, abs=5)
+    assert min(delays) >= 20  # viewers slow a shorter delay down
+    assert max(delays) - min(delays) <= 10
+
+
+def test_gif_delays_do_not_drift():
+    for fps in range(1, 51):
+        ends = np.cumsum(gif_delays_ms(300, fps))
+        assert np.abs(ends - 1000 * np.arange(1, 301) / fps).max() <= 5 + 1e-9
 
 
 def test_output_paths(tmp_path):

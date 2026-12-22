@@ -445,7 +445,7 @@ says how to install it; the stills work regardless.
 |---|---|---|
 | `--out PATH` | `energy_sweep.mp4`, `damage_stack.mp4`, `cai_ramp.mp4`, `blister.mp4`, `tier_comparison.mp4`, `biaxial_envelope.mp4` | Output file. A PNG sequence goes into `<stem>_frames/` (or `PATH` itself when it has no suffix) |
 | `--format` | `mp4` | `mp4`, `gif` (a preview), `png` (one file per frame) or `auto` (MP4 if ffmpeg is found, else PNG) |
-| `--fps N` | 30 (GIF 12) | Frames per second |
+| `--fps N` | 30 (GIF 12) | Frames per second, at most 120 (GIF 50) |
 | `--duration S` | 10 | Clip length in seconds |
 | `--width`, `--height` | 1920 × 1080 (GIF 640 × 360) | Frame size: 16:9, even. Give one, and the other follows |
 | `--preview` | off | Write three stills (t = 0, 0.5 and 1) as `<stem>_t0.00.png` ... instead of the clip |
