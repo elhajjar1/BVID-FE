@@ -30,11 +30,12 @@ stiffness is positive definite for any factors in (0, 1]:
                                      the delamination footprints (the
                                      damage zone), interpolated by the
                                      fraction of the element's area
-                                     inside it, and to
+                                     inside it, and multiplied by
                                      DAMAGE_FIBER_BREAK_INPLANE_FACTOR
                                      inside the fiber-break core (within
                                      `fiber_break_radius_mm` of any
-                                     delamination centroid).
+                                     delamination centroid, or of the
+                                     panel centre without delaminations).
 
   - `fiber_tension_factors[e]`     — factor in (0, 1] on the fibre-
                                      direction modulus E11 (ply frame)
@@ -62,7 +63,12 @@ empirical tier's Soutis model uses. Without it the in-plane stress field
 under in-plane load was the same with and without damage, and fe3d
 first-ply failure could not see the impact. Inside the fiber-break core
 under the impact site, fibers are broken in addition to interlaminar
-separation (Camanho & Davila 2007; Maimi et al. 2007). The core takes
+separation (Camanho & Davila 2007; Maimi et al. 2007): a second damage
+mode on top of the zone's, so its factor multiplies the zone's,
+(1 - d) = (1 - d_zone) (1 - d_core), and a core never stiffens an element
+(it used to replace the zone's factor with a larger one, issue #206). A
+damage state without delaminations gives its core no position; it is then
+at the panel centre, the default impact location. The core takes
 elements by their centre, and a core smaller than an element (the C-scan
 cores of a few mm against 5 mm elements) can hold none: `apply_damage`
 then warns (FiberBreakCoreUnmeshedWarning). In tension that costs
@@ -112,9 +118,11 @@ from bvidfe.damage.state import DamageState, DelaminationEllipse
 # loss reported in Bolotin (2001) review and Sun & Tao (1998).
 DAMAGE_OOP_FACTOR = 0.05
 
-# In-plane stiffness fraction inside the fiber-break core (matrix-crushed,
-# fibers broken). Representative of the fiber-direction damage-saturation
-# values in Camanho & Davila 2007 / Maimi et al. 2007 for CFRP.
+# In-plane stiffness fraction that the fiber-break core's broken fibers and
+# crushed matrix leave, on top of the damage zone's factor (the two
+# multiply). Representative of the fiber-direction damage-saturation
+# values in Camanho & Davila 2007 / Maimi et al. 2007 for CFRP. Not
+# calibrated: no calibration coupon gives a core.
 DAMAGE_FIBER_BREAK_INPLANE_FACTOR = 0.30
 
 # In-plane stiffness fraction of the damage zone (soft inclusion over the
@@ -390,21 +398,37 @@ def _zone_area_fraction(skeleton: FeMeshSkeleton, damage: DamageState) -> np.nda
     return (inside / t.size**2)[np.arange(n_elem) % n_layer]
 
 
+def _fibre_damage_centres(
+    mesh: FeMeshSkeleton | FeMesh, damage: DamageState
+) -> list[tuple[float, float]]:
+    """Centres (x, y) of the broken fibres (the fiber-break core and fe3d
+    TAI's fibre-damage hole): the delamination centroids, or the panel
+    centre for a damage state without delaminations, which gives no
+    position. That is where an impact with no location lands
+    (``ImpactEvent.location_xy_mm=None``) and where the closed-form
+    tiers' finite-width correction puts the hole."""
+    if damage.delaminations:
+        return [ell.centroid_mm for ell in damage.delaminations]
+    x, y = 0.5 * (mesh.node_coords[:, :2].min(axis=0) + mesh.node_coords[:, :2].max(axis=0))
+    return [(float(x), float(y))]
+
+
 def fibre_damage_hole_elements(
     mesh: FeMeshSkeleton | FeMesh, damage: DamageState, radius_mm: float
 ) -> np.ndarray:
     """Boolean mask of the elements whose x-y footprint overlaps a disk of
-    ``radius_mm`` about any delamination centroid, in every ply: the
-    elements under fe3d TAI's fibre-damage hole (see
-    ``fe_tier._tai_fibre_damage_notch``). None for ``radius_mm <= 0``."""
+    ``radius_mm`` about any delamination centroid (the panel centre without
+    delaminations), in every ply: the elements under fe3d TAI's
+    fibre-damage hole (see ``fe_tier._tai_fibre_damage_notch``). None for
+    ``radius_mm <= 0``."""
     # Nodes 0 and 2 are the (x_min, y_min) and (x_max, y_max) corners.
     lo = mesh.node_coords[mesh.element_connectivity[:, 0], :2]
     hi = mesh.node_coords[mesh.element_connectivity[:, 2], :2]
     hit = np.zeros(lo.shape[0], dtype=bool)
     if radius_mm <= 0:
         return hit
-    for ell in damage.delaminations:
-        c = np.asarray(ell.centroid_mm, dtype=float)
+    for centre in _fibre_damage_centres(mesh, damage):
+        c = np.asarray(centre, dtype=float)
         # Distance from the centroid to the nearest point of each element.
         gap = np.clip(c, lo, hi) - c
         hit |= np.hypot(gap[:, 0], gap[:, 1]) < radius_mm
@@ -435,13 +459,16 @@ def apply_damage(
     ``DAMAGE_ZONE_INPLANE_FACTOR``) of every element overlapping any
     ellipse (the damage zone, all plies),
     interpolated by the fraction of its area inside the zone; then
-    fiber-break-core reduction (both factors) of the elements whose centre
-    is within ``fiber_break_radius_mm`` of any delamination centroid. The
-    core leaves ``fiber_tension_factors`` at 1: in tension its broken
-    fibres are fe3d TAI's fibre-damage hole, whose radius is at least the
-    core's (``fe_tier.tai_fibre_damage_hole``), so softening the fibres of
-    the meshed core as well would count the same broken fibres twice
-    (issue #164). Warns (``FiberBreakCoreUnmeshedWarning``) when the core
+    fiber-break-core reduction of the elements whose centre is within
+    ``fiber_break_radius_mm`` of any delamination centroid (of the panel
+    centre without delaminations): the in-plane factor is multiplied by
+    ``DAMAGE_FIBER_BREAK_INPLANE_FACTOR``, on top of the zone's, and the
+    out-of-plane one set to ``DAMAGE_OOP_FACTOR``. The core leaves
+    ``fiber_tension_factors`` at 1: in tension its broken fibres are fe3d
+    TAI's fibre-damage hole, whose radius is at least the core's
+    (``fe_tier.tai_fibre_damage_hole``), so softening the fibres of the
+    meshed core as well would count the same broken fibres twice (issue
+    #164). Warns (``FiberBreakCoreUnmeshedWarning``) when the core
     holds no element centre. Raises ``ValueError`` for a
     ``zone_inplane_factor`` outside ``(0, 1]``.
     """
@@ -479,15 +506,16 @@ def apply_damage(
         in_plane_damage_factors = 1.0 - frac * (1.0 - zone_inplane_factor)
 
     # Fiber-break core: within fiber_break_radius of any delamination
-    # centroid → both factors reduced (OOP also forced to DAMAGE_OOP_FACTOR).
+    # centroid → in-plane factor times the core's, on top of the zone's
+    # (issue #206), and OOP forced to DAMAGE_OOP_FACTOR.
     # Not the fibre tension factor: the core's broken fibres are the TAI
     # hole (see the docstring).
-    if damage.fiber_break_radius_mm > 0 and damage.delaminations:
+    if damage.fiber_break_radius_mm > 0:
         fb_hit = np.zeros(n_elem, dtype=bool)
         r = damage.fiber_break_radius_mm
-        for ell in damage.delaminations:
-            dx = cx - ell.centroid_mm[0]
-            dy = cy - ell.centroid_mm[1]
+        for x0, y0 in _fibre_damage_centres(skeleton, damage):
+            dx = cx - x0
+            dy = cy - y0
             fb_hit |= np.sqrt(dx * dx + dy * dy) <= r
         if not fb_hit.any():
             # Element centres sit h / sqrt(2) from a node for square elements
@@ -503,7 +531,7 @@ def apply_damage(
                 stacklevel=2,
             )
         damage_factors[fb_hit] = DAMAGE_OOP_FACTOR
-        in_plane_damage_factors[fb_hit] = DAMAGE_FIBER_BREAK_INPLANE_FACTOR
+        in_plane_damage_factors[fb_hit] *= DAMAGE_FIBER_BREAK_INPLANE_FACTOR
 
     return FeMesh(
         node_coords=skeleton.node_coords,

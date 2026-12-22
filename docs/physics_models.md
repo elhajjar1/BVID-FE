@@ -38,7 +38,7 @@ The damage zone as a whole (every ply under the projected delamination footprint
 
 #### TAI fibre-damage hole and fibre-break core
 
-In tension the broken fibres under the impactor are the closed-form tiers' equivalent hole (`tai_hole_radius_mm`, 1–4 mm across at BVID energies), too small for the mesh, so its Whitney-Nuismer knockdown is applied as a stress concentration to the elements under it. The optional fiber-break core under the impact site (`fiber_break_eta`, off in every preset, or `DamageState.fiber_break_radius_mm`) reduces in-plane stiffness the same way; in tension its broken fibres are part of the hole, whose radius is at least the core's, and a core smaller than an element (none at 5 mm below a 3.5 mm radius) is reported in `AnalysisResults.warnings`.
+In tension the broken fibres under the impactor are the closed-form tiers' equivalent hole (`tai_hole_radius_mm`, 1–4 mm across at BVID energies), too small for the mesh, so its Whitney-Nuismer knockdown is applied as a stress concentration to the elements under it. The optional fiber-break core under the impact site (`fiber_break_eta`, off in every preset, or `DamageState.fiber_break_radius_mm`) reduces in-plane stiffness the same way, on top of the damage zone (the factors multiply); in tension its broken fibres are part of the hole, whose radius is at least the core's, and a core smaller than an element (none at 5 mm below a 3.5 mm radius) is reported in `AnalysisResults.warnings`.
 
 #### Failure
 
@@ -794,7 +794,20 @@ release):
 - The optional fibre-break core (elements whose centre is within
   `fiber_break_radius_mm` of any delamination centroid; off in every
   preset) gets both factors: out-of-plane ×0.05 and in-plane
-  ×`DAMAGE_FIBER_BREAK_INPLANE_FACTOR` (0.30). Its broken fibres are not a
+  ×`DAMAGE_FIBER_BREAK_INPLANE_FACTOR` (0.30, not calibrated). The
+  in-plane factor multiplies the zone's, `1 − d = (1 − d_zone)(1 − d_core)`:
+  the zone's loss (matrix cracks, delaminated plies without lateral
+  support) and the broken fibres are separate damage modes, and the fibres
+  that are left still have the zone's loss. Until issue #206 it replaced
+  the zone's, and a core at 0.30 in a zone at 0.13 was stiffer than its
+  surroundings: with a 15 mm radius delamination at every interface of an
+  8-ply QI IM7/8552 100 × 60 mm panel (5 mm mesh) an 8 mm core raised the
+  CAI knockdown from 0.298 to 0.384; it now lowers it to 0.201. The
+  smaller of the two factors would leave such a core without any effect.
+  A damage state without delaminations gives its core no position: it is
+  then at the panel centre, where an impact with no location lands and
+  where the closed-form tiers' finite-width correction puts the hole. Its
+  broken fibres are not a
   third, fibre-direction softening in tension: they are the hole below,
   whose radius is at least the core's (issue #164). The impact mapping
   sets the core radius to `fiber_break_eta · √(E − fiber_break_E_threshold)`,
@@ -1754,9 +1767,12 @@ rows equal the runs one by one with four solves for five ratios.
     made the 8-ply QI 15 J knockdown 0.912 against 0.714 without one
     (closed form 0.727 / 0.771). Now the hole covers the core and the
     meshed core no longer softens the fibres as well (the same broken
-    fibres would count twice): 0.671 for the 1.5 mm core, 0.524 / 0.484
+    fibres would count twice): 0.671 for the 1.5 mm core, 0.524 / 0.468
     for 3 / 4 mm cores (closed form 0.567 / 0.513; the 4 mm core is
     meshed, four columns, and the hole's notch sits on those elements).
+    A core without delaminations is a hole at the panel centre (issue #206;
+    fe3d used to report full strength): with a 6 mm core on 150 × 100 mm
+    fe3d gives 0.432, the closed form 0.452.
     Use the closed-form tiers for TAI design values.
 - **The `fe3d` first-ply failure length scale is fixed, not fitted.** The
   failure index is averaged over a 2.5 mm disk
@@ -1879,7 +1895,7 @@ rows equal the runs one by one with four solves for five ratios.
 
 The "Damage Severity" tab in the Streamlit app is **not** a simple count of damaged interfaces, nor is it a continuous physical damage variable (e.g. a Kachanov-style scalar). It is a through-thickness accumulation of the per-element stiffness-reduction metric used by the `fe3d` mesh:
 
-1. Each hex element in the damaged mesh carries an **out-of-plane** stiffness factor `damage_factor`: `1.0` if pristine, or `DAMAGE_OOP_FACTOR ≈ 0.05` if it is intersected by a delamination interface inside an ellipse footprint, or sits inside the fiber-break core. (Every element in a column under a delamination footprint also carries a reduced **in-plane** factor `in_plane_damage_factor`, the material's `fe3d_zone_inplane_factor` (default `DAMAGE_ZONE_INPLANE_FACTOR` = 0.13; 0.21 for AS4/8552), weighted by the fraction of its area inside the footprint where it straddles the edge, and fiber-break-core elements `DAMAGE_FIBER_BREAK_INPLANE_FACTOR = 0.30`.) The out-of-plane and fiber-break factors are **categorical per element** (geometric overlap tests in `bvidfe.analysis.fe_mesh.build_fe_mesh`), not a continuum damage variable.
+1. Each hex element in the damaged mesh carries an **out-of-plane** stiffness factor `damage_factor`: `1.0` if pristine, or `DAMAGE_OOP_FACTOR ≈ 0.05` if it is intersected by a delamination interface inside an ellipse footprint, or sits inside the fiber-break core. (Every element in a column under a delamination footprint also carries a reduced **in-plane** factor `in_plane_damage_factor`, the material's `fe3d_zone_inplane_factor` (default `DAMAGE_ZONE_INPLANE_FACTOR` = 0.13; 0.21 for AS4/8552), weighted by the fraction of its area inside the footprint where it straddles the edge, and multiplied by `DAMAGE_FIBER_BREAK_INPLANE_FACTOR = 0.30` in fiber-break-core elements.) The out-of-plane and fiber-break factors are **categorical per element** (geometric overlap tests in `bvidfe.analysis.fe_mesh.build_fe_mesh`), not a continuum damage variable.
 2. The heatmap metric is `1 − damage_factor` (the OOP factor) — `0.0` for pristine, `0.95` for fully delaminated.
 3. For each in-plane column `(x, y)` the metric is **summed over the through-thickness elements** to produce the heatmap value (see the "Damage Severity" tab in `app.py`).
 

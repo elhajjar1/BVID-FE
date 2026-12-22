@@ -132,7 +132,9 @@ class DamageState:
         no tier's strength uses it.
     fiber_break_radius_mm : float
         Radius (mm) of the fibre-break core; fe3d softens the elements
-        within it of any delamination centroid. ``0`` disables it.
+        within it of any delamination centroid (of the panel centre
+        without delaminations), and in tension it is the minimum radius
+        of every tier's fibre-damage hole. ``0`` disables it.
 
     ``projected_damage_area_mm2`` (the DPA) is the area of the union of the
     footprints, each drawn as a 72-sided polygon (about 0.1% below the

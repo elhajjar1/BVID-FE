@@ -118,14 +118,17 @@ def test_tai_notch_is_the_closed_form_hole():
 def test_explicit_fibre_break_core_is_the_hole_not_a_softened_core():
     """A damage state that carries its own fibre-break core gets the notch,
     on the elements under a hole of the core's radius (6 mm here, above
-    the footprint's hole), and no fibre softening in the meshed core; the
-    core's compression factors are as before."""
+    the footprint's hole), and no fibre softening in the meshed core, whose
+    in-plane factor multiplies the zone's (issue #206)."""
     ell = DelaminationEllipse(3, (75.0, 50.0), 20.0, 12.0, 0.0)
     damage = DamageState([ell], dent_depth_mm=0.3, fiber_break_radius_mm=6.0)
     cfg = _cfg("tension", 15.0)
     mesh = build_fe_mesh(cfg, damage)
     assert np.all(mesh.fiber_tension_factors == 1.0)
-    core = mesh.in_plane_damage_factors == DAMAGE_FIBER_BREAK_INPLANE_FACTOR
+    no_core = build_fe_mesh(cfg, dataclasses.replace(damage, fiber_break_radius_mm=0.0))
+    ratio = mesh.in_plane_damage_factors / no_core.in_plane_damage_factors
+    core = ratio < 1.0
+    np.testing.assert_allclose(ratio[core], DAMAGE_FIBER_BREAK_INPLANE_FACTOR, rtol=1e-12)
     assert core.any() and set(mesh.ply_indices[core]) == set(range(len(QI8)))
     R, kd = ft.tai_fibre_damage_hole(cfg, damage, _LAM)
     assert (
@@ -240,8 +243,9 @@ def test_fe3d_cai_is_unchanged_by_the_tai_fibre_damage(energy_J):
 
 # fe3d CAI with a measured fibre-break core on the code before #164 (10 mm
 # mesh, 15 J): a 1.5 mm core holds no element centre, an 8 mm one four columns.
-# Recaptured for #205 (0.30102 and 0.28844 before).
-_CAI_CORE_KNOCKDOWN_BEFORE = {1.5: 0.29328484512622294, 8.0: 0.27684856817022435}
+# Recaptured for #205 (0.30102 and 0.28844 before), and the 8 mm core for #206:
+# its factor multiplies the zone's instead of replacing it (0.27685 before).
+_CAI_CORE_KNOCKDOWN_BEFORE = {1.5: 0.29328484512622294, 8.0: 0.2393528849200103}
 
 
 @pytest.mark.parametrize("fiber_break_radius_mm", [1.5, 8.0])

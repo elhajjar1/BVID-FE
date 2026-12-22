@@ -1455,13 +1455,13 @@ def tai_fibre_damage_hole(
     The radius is at least ``damage.fiber_break_radius_mm``, so a measured
     fibre-break core (a C-scan file) is covered by the hole whatever the
     mesh; the meshed core does not soften the fibres as well
-    (``fe_mesh.apply_damage``, issue #164). ``None`` without
-    delaminations. On a biaxial config (``cfg.transverse_stress_ratio !=
+    (``fe_mesh.apply_damage``, issue #164). A core without delaminations
+    is a hole too (at the panel centre,
+    ``fe_mesh.fibre_damage_hole_elements``; issue #206); ``None`` for an
+    undamaged state. On a biaxial config (``cfg.transverse_stress_ratio !=
     0``) the knockdown is multiplied by the Lekhnitskii factor ``F(beta)``
     of the empirical tier (``fibre_damage_tai`` with the ratio), so the
     notch is ``1 / (k_h F)``: the same law, no new constant."""
-    if not damage.delaminations:
-        return None
     width = cfg.panel.Ly_mm
     R = tai_hole_radius_mm(lam.material, damage, width)
     if R <= 0:
