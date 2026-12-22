@@ -24,7 +24,6 @@ import sys
 import tempfile
 import threading
 import time
-import warnings
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
@@ -46,6 +45,7 @@ _SRC = Path(__file__).resolve().parent / "src"
 if _SRC.is_dir() and str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
+from bvidfe._diagnostics import record_warnings  # noqa: E402
 from bvidfe.analysis import AnalysisConfig, BvidAnalysis, MeshParams  # noqa: E402
 from bvidfe.analysis.fe_mesh import (  # noqa: E402
     build_fe_mesh,
@@ -705,10 +705,13 @@ def _sweep_cached(config_dict: dict, tier: str, energies: tuple[float, ...]) -> 
     """Energy sweep for a given tier, cached and resilient to per-point failures.
 
     ``on_error="warn"`` makes the library return NaN rows for points that
-    fail instead of aborting the whole sweep.
+    fail instead of aborting the whole sweep. The warnings are recorded, here
+    and in the Sweep tab, so that a point that only warns does not fail
+    under a host's ``"error"`` filter; the rows carry the errors.
     """
     cfg = replace(_config_from_dict(config_dict), tier=tier)
-    return sweep_energies(cfg, list(energies), on_error="warn", progress_callback=None)
+    with record_warnings():
+        return sweep_energies(cfg, list(energies), on_error="warn", progress_callback=None)
 
 
 @st.cache_data(show_spinner=False, max_entries=32)
@@ -741,8 +744,7 @@ def _onset_preview_cached(
             mass_kg=mass_kg,
             location_xy_mm=loc_xy,
         )
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
+        with record_warnings():
             E_onset = onset_energy(lam, pan, impactor, location_xy_mm=loc_xy)
             dmg = impact_to_damage(ev, lam, pan)
         A_panel = Lx_mm * Ly_mm
@@ -926,9 +928,10 @@ def _ratio_sweep_section(config_dict: dict) -> None:
                     )
 
                 cfg = replace(base_cfg, tier=ratio_tier, loading=ld)
-                frames[ld] = sweep_transverse_ratios(
-                    cfg, ratios, on_error="skip", progress_callback=_on_point
-                )
+                with record_warnings():
+                    frames[ld] = sweep_transverse_ratios(
+                        cfg, ratios, on_error="skip", progress_callback=_on_point
+                    )
     except Exception as exc:
         st.error(f"Sweep failed: {exc}")
         return
@@ -2021,12 +2024,13 @@ with tabs[6]:
                 try:
                     with st.spinner(f"Running {len(energies)}-point {sweep_tier} sweep…"):
                         cfg_sweep = replace(_config_from_dict(config_dict), tier=sweep_tier)
-                        df = sweep_energies(
-                            cfg_sweep,
-                            list(energies),
-                            on_error="warn",
-                            progress_callback=_on_point,
-                        )
+                        with record_warnings():
+                            df = sweep_energies(
+                                cfg_sweep,
+                                list(energies),
+                                on_error="warn",
+                                progress_callback=_on_point,
+                            )
                 except Exception as exc:
                     st.error(f"Sweep failed: {exc}")
                 else:
