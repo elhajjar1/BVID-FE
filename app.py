@@ -37,6 +37,7 @@ import matplotlib.pyplot as plt  # noqa: E402  (matplotlib.use must run first)
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
+from streamlit.errors import StreamlitAPIException  # noqa: E402
 
 # Make the src-layout package importable on Streamlit Cloud, which clones
 # the repo but does not necessarily editable-install it before the first
@@ -197,10 +198,13 @@ SWEEP_RATIO = "σy/σx ratio (experimental)"
 # rewrite of the controlled keys.
 #
 # URL state uses short keys (``mat``, ``lay``, ``lx``, ``ly``, ``E``, ``d``,
-# ``t``, ``ld``, the biaxial ratio ``tr`` and the expert-mode ``tp``, ``bc``,
-# ``sh``, ``m``, ``x0``, ``y0``) so a shared link stays well under the 2 kB
+# ``t``, ``ld``, the biaxial ratio ``tr``, the expert-mode ``tp``, ``bc``,
+# ``sh``, ``m``, ``x0``, ``y0``, the fe3d mesh ``ms``, ``ep`` and the input
+# mode ``mode``) so a shared link stays well under the 2 kB
 # safe ceiling for common browsers. On app load, if the URL carries known keys, we hydrate
 # session state from them BEFORE widgets render (same mechanism as presets).
+# A C-scan does not fit in a link: ``mode=cscan`` opens C-scan mode and the
+# page asks for the file.
 
 # Expert-mode widget values (session-state key -> default). These widgets
 # only render in Expert mode, but their values live in session state either
@@ -214,6 +218,9 @@ _EXPERT_DEFAULTS: dict = {
     "mass_kg": 5.5,
     "loc_centre": True,
 }
+
+# fe3d mesh inputs (session-state key -> default), rendered for the fe3d tier.
+_MESH_DEFAULTS: dict = {"elements_per_ply": 1, "in_plane_size_mm": 5.0}
 
 PRESET_CUSTOM = "Custom"
 PRESETS: dict[str, dict] = {
@@ -230,6 +237,7 @@ PRESETS: dict[str, dict] = {
         "transverse_stress_ratio": 0.0,
         "input_mode": "Impact event",
         **_EXPERT_DEFAULTS,
+        **_MESH_DEFAULTS,
     },
     "Semi-analytical buckling (IM7/8552 quasi-iso, 10 J)": {
         "material_choice": "IM7/8552",
@@ -243,6 +251,7 @@ PRESETS: dict[str, dict] = {
         "transverse_stress_ratio": 0.0,
         "input_mode": "Impact event",
         **_EXPERT_DEFAULTS,
+        **_MESH_DEFAULTS,
     },
     "FE3D detailed (T800/epoxy, 15 J, coarse mesh)": {
         "material_choice": "T800/epoxy",
@@ -256,6 +265,7 @@ PRESETS: dict[str, dict] = {
         "transverse_stress_ratio": 0.0,
         "input_mode": "Impact event",
         **_EXPERT_DEFAULTS,
+        **_MESH_DEFAULTS,
     },
 }
 
@@ -279,7 +289,13 @@ _URL_TO_STATE: dict[str, tuple[str, type]] = {
     "m": ("mass_kg", float),
     "x0": ("loc_x_mm", float),
     "y0": ("loc_y_mm", float),
+    "ms": ("in_plane_size_mm", float),
+    "ep": ("elements_per_ply", int),
+    "mode": ("input_mode", str),
 }
+
+# ``mode`` values in the URL; a link without one opens in Impact event mode.
+_URL_MODES: dict[str, str] = {"impact": "Impact event", "cscan": "C-scan inspection"}
 
 # Bounds of each numeric widget, so a URL value the widget would reject (and
 # Streamlit would silently replace by its minimum) is dropped and reported
@@ -292,6 +308,8 @@ _STATE_BOUNDS: dict[str, tuple[float, float]] = {
     "ply_thickness_mm": (0.01, 2.0),
     "mass_kg": (0.01, 100.0),
     "transverse_stress_ratio": (-1.0, 1.0),
+    "in_plane_size_mm": (0.5, 50.0),
+    "elements_per_ply": (1, 10),
 }
 
 # Allowed values of each choice widget.
@@ -305,6 +323,86 @@ _STATE_CHOICES: dict[str, list[str]] = {
 }
 
 _LOCATION_KEYS = ("loc_x_mm", "loc_y_mm")
+
+# The Export NCR form (session-state key -> default).
+_NCR_DEFAULTS: dict = {
+    "ncr_number": f"NCR-{date.today():%Y%m%d}-001",
+    "ncr_rev": "-",
+    "ncr_originator": "",
+    "ncr_date": date.today(),
+    "ncr_program": "",
+    "ncr_pn": "",
+    "ncr_part_name": "",
+    "ncr_serial": "",
+    "ncr_wo": "",
+    "ncr_qty": "1",
+    "ncr_station": "",
+    "ncr_found_during": "In-service / field inspection",
+    "ncr_nc_type": NC_TYPES[0],
+    "ncr_dims": "",
+    "ncr_desc": "",
+    "ncr_dent_thr": BVID_DENT_THRESHOLD_MM,
+}
+
+# Inputs that some runs do not render (see ``_keep_hidden_inputs``).
+_KEPT_INPUTS = (
+    *_EXPERT_DEFAULTS,
+    *_LOCATION_KEYS,
+    "energy_J",
+    "diameter_mm",
+    *_MESH_DEFAULTS,
+    *_NCR_DEFAULTS,
+)
+
+
+def _restore_hidden_inputs() -> None:
+    """Seed the inputs that have a default, and re-assign those that the
+    last run did not render, so that a widget which renders again starts
+    from its kept value (or from a preset's newer one)."""
+    ss = st.session_state
+    for key, default in {**_EXPERT_DEFAULTS, **_MESH_DEFAULTS, **_NCR_DEFAULTS}.items():
+        ss.setdefault(key, default)
+    for key in ss.get("_hidden_inputs", ()):
+        ss[key] = ss[key]
+
+
+def _keep_hidden_inputs() -> None:
+    """Keep the values of the ``_KEPT_INPUTS`` this run did not render; call
+    it after the last of their widgets.
+
+    Streamlit drops the session-state value of a keyed widget at the end of
+    a run that does not render it (Expert mode off, the other input mode or
+    tier, a sidebar error that hides the NCR form), unless the value is
+    assigned in that run. A rendered widget must be left alone: assigning
+    its value on every run would make the browser reset it to that value,
+    undoing an edit made while the page was still running. Streamlit
+    refuses the assignment for a widget the run has rendered, which tells
+    the two apart.
+    """
+    ss = st.session_state
+    hidden = []
+    for key in _KEPT_INPUTS:
+        if key not in ss:
+            continue
+        try:
+            ss[key] = ss[key]
+        except StreamlitAPIException:
+            continue
+        hidden.append(key)
+    ss["_hidden_inputs"] = hidden
+
+
+def _impact_location(Lx_mm: float, Ly_mm: float) -> tuple[float, float] | None:
+    """The impact point from the panel corner: the location inputs, kept on
+    the panel, with the middle of the panel for one that is not set. ``None``
+    (the library's panel centre) while *Centre of panel* is ticked."""
+    ss = st.session_state
+    if ss.get("loc_centre", True):
+        return None
+    return (
+        min(max(float(ss.get("loc_x_mm", Lx_mm / 2.0)), 0.0), float(Lx_mm)),
+        min(max(float(ss.get("loc_y_mm", Ly_mm / 2.0)), 0.0), float(Ly_mm)),
+    )
 
 
 def _coerce_layup_url(text: str) -> str:
@@ -336,7 +434,7 @@ def _apply_state_overrides(overrides: dict) -> list[str]:
     state_to_url = {state_key: url_key for url_key, (state_key, _) in _URL_TO_STATE.items()}
     type_map = {state_key: cast for (_, (state_key, cast)) in _URL_TO_STATE.items()}
     # widgets controlled only by presets (no URL key) — keep validation here.
-    extra_types = {"input_mode": str, "loc_centre": bool}
+    extra_types = {"loc_centre": bool}
     rejected: list[str] = []
 
     def _reject(key: str, value, reason: str) -> None:
@@ -361,7 +459,7 @@ def _apply_state_overrides(overrides: dict) -> list[str]:
             except (TypeError, ValueError):
                 _reject(key, value, "not a number" if cast is float else "invalid")
                 continue
-        if cast is float:
+        if cast in (int, float):
             if not math.isfinite(coerced):
                 _reject(key, value, "not finite")
                 continue
@@ -400,10 +498,14 @@ def _hydrate_from_url() -> None:
     for url_key, (state_key, _cast) in _URL_TO_STATE.items():
         if url_key in qp:
             overrides[state_key] = qp[url_key]
+    if "input_mode" in overrides:
+        # An unknown mode is left as it is, to be reported.
+        overrides["input_mode"] = _URL_MODES.get(overrides["input_mode"], overrides["input_mode"])
     if overrides:
         rejected = _apply_state_overrides(overrides)
         if rejected:
             st.session_state["_url_rejected"] = rejected
+    st.session_state["_url_needs_cscan"] = st.session_state.get("input_mode") == _URL_MODES["cscan"]
 
 
 def _hydrate_from_preset() -> None:
@@ -428,8 +530,9 @@ def _sync_query_params() -> None:
 
     The shareable subset (material, layup, panel and boundary, ply
     thickness, impact energy, impactor diameter / shape / mass, tier,
-    loading, the biaxial ratio ``tr`` when it is not 0, and the impact
-    location when it is not the panel centre) is
+    loading, the biaxial ratio ``tr`` when it is not 0, the impact
+    location when it is not the panel centre, the mesh for the fe3d tier,
+    and C-scan mode, without the scan) is
     encoded — short keys keep URLs under the ~2 kB safe ceiling. Values are
     stringified; Streamlit handles URL escaping for us.
     """
@@ -452,9 +555,15 @@ def _sync_query_params() -> None:
         tr = float(ss.get("transverse_stress_ratio", 0.0))
         if tr != 0:
             new_qp["tr"] = f"{tr:g}"
-        if not ss.get("loc_centre", True):
-            new_qp["x0"] = f"{float(ss.get('loc_x_mm', 0.0)):g}"
-            new_qp["y0"] = f"{float(ss.get('loc_y_mm', 0.0)):g}"
+        loc = _impact_location(float(ss.get("Lx_mm", 150.0)), float(ss.get("Ly_mm", 100.0)))
+        if loc is not None:
+            new_qp["x0"], new_qp["y0"] = f"{loc[0]:g}", f"{loc[1]:g}"
+        if new_qp["t"] == "fe3d":
+            for url_key in ("ms", "ep"):
+                state_key = _URL_TO_STATE[url_key][0]
+                new_qp[url_key] = f"{ss.get(state_key, _MESH_DEFAULTS[state_key]):g}"
+        if ss.get("input_mode") == _URL_MODES["cscan"]:
+            new_qp["mode"] = "cscan"
     except (TypeError, ValueError):
         return
     # Only write if the dict actually changes — avoids needless reruns.
@@ -590,7 +699,7 @@ def _onset_preview_cached(
         )
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            E_onset = onset_energy(lam, pan, impactor)
+            E_onset = onset_energy(lam, pan, impactor, location_xy_mm=loc_xy)
             dmg = impact_to_damage(ev, lam, pan)
         A_panel = Lx_mm * Ly_mm
         pct = 100.0 * dmg.projected_damage_area_mm2 / A_panel if A_panel else 0.0
@@ -838,14 +947,7 @@ if st.session_state.get("_url_rejected"):
         + "."
     )
 
-# Seed the expert-mode widgets, then re-assign each to itself: Streamlit
-# drops the session-state value of a keyed widget that is not rendered in a
-# run, and these widgets do not render outside Expert mode.
-for _k, _v in _EXPERT_DEFAULTS.items():
-    st.session_state.setdefault(_k, _v)
-for _k in (*_EXPERT_DEFAULTS, *_LOCATION_KEYS):
-    if _k in st.session_state:
-        st.session_state[_k] = st.session_state[_k]
+_restore_hidden_inputs()
 
 with st.sidebar:
     st.markdown("**Configuration preset**")
@@ -1094,12 +1196,7 @@ with st.sidebar:
             impactor_shape = st.session_state["impactor_shape"]
             mass_kg = float(st.session_state["mass_kg"])
         # None is the library's panel centre.
-        loc_xy: tuple[float, float] | None = None
-        if not st.session_state["loc_centre"]:
-            loc_xy = (
-                min(max(float(st.session_state.get("loc_x_mm", Lx_mm / 2.0)), 0.0), float(Lx_mm)),
-                min(max(float(st.session_state.get("loc_y_mm", Ly_mm / 2.0)), 0.0), float(Ly_mm)),
-            )
+        loc_xy = _impact_location(float(Lx_mm), float(Ly_mm))
         if loc_xy == (0.0, 0.0):
             # The library still reads (0, 0) as its deprecated centre
             # sentinel, so it must not get the corner (#171).
@@ -1261,14 +1358,14 @@ with st.sidebar:
     if tier == "fe3d":
         with st.expander("Mesh parameters (fe3d only)", expanded=expert_mode):
             elements_per_ply = st.number_input(
-                "Elements per ply", min_value=1, max_value=10, value=1, step=1
+                "Elements per ply", min_value=1, max_value=10, step=1, key="elements_per_ply"
             )
             in_plane_size_mm = st.number_input(
                 "In-plane size [mm]",
                 min_value=0.5,
                 max_value=50.0,
-                value=5.0,
                 step=0.5,
+                key="in_plane_size_mm",
                 help=(
                     "Target in-plane element edge length. Smaller values = "
                     "finer mesh, quadratically more elements, memory and "
@@ -1297,6 +1394,14 @@ with st.sidebar:
 # Runs once per script execution, after all widgets have committed their
 # values to ``st.session_state``.
 _sync_query_params()
+
+if st.session_state["_url_needs_cscan"] and input_mode == "C-scan inspection" and uploaded is None:
+    st.warning(
+        "This link opens a **C-scan** analysis, and a link cannot carry the scan. "
+        "Nothing has been run. Upload the same C-scan JSON in the sidebar to "
+        "reproduce the analysis, and set the dent-depth and fiber-break "
+        "overrides again if it used them."
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1491,10 +1596,17 @@ if run_clicked:
 
 payload = st.session_state.get("last_result")
 
-if payload is not None and config_dict is not None and config_dict != payload["config_dict"]:
+# Also with an incomplete sidebar (no config_dict): the results stay on the page.
+results_stale = payload is not None and config_dict != payload["config_dict"]
+refresh_hint = (
+    "Click **Run analysis** to refresh."
+    if config_dict is not None
+    else "Fix or complete the sidebar inputs, then click **Run analysis** to refresh."
+)
+if results_stale:
     st.warning(
         "Sidebar inputs changed since the last run — the results below are "
-        "stale. Click **Run analysis** to refresh."
+        f"stale. {refresh_hint}"
     )
 
 tabs = st.tabs(
@@ -1951,41 +2063,37 @@ with tabs[7]:
                 "Run an analysis to attach residual strength and a "
                 "disposition recommendation."
             )
+        elif results_stale:
+            st.warning(
+                "Sidebar inputs changed since the last run — this NCR still "
+                f"reports the last run's configuration and results. {refresh_hint}"
+            )
 
-        today = date.today()
         c1, c2, c3 = st.columns(3)
         with c1:
-            ncr_number = st.text_input(
-                "NCR number",
-                value=f"NCR-{today:%Y%m%d}-001",
-                key="ncr_number",
-            )
-            revision = st.text_input("Revision", value="-", key="ncr_rev")
-            originator = st.text_input("Originated by (engineer)", value="", key="ncr_originator")
-            ncr_date = st.date_input("Date", value=today, key="ncr_date")
+            ncr_number = st.text_input("NCR number", key="ncr_number")
+            revision = st.text_input("Revision", key="ncr_rev")
+            originator = st.text_input("Originated by (engineer)", key="ncr_originator")
+            ncr_date = st.date_input("Date", key="ncr_date")
         with c2:
-            program = st.text_input("Program / project", value="", key="ncr_program")
-            part_number = st.text_input("Part number", value="", key="ncr_pn")
-            part_name = st.text_input("Part name", value="", key="ncr_part_name")
-            serial_lot = st.text_input("Serial / lot", value="", key="ncr_serial")
+            program = st.text_input("Program / project", key="ncr_program")
+            part_number = st.text_input("Part number", key="ncr_pn")
+            part_name = st.text_input("Part name", key="ncr_part_name")
+            serial_lot = st.text_input("Serial / lot", key="ncr_serial")
         with c3:
-            work_order = st.text_input("Work order", value="", key="ncr_wo")
-            quantity = st.text_input("Quantity affected", value="1", key="ncr_qty")
-            station = st.text_input("Found at / station", value="", key="ncr_station")
-            found_during = st.selectbox(
-                "Found during", FOUND_DURING, index=3, key="ncr_found_during"
-            )
+            work_order = st.text_input("Work order", key="ncr_wo")
+            quantity = st.text_input("Quantity affected", key="ncr_qty")
+            station = st.text_input("Found at / station", key="ncr_station")
+            found_during = st.selectbox("Found during", FOUND_DURING, key="ncr_found_during")
 
-        nc_type = st.selectbox("Nonconformance type", NC_TYPES, index=0, key="ncr_nc_type")
+        nc_type = st.selectbox("Nonconformance type", NC_TYPES, key="ncr_nc_type")
         dimensions = st.text_input(
             "As-found dimensions / location",
-            value="",
             placeholder="e.g. 25 mm dia. dent, 0.4 mm deep, 120 mm from edge",
             key="ncr_dims",
         )
         description = st.text_area(
             "Nonconformance description",
-            value="",
             height=120,
             placeholder=(
                 "Describe what was found, how, and any inspection (visual, "
@@ -1997,7 +2105,6 @@ with tabs[7]:
             "BVID detectability threshold [mm]",
             min_value=0.05,
             max_value=5.0,
-            value=BVID_DENT_THRESHOLD_MM,
             step=0.05,
             help=(
                 "Residual dent depth above which damage is treated as "
@@ -2008,7 +2115,7 @@ with tabs[7]:
         )
 
         form = {
-            "ncr_number": ncr_number.strip() or f"NCR-{today:%Y%m%d}-001",
+            "ncr_number": ncr_number.strip() or _NCR_DEFAULTS["ncr_number"],
             "revision": revision.strip() or "-",
             "originator": originator.strip() or "—",
             "date": ncr_date.isoformat(),
@@ -2060,6 +2167,8 @@ with tabs[7]:
                 mime="application/json",
                 width="stretch",
             )
+
+_keep_hidden_inputs()
 
 
 # --- Animate tab ----------------------------------------------------------
