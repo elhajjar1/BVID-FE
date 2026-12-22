@@ -17,6 +17,7 @@ from PIL import Image
 
 from bvidfe import BvidAnalysis, ImpactEvent, MeshParams, PanelGeometry, load_cscan_json
 from bvidfe.citation import frame_credit
+from bvidfe.impact.mapping import NoInterfaceWarning
 from bvidfe.viz.anim import (
     AnimationSpec,
     encode_timeline,
@@ -249,7 +250,9 @@ def test_all_soutis_summary_and_caveats():
 def test_no_delamination_above_the_onset_is_not_called_undamaged():
     """A one-ply panel has a dent and no interface to delaminate."""
     cfg = small_config(layup_deg=[0], ply_thickness_mm=1.0)
-    t = tc.build_timeline(cfg, n_energies=3)
+    with pytest.warns(NoInterfaceWarning) as caught:
+        t = tc.build_timeline(cfg, n_energies=3)
+    assert len(caught) == 1  # once for the clip, not once per energy
     assert t.keyframes[-1].dent_mm > 0 and t.keyframes[-1].dpa_mm2 == 0
     _, texts = _render(t, 1.0)
     assert "No delamination in this sweep: every tier gives the pristine strength" in texts

@@ -40,8 +40,8 @@ Each returns a ``pandas.DataFrame`` with the swept input first
 ``tier_used`` and ``error`` (NaN on success). A failed point keeps
 ``n_delaminations = 0`` and ``tier_used = ""`` with NaN numbers. With
 ``csv_path`` the frame is also written as CSV (no index). Each impact
-warning category (``SmallMassQuasiStaticWarning``, ``DPACapClipWarning``) is
-shown at most once per sweep. The caller's warning filters apply to every
+warning category (``SmallMassQuasiStaticWarning``, ``NoInterfaceWarning``,
+``DPACapClipWarning``) is shown at most once per sweep. The caller's warning filters apply to every
 warning, as in ``BvidAnalysis.run``; under an ``"error"`` filter a point that
 warns is a failed point.
 
@@ -74,7 +74,11 @@ from bvidfe._types import _ON_ERROR_MODES, OnErrorMode
 from bvidfe._validation import require_choice
 from bvidfe.analysis import AnalysisConfig, AnalysisResults, BvidAnalysis
 from bvidfe.analysis.fe_tier import Fe3dBasisCache, fe3d_basis_cache
-from bvidfe.impact.mapping import DPACapClipWarning, SmallMassQuasiStaticWarning
+from bvidfe.impact.mapping import (
+    DPACapClipWarning,
+    NoInterfaceWarning,
+    SmallMassQuasiStaticWarning,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -88,16 +92,20 @@ _ProgressCallback = Union[
 ]
 
 
-_DEDUP_WARNING_CATEGORIES = (SmallMassQuasiStaticWarning, DPACapClipWarning)
+_DEDUP_WARNING_CATEGORIES = (
+    SmallMassQuasiStaticWarning,
+    NoInterfaceWarning,
+    DPACapClipWarning,
+)
 
 
 def _dedupe_impact_warnings() -> ContextManager[None]:
     """Emit each impact-mapping diagnostic at most once for the whole sweep.
 
-    ``impact_to_damage`` raises ``SmallMassQuasiStaticWarning`` /
-    ``DPACapClipWarning`` once per sweep point. Python's ``"once"`` /
+    ``impact_to_damage`` raises ``SmallMassQuasiStaticWarning``,
+    ``NoInterfaceWarning`` or ``DPACapClipWarning`` once per sweep point. Python's ``"once"`` /
     ``"default"`` filter actions key on the *message text*, which here
-    embeds per-point values (the predicted DPA, the mass ratio), so the
+    embeds per-point values (the energy, the predicted DPA), so the
     filter never recognises them as duplicates and the diagnostic floods
     stderr once per iteration. Dedupe by *category* explicitly instead.
     Other warnings (e.g. the ``on_error="warn"`` per-failure

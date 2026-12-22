@@ -24,6 +24,7 @@ from bvidfe import (
     load_cscan_json,
 )
 from bvidfe.citation import frame_credit
+from bvidfe.impact.mapping import NoInterfaceWarning
 from bvidfe.viz.anim import (
     AnimationSpec,
     encode_timeline,
@@ -283,9 +284,9 @@ def test_tai_and_biaxial_frames(kw, caveat):
 
 
 def test_no_delamination_above_the_onset_is_not_called_below_it():
-    tl = cai_ramp.build_timeline(
-        _cfg(layup_deg=[0], ply_thickness_mm=1.0, impact=ImpactEvent(energy_J=5.0))
-    )
+    cfg = _cfg(layup_deg=[0], ply_thickness_mm=1.0, impact=ImpactEvent(energy_J=5.0))
+    with pytest.warns(NoInterfaceWarning):
+        tl = cai_ramp.build_timeline(cfg)
     assert not tl.fields.damage.delaminations and onset_energy_J(tl.config) < 5.0
     _, texts = _render(tl, 1.0)
     assert any(s.startswith("Panel without delaminations, cut") for s in texts)

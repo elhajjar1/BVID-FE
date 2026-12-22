@@ -14,6 +14,7 @@ from matplotlib.text import Text
 from bvidfe import BvidAnalysis, ImpactEvent, PanelGeometry, load_cscan_json
 from bvidfe.citation import frame_credit, short_credit
 from bvidfe.damage.state import DamageState, DelaminationEllipse
+from bvidfe.impact.mapping import NoInterfaceWarning
 from bvidfe.viz.anim import frame as fr
 from bvidfe.viz.anim.scenes import damage_stack, energy_sweep
 from bvidfe.viz.anim.scenes._common import damage_region, onset_energy_J
@@ -242,7 +243,8 @@ def _one_ply(**kw):
 
 
 def test_no_delamination_above_the_onset_is_not_called_below_it():
-    tl = damage_stack.build_timeline(_one_ply())
+    with pytest.warns(NoInterfaceWarning):
+        tl = damage_stack.build_timeline(_one_ply())
     assert not tl.damage.delaminations and tl.damage.dent_depth_mm > 0
     assert tl.impact.energy_J > tl.onset_J
     _, texts = _render(tl, 0.8)

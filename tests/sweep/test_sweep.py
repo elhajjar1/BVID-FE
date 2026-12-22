@@ -8,7 +8,7 @@ from bvidfe.core.geometry import ImpactorGeometry, PanelGeometry
 from bvidfe.core.laminate import Laminate
 from bvidfe.core.material import MATERIAL_LIBRARY
 from bvidfe.damage.state import DamageState, DelaminationEllipse
-from bvidfe.impact.mapping import DPACapClipWarning, ImpactEvent
+from bvidfe.impact.mapping import DPACapClipWarning, ImpactEvent, NoInterfaceWarning
 from bvidfe.impact.olsson import onset_energy
 from bvidfe.sweep.parametric_sweep import (
     sweep_energies,
@@ -271,6 +271,14 @@ def test_sweep_dedupes_dpa_cap_warning_to_once_per_sweep():
     dpa_warnings = [w for w in caught if issubclass(w.category, DPACapClipWarning)]
     # Without per-category dedup this equals len(energies) (one per point).
     assert len(dpa_warnings) == 1
+
+
+def test_sweep_says_once_that_a_one_ply_layup_cannot_delaminate():
+    cfg = _base_impact_cfg(layup_deg=[0], ply_thickness_mm=2.0)
+    with pytest.warns(NoInterfaceWarning) as caught:
+        df = sweep_energies(cfg, energies_J=[10.0, 20.0, 30.0])
+    assert len(caught) == 1
+    assert (df["knockdown"] == 1.0).all()
 
 
 # --- Invalid sweep points honour on_error ---------------------------------
