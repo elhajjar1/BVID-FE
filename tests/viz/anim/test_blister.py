@@ -207,13 +207,14 @@ def test_a_snap_starts_a_new_run():
 
 def test_a_snapping_film_is_in_sight_throughout():
     """This film jumps between two shapes on its way to growth. Followed
-    across the jumps, it would be drawn 0.02 mm high at 0.54 mm deflection."""
+    across the jumps, it would be drawn 0.02 mm high at 0.54 mm deflection.
+    Which jumps the solver takes depends on round-off (two on Linux, one on
+    Windows), so they are not counted here; ``test_a_snap_starts_a_new_run``
+    has fixed ones."""
     t = blister.build_timeline(_ellipse_config(2, 25.0, 8.0, -45.0))
     for k in t.keyframes:
         assert k.w_max_mm == pytest.approx(np.abs(k.surface).max(), rel=0.02)
-    w = _overlaps(t.keyframes)
-    assert (np.abs(w) < 0.5).sum() >= 2  # the snaps
-    assert w.min() > -0.5  # and no flip
+    assert _overlaps(t.keyframes).min() > -0.5  # no flip
 
 
 def test_an_equibiaxial_film_is_in_sight_throughout():
