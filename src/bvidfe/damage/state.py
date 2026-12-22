@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import List, Tuple
 
 import numpy as np
-from shapely.geometry import Polygon
+from shapely.geometry import Polygon, box
 from shapely.ops import unary_union
 
 from bvidfe._validation import (
@@ -188,6 +188,19 @@ class DamageState:
             return 0.0
         polys = [_ellipse_polygon(e) for e in self.delaminations]
         return float(unary_union(polys).area)
+
+    def area_on_panel_mm2(self, Lx_mm: float, Ly_mm: float) -> float:
+        """The part of ``projected_damage_area_mm2`` that lies on the panel
+        ``0 <= x <= Lx_mm``, ``0 <= y <= Ly_mm`` (mm^2).
+
+        >>> d = DamageState([DelaminationEllipse(3, (0.0, 50.0), 20.0, 10.0, 0.0)])
+        >>> round(d.area_on_panel_mm2(150.0, 100.0))  # centred on the edge x = 0
+        314
+        """
+        if not self.delaminations:
+            return 0.0
+        polys = [_ellipse_polygon(e) for e in self.delaminations]
+        return float(unary_union(polys).intersection(box(0.0, 0.0, Lx_mm, Ly_mm)).area)
 
     def __repr__(self) -> str:
         return (

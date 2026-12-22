@@ -70,7 +70,9 @@ the panel area, with a `DPACapClipWarning`, and the delaminations are kept
 inside the impacted panel. On this panel no damage is predicted below
 the onset energy (0.84 J), the area then grows by about 110 mm² per joule;
 from about 107 J the footprint fills what the panel can hold (about
-11,500 mm², with a `UserWarning`), before the 12,000 mm² cap.
+11,500 mm², with a `UserWarning`), before the 12,000 mm² cap. A one-ply
+layup has no interface to delaminate, so it takes no damage at any energy
+(`NoInterfaceWarning`): give the laminate ply by ply.
 
 `ImpactorGeometry` defaults to the ASTM D7136 impactor (`diameter_mm=16.0`,
 `shape="hemispherical"`; also `"flat"` and `"conical"`), and `ImpactEvent`

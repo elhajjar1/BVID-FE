@@ -28,7 +28,12 @@ from bvidfe.core.geometry import ImpactorGeometry, PanelGeometry
 from bvidfe.core.laminate import Laminate
 from bvidfe.core.material import MATERIAL_LIBRARY
 from bvidfe.damage.state import DamageState, DelaminationEllipse
-from bvidfe.impact.mapping import DPACapClipWarning, ImpactEvent, impact_to_damage
+from bvidfe.impact.mapping import (
+    DPACapClipWarning,
+    ImpactEvent,
+    NoInterfaceWarning,
+    impact_to_damage,
+)
 
 NAN = float("nan")
 INF = float("inf")
@@ -356,12 +361,58 @@ def test_delamination_outside_panel_warns_and_is_recorded(centroid):
     assert any(w.startswith("DamageOutsidePanelWarning:") for w in r.warnings)
 
 
-@pytest.mark.parametrize("centroid", [(75.0, 50.0), (0.0, 0.0), (150.0, 100.0)])
+# The last two touch an edge and cross it by under 1% of the area.
+@pytest.mark.parametrize("centroid", [(75.0, 50.0), (10.0, 6.0), (140.2, 50.0)])
 def test_delamination_inside_panel_does_not_warn(centroid):
     with warnings.catch_warnings():
         warnings.simplefilter("error", DamageOutsidePanelWarning)
         r = BvidAnalysis(_damage_cfg(centroid)).run()
     assert r.warnings == []
+
+
+@pytest.mark.parametrize("centroid", [(0.0, 0.0), (150.0, 100.0)])
+def test_delamination_centred_on_a_corner_warns_of_its_area_only(centroid):
+    """The centroid is on the panel, three quarters of the footprint are not."""
+    with pytest.warns(DamageOutsidePanelWarning, match="47 of its 188 mm"):
+        r = BvidAnalysis(_damage_cfg(centroid)).run()
+    assert len(r.warnings) == 1 and "centroid outside" not in r.warnings[0]
+
+
+def test_damage_larger_than_the_panel_warns_and_keeps_the_dpa():
+    """A C-scan entered in the wrong unit used to pass silently (#213)."""
+    big = DamageState([DelaminationEllipse(3, (75.0, 50.0), 300.0, 300.0, 0.0)])
+    with pytest.warns(DamageOutsidePanelWarning, match="15000 of its 282385 mm"):
+        r = BvidAnalysis(_cfg(impact=None, damage=big)).run()
+    assert r.dpa_mm2 == big.projected_damage_area_mm2
+
+
+def test_impact_window_larger_than_the_tested_panel_warns_when_damage_leaves_it():
+    kw = dict(panel=PanelGeometry(80.0, 50.0), impact_panel=PanelGeometry(300.0, 300.0))
+    with pytest.warns(DamageOutsidePanelWarning, match="past the edges of the 80 x 50 mm"):
+        r = BvidAnalysis(_cfg(impact=ImpactEvent(60.0), **kw)).run()
+    assert r.dpa_mm2 > 80.0 * 50.0
+    # The larger window alone says nothing: here the damage stays on the panel.
+    assert BvidAnalysis(_cfg(impact=ImpactEvent(10.0), **kw)).run().warnings == []
+
+
+# ------------------------------------------------------------- one-ply layups
+
+
+@pytest.mark.parametrize("energy_J", [30.0, 500.0])
+def test_impact_on_a_one_ply_layup_warns_that_it_takes_no_damage(energy_J):
+    """[0] at 2.4 mm reported full strength at any energy, silently (#213)."""
+    cfg = _cfg(layup_deg=[0], ply_thickness_mm=2.4, impact=ImpactEvent(energy_J))
+    with pytest.warns(NoInterfaceWarning, match="single 2.4 mm ply"):
+        r = BvidAnalysis(cfg).run()
+    assert len(r.warnings) == 1 and r.dpa_mm2 == 0.0  # no "DPA clipped" beside it
+
+
+def test_one_ply_layup_is_quiet_where_no_damage_is_right():
+    below_onset = _cfg(layup_deg=[0], ply_thickness_mm=2.4, impact=ImpactEvent(0.01))
+    undamaged = _cfg(layup_deg=[0], ply_thickness_mm=2.4, impact=None, damage=DamageState())
+    two_plies = _cfg(layup_deg=[0, 0], ply_thickness_mm=1.2)
+    for cfg in (below_onset, undamaged, two_plies):
+        assert BvidAnalysis(cfg).run().warnings == []
 
 
 # ------------------------------------------- one-shot iterators, NumPy values
