@@ -450,6 +450,47 @@ def test_basis_cache_keys_on_loading_and_damage(solve_count):
     assert solve_count["n"] == 4 + 4 + 2
 
 
+def test_basis_cache_tells_ellipses_of_one_count_apart():
+    """States with the same number of delaminations, dent and core but
+    different ellipses each get their own solve (issue #207: the key was
+    ``repr(damage)``, which leaves the ellipses out, so the second state
+    returned the first one's result). One field changes at a time, by less
+    than the ellipse's own rounded ``repr`` shows in the last two."""
+    ell = DelaminationEllipse(3, (30.0, 20.0), 10.0, 6.0, 0.0)
+    states = [
+        DamageState([replace(ell, **change)])
+        for change in (
+            {},
+            {"interface_index": 2},
+            {"centroid_mm": (15.0, 20.0)},
+            {"major_mm": 14.0},
+            {"minor_mm": 9.0},
+            {"orientation_deg": 90.0},
+            {"major_mm": 10.04},
+            {"orientation_deg": 0.4},
+        )
+    ]
+    cfg = _cfg("compression")
+    lam = _lam(cfg)
+
+    def solve(damage):
+        """(first-ply failure stress, secant modulus)"""
+        return fe_tier._fe3d_cai_first_ply_failure_and_modulus(
+            replace(cfg, damage=damage), damage, lam, math.inf
+        )
+
+    uncached = [solve(d) for d in states]
+    with fe_tier.fe3d_basis_cache(max_entries=len(states)) as cache:
+        cached = [solve(d) for d in states]
+        assert len(cache) == len(states)
+        # The same contents in another object are still a hit.
+        solve(DamageState([replace(ell)]))
+        assert len(cache) == len(states)
+    np.testing.assert_allclose(cached, uncached, rtol=1e-12)
+    # The states are far enough apart for a wrong hit to show.
+    assert len({round(s, 3) for s, _ in uncached}) >= 4
+
+
 # --- slow: the design probe's 5 mm table and an h-refinement check ----------------
 
 

@@ -71,7 +71,7 @@ import sys
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 from typing import Iterator, List, Optional
 
 import numpy as np
@@ -1108,7 +1108,9 @@ def _fe3d_basis(
             repr(lam.material),
             repr(lam.layup_deg),
             repr(lam.ply_thicknesses_mm),
-            repr(damage),
+            # Not repr(damage), which gives the number of delaminations but
+            # not the ellipses (issue #207).
+            repr(astuple(damage)),
             tension,
             strain_sign,
             strain_cap,
