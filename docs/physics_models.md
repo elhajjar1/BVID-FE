@@ -38,7 +38,7 @@ The damage zone as a whole (every ply under the projected delamination footprint
 
 #### TAI fibre-damage hole and fibre-break core
 
-In tension the broken fibres under the impactor are the closed-form tiers' equivalent hole (`tai_hole_radius_mm`, 1–4 mm across at BVID energies), too small for the mesh, so its Whitney-Nuismer knockdown is applied as a stress concentration to the elements under it. The optional fiber-break core under the impact site (`fiber_break_eta`, off in every preset, or `DamageState.fiber_break_radius_mm`) reduces in-plane stiffness the same way; in tension its broken fibres are part of the hole, whose radius is at least the core's, and a core smaller than an element (none at 5 mm below a 3.5 mm radius) is reported in `AnalysisResults.warnings`.
+In tension the broken fibres under the impactor are the closed-form tiers' equivalent hole (`tai_hole_radius_mm`, 1–4 mm across at BVID energies), too small for the mesh, so its Whitney-Nuismer knockdown is applied as a stress concentration to the elements under it. The optional fiber-break core under the impact site (`fiber_break_eta`, off in every preset, or `DamageState.fiber_break_radius_mm`) reduces in-plane stiffness the same way, on top of the damage zone (the factors multiply); in tension its broken fibres are part of the hole, whose radius is at least the core's, and a core smaller than an element (none at 5 mm below a 3.5 mm radius) is reported in `AnalysisResults.warnings`.
 
 #### Failure
 
@@ -794,7 +794,20 @@ release):
 - The optional fibre-break core (elements whose centre is within
   `fiber_break_radius_mm` of any delamination centroid; off in every
   preset) gets both factors: out-of-plane ×0.05 and in-plane
-  ×`DAMAGE_FIBER_BREAK_INPLANE_FACTOR` (0.30). Its broken fibres are not a
+  ×`DAMAGE_FIBER_BREAK_INPLANE_FACTOR` (0.30, not calibrated). The
+  in-plane factor multiplies the zone's, `1 − d = (1 − d_zone)(1 − d_core)`:
+  the zone's loss (matrix cracks, delaminated plies without lateral
+  support) and the broken fibres are separate damage modes, and the fibres
+  that are left still have the zone's loss. Until issue #206 it replaced
+  the zone's, and a core at 0.30 in a zone at 0.13 was stiffer than its
+  surroundings: with a 15 mm radius delamination at every interface of an
+  8-ply QI IM7/8552 100 × 60 mm panel (5 mm mesh) an 8 mm core raised the
+  CAI knockdown from 0.298 to 0.384; it now lowers it to 0.201. The
+  smaller of the two factors would leave such a core without any effect.
+  A damage state without delaminations gives its core no position: it is
+  then at the panel centre, where an impact with no location lands and
+  where the closed-form tiers' finite-width correction puts the hole. Its
+  broken fibres are not a
   third, fibre-direction softening in tension: they are the hole below,
   whose radius is at least the core's (issue #164). The impact mapping
   sets the core radius to `fiber_break_eta · √(E − fiber_break_E_threshold)`,
@@ -905,7 +918,11 @@ the simply supported `Lx × Ly` rectangle with the full laminate's D,
 D16 and D26 included, times the panel boundary factor 1.9 for
 `clamped` and 0.5 for `free`; 12.20 MPa on the canonical 200 × 150 mm
 8-ply QI IM7/8552 panel, 3.0% below the Navier value 12.58 MPa that
-ignores D16 and D26, and equal to Navier on cross-ply laminates) and
+ignores D16 and D26, and equal to Navier on symmetric cross-ply
+laminates; for an unsymmetric laminate D is reduced for the
+bending-extension coupling to `D* = D − B A⁻¹ B`, issue #210, which takes
+a [0₄/90₄] 150 × 100 mm panel from 34.35 to 15.34 N/mm, the coupled
+Navier value) and
 sublaminate buckling (the clamped ellipse above) at
 the interface with the largest delamination area × distance to the farther
 laminate surface (`find_critical_interface`), which need not be
@@ -1084,7 +1101,7 @@ gives a knockdown of exactly 1.0 in every tier, and fe3d runs its solve
 twice. In numbers:
 
 - For **CAI**, `semi_analytical ≤ empirical` always (the growth stress only lowers the residual). `fe3d` divides by its own undamaged strength, which is below σ₀ (8-ply QI IM7/8552, 150×100 mm, 5 mm mesh: 599.3 vs 601.3 MPa in compression, 494.5 vs 753.2 MPa in tension; fe3d is first-ply failure, which CLT puts at 601.3 and 502.5 MPa). Only the first-ply failure is scaled by that ratio: where the delamination growth stress governs, `fe3d` gives the same strength as `semi_analytical`'s growth bound (issue #166).
-- For **energy-scaling studies**, prefer `empirical` (Soutis scales with DPA). `fe3d` CAI also falls with damage area, through its softened damage zone (16-ply QI: 0.418/0.299/0.259 at 5/15/30 J, against empirical 0.651/0.417/0.322), but its damage-zone stiffness is fitted to only three CAI coupons; fe3d TAI follows the closed-form TAI (see [Limitations](#limitations)). The delamination growth stress changes little with delamination size once the sublaminate buckles well below it, so where it governs the knockdown is flatter in energy. It governs `semi_analytical` mainly just above the onset energy: on a 16-ply [0/45/-45/90]s × 2 IM7/8552 200×150 mm panel at 5–10 J (0.555/0.505 against empirical 0.738/0.505; at 15/20 J the Soutis bound governs, 0.428/0.382), on 8-ply QI 150×100 mm panels at 2–5 J (0.514 against 0.546 at 5 J) and on 8-ply cross-ply 150×100 mm panels at 2–4 J (0.543 against 0.578 at 4 J; Soutis from 5 J). On 16-ply [0/45/-45/90]4 and 24-ply [0/45/-45/90]6 IM7/8552 150×100 mm panels the Soutis bound governs from the onset energy (16-ply at 5 J: 0.651; 24-ply at 10 J: 0.538). Before the clamped-ellipse sublaminate (issue #132) growth also governed the cross-ply panel to 15 J (0.424/0.389/0.394 at 5/10/15 J), the 16-ply QI panel at 5 J (0.557) and the 24-ply one at 10 J (0.512).
+- For **energy-scaling studies**, prefer `empirical` (Soutis scales with DPA). `fe3d` CAI also falls with damage area, through its softened damage zone (16-ply QI: 0.418/0.299/0.259 at 5/15/30 J, against empirical 0.651/0.417/0.322), but its damage-zone stiffness is fitted to only three CAI coupons; fe3d TAI follows the closed-form TAI (see [Limitations](#limitations)). The delamination growth stress changes little with delamination size once the sublaminate buckles well below it, so where it governs the knockdown is flatter in energy. It governs `semi_analytical` only just above the onset energy: on a 16-ply [0/45/-45/90]s × 2 IM7/8552 200×150 mm panel at about 5.3–7.3 J (0.610 against empirical 0.649 at 6 J; the Soutis bound governs at 5 J, 0.738, and at 10/15/20 J, 0.505/0.428/0.382), on 8-ply QI 150×100 mm panels at about 1.2–4 J (0.589 against empirical 0.625 at 3 J; Soutis at 5 J, 0.546) and on 8-ply cross-ply [0/90]2s 150×100 mm panels at about 1.2–1.7 J (0.729 against empirical 0.744 at 1.5 J; Soutis at 4 J, 0.578). On 16-ply [0/45/-45/90]4 and 24-ply [0/45/-45/90]6 IM7/8552 150×100 mm panels the Soutis bound governs from the onset energy (16-ply at 5 J: 0.651; 24-ply at 10 J: 0.538). Before the clamped-ellipse sublaminate (issue #132) growth also governed the cross-ply panel to 15 J (0.424/0.389/0.394 at 5/10/15 J), the 16-ply QI panel at 5 J (0.557) and the 24-ply one at 10 J (0.512).
 - A few silent fallbacks affect interpretation:
     - `fe3d` CAI ignores whole-panel buckling (CAI fixtures carry anti-buckling guides). A slender panel without guides can buckle well below the reported residual; the panel buckling stress is recorded in `AnalysisResults.notes`.
     - DPA is globally capped at 80% of panel area (`src/bvidfe/impact/mapping.py`); above this damage threshold all three tiers saturate. The delaminations are also kept inside the impacted panel; on a 150×100 mm IM7/8552 panel that holds the area at about 11,500 mm² from about 110 J on symmetric quasi-isotropic laminates (with a `UserWarning`), before the cap.
@@ -1754,9 +1771,12 @@ rows equal the runs one by one with four solves for five ratios.
     made the 8-ply QI 15 J knockdown 0.912 against 0.714 without one
     (closed form 0.727 / 0.771). Now the hole covers the core and the
     meshed core no longer softens the fibres as well (the same broken
-    fibres would count twice): 0.671 for the 1.5 mm core, 0.524 / 0.484
+    fibres would count twice): 0.671 for the 1.5 mm core, 0.524 / 0.468
     for 3 / 4 mm cores (closed form 0.567 / 0.513; the 4 mm core is
     meshed, four columns, and the hole's notch sits on those elements).
+    A core without delaminations is a hole at the panel centre (issue #206;
+    fe3d used to report full strength): with a 6 mm core on 150 × 100 mm
+    fe3d gives 0.432, the closed form 0.452.
     Use the closed-form tiers for TAI design values.
 - **The `fe3d` first-ply failure length scale is fixed, not fitted.** The
   failure index is averaged over a 2.5 mm disk
@@ -1879,7 +1899,7 @@ rows equal the runs one by one with four solves for five ratios.
 
 The "Damage Severity" tab in the Streamlit app is **not** a simple count of damaged interfaces, nor is it a continuous physical damage variable (e.g. a Kachanov-style scalar). It is a through-thickness accumulation of the per-element stiffness-reduction metric used by the `fe3d` mesh:
 
-1. Each hex element in the damaged mesh carries an **out-of-plane** stiffness factor `damage_factor`: `1.0` if pristine, or `DAMAGE_OOP_FACTOR ≈ 0.05` if it is intersected by a delamination interface inside an ellipse footprint, or sits inside the fiber-break core. (Every element in a column under a delamination footprint also carries a reduced **in-plane** factor `in_plane_damage_factor`, the material's `fe3d_zone_inplane_factor` (default `DAMAGE_ZONE_INPLANE_FACTOR` = 0.13; 0.21 for AS4/8552), weighted by the fraction of its area inside the footprint where it straddles the edge, and fiber-break-core elements `DAMAGE_FIBER_BREAK_INPLANE_FACTOR = 0.30`.) The out-of-plane and fiber-break factors are **categorical per element** (geometric overlap tests in `bvidfe.analysis.fe_mesh.build_fe_mesh`), not a continuum damage variable.
+1. Each hex element in the damaged mesh carries an **out-of-plane** stiffness factor `damage_factor`: `1.0` if pristine, or `DAMAGE_OOP_FACTOR ≈ 0.05` if it is intersected by a delamination interface inside an ellipse footprint, or sits inside the fiber-break core. (Every element in a column under a delamination footprint also carries a reduced **in-plane** factor `in_plane_damage_factor`, the material's `fe3d_zone_inplane_factor` (default `DAMAGE_ZONE_INPLANE_FACTOR` = 0.13; 0.21 for AS4/8552), weighted by the fraction of its area inside the footprint where it straddles the edge, and multiplied by `DAMAGE_FIBER_BREAK_INPLANE_FACTOR = 0.30` in fiber-break-core elements.) The out-of-plane and fiber-break factors are **categorical per element** (geometric overlap tests in `bvidfe.analysis.fe_mesh.build_fe_mesh`), not a continuum damage variable.
 2. The heatmap metric is `1 − damage_factor` (the OOP factor) — `0.0` for pristine, `0.95` for fully delaminated.
 3. For each in-plane column `(x, y)` the metric is **summed over the through-thickness elements** to produce the heatmap value (see the "Damage Severity" tab in `app.py`).
 

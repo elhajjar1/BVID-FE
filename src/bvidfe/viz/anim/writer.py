@@ -7,6 +7,7 @@ its reduced-size frames until it saves.
 
 from __future__ import annotations
 
+import math
 import os
 import shutil
 import time
@@ -14,7 +15,7 @@ import warnings
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, Final, Iterator, Optional, Union
+from typing import Any, Callable, Dict, Final, Iterator, List, Optional, Union
 
 import matplotlib as mpl
 from matplotlib.animation import FFMpegWriter, PillowWriter
@@ -34,6 +35,10 @@ _INSTALL_HINT = (
 
 
 GIF_COLOURS = 160  # palette size of a GIF preview
+
+# The files of a PNG sequence, and only those: preview_frames writes its
+# stills as frame_t0.50.png, maybe into the same folder.
+_SEQUENCE_GLOB = "frame_" + "[0-9]" * 5 + ".png"
 
 
 class FFmpegNotFoundError(RuntimeError):
@@ -131,10 +136,22 @@ class RenderResult:
 
     @property
     def size_bytes(self) -> int:
-        """File size, or the total of the PNG files of a sequence."""
+        """File size, or the total of the frames of a PNG sequence."""
         if self.path.is_dir():
-            return sum(f.stat().st_size for f in self.path.glob("*.png"))
+            return sum(f.stat().st_size for f in self.path.glob(_SEQUENCE_GLOB))
         return self.path.stat().st_size
+
+
+def gif_delays_ms(n_frames: int, fps: int) -> List[int]:
+    """How long each GIF frame shows, in ms. A GIF counts in whole 1/100 s,
+    so the frame times ``i / fps`` are rounded to that and the delays are
+    their differences: the clip lasts ``n_frames / fps`` to within 5 ms.
+
+    >>> gif_delays_ms(6, 30)
+    [30, 40, 30, 30, 40, 30]
+    """
+    ends = [math.floor(100 * i / fps + 0.5) for i in range(n_frames + 1)]
+    return [10 * (b - a) for a, b in zip(ends, ends[1:])]
 
 
 class _SharedPaletteGifWriter(PillowWriter):
@@ -178,7 +195,7 @@ class _SharedPaletteGifWriter(PillowWriter):
             self.outfile,
             save_all=True,
             append_images=out[1:],
-            duration=int(1000 / self.fps),
+            duration=gif_delays_ms(n, self.fps),
             loop=0,
             optimize=False,
             transparency=clear,
@@ -193,15 +210,18 @@ class _PngSequenceWriter:
         self.fig, self.directory, self.dpi = fig, directory, dpi
         self.count = 0
         directory.mkdir(parents=True, exist_ok=True)
-        for old in directory.glob("frame_*.png"):
+        for old in directory.glob(_SEQUENCE_GLOB):
             old.unlink()
 
     def grab_frame(self) -> None:
-        self.fig.savefig(
-            self.directory / f"frame_{self.count:05d}.png",
-            dpi=self.dpi,
-            facecolor=self.fig.get_facecolor(),
-        )
+        # A user's savefig.bbox = "tight" would crop the frame.
+        rc: Dict[Any, Any] = {"savefig.bbox": None}
+        with mpl.rc_context(rc):
+            self.fig.savefig(
+                self.directory / f"frame_{self.count:05d}.png",
+                dpi=self.dpi,
+                facecolor=self.fig.get_facecolor(),
+            )
         self.count += 1
 
 

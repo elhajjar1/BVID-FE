@@ -1,5 +1,5 @@
-"""Helpers shared by the scenes: the impact point, the onset energy and the
-region of the panel a view frames."""
+"""Helpers shared by the scenes: the impact point, the delaminations' shared
+centre, the onset energy and the region of the panel a view frames."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from bvidfe.analysis.bvid import _resolve_material
 from bvidfe.analysis.config import AnalysisConfig
 from bvidfe.core.geometry import PanelGeometry
 from bvidfe.core.laminate import Laminate
-from bvidfe.damage.state import DelaminationEllipse
+from bvidfe.damage.state import DamageState, DelaminationEllipse
 from bvidfe.impact.olsson import onset_energy
 
 Box = Tuple[float, float, float, float]  # x0, y0, x1, y1 in mm
@@ -40,6 +40,22 @@ def impact_point(cfg: AnalysisConfig) -> Tuple[float, float]:
     pan = cfg.impact_panel or cfg.panel
     x, y = cfg.impact.location_xy_mm or (pan.Lx_mm / 2, pan.Ly_mm / 2)
     return x + (cfg.panel.Lx_mm - pan.Lx_mm) / 2, y + (cfg.panel.Ly_mm - pan.Ly_mm) / 2
+
+
+def shared_centre(damage: DamageState) -> Optional[Tuple[float, float]]:
+    """The centre every delamination of ``damage`` shares, or ``None`` when
+    they have several or there is none."""
+    centres = {d.centroid_mm for d in damage.delaminations}
+    return next(iter(centres)) if len(centres) == 1 else None
+
+
+def below_onset(cfg: Optional[AnalysisConfig], onset_J: Optional[float]) -> bool:
+    """Whether ``cfg``'s impact is at or below its damage onset energy
+    ``onset_J``. No delamination does not mean that: a one-ply panel has no
+    interface to delaminate, and a C-scan has no impact energy."""
+    if cfg is None or cfg.impact is None or onset_J is None:
+        return False
+    return cfg.impact.energy_J <= onset_J
 
 
 def damage_region(

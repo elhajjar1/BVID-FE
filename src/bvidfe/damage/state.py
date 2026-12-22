@@ -8,10 +8,16 @@ from dataclasses import dataclass, field
 from typing import List, Tuple
 
 import numpy as np
-from shapely.geometry import Polygon
+from shapely.geometry import Polygon, box
 from shapely.ops import unary_union
 
-from bvidfe._validation import require_finite, require_non_negative, require_positive, require_xy
+from bvidfe._validation import (
+    require_finite,
+    require_non_negative,
+    require_positive,
+    require_xy,
+    store_builtin_numbers,
+)
 
 
 def _ellipse_polygon(e: "DelaminationEllipse", n_pts: int = 72) -> Polygon:
@@ -93,6 +99,7 @@ class DelaminationEllipse:
         except ValueError as exc:
             raise ValueError(f"ellipse semi-axes must be positive and finite: {exc}") from exc
         require_finite(self.orientation_deg, "orientation_deg")
+        store_builtin_numbers(self, "interface_index", "major_mm", "minor_mm", "orientation_deg")
 
     @property
     def area_mm2(self) -> float:
@@ -126,13 +133,16 @@ class DamageState:
     Attributes
     ----------
     delaminations : list of DelaminationEllipse
-        The delaminations; empty for an undamaged panel.
+        The delaminations; empty for an undamaged panel. Any iterable is
+        accepted and stored as a new list.
     dent_depth_mm : float
         Residual dent depth on the impact face (mm). Stored and reported;
         no tier's strength uses it.
     fiber_break_radius_mm : float
         Radius (mm) of the fibre-break core; fe3d softens the elements
-        within it of any delamination centroid. ``0`` disables it.
+        within it of any delamination centroid (of the panel centre
+        without delaminations), and in tension it is the minimum radius
+        of every tier's fibre-damage hole. ``0`` disables it.
 
     ``projected_damage_area_mm2`` (the DPA) is the area of the union of the
     footprints, each drawn as a 72-sided polygon (about 0.1% below the
@@ -152,6 +162,7 @@ class DamageState:
     def __post_init__(self) -> None:
         require_non_negative(self.dent_depth_mm, "dent_depth_mm")
         require_non_negative(self.fiber_break_radius_mm, "fiber_break_radius_mm")
+        store_builtin_numbers(self, "dent_depth_mm", "fiber_break_radius_mm")
         # A bare ellipse (not in a list) or any other non-iterable used to
         # escape as ``TypeError: ... is not iterable`` (#168).
         if isinstance(self.delaminations, (DelaminationEllipse, str, bytes)) or not hasattr(
@@ -161,6 +172,9 @@ class DamageState:
                 "delaminations must be a list of DelaminationEllipse "
                 f"(got {type(self.delaminations).__name__})"
             )
+        # A list of its own: a generator or filter() would be used up by the
+        # loop below and leave the panel undamaged (#212).
+        self.delaminations = list(self.delaminations)
         for i, e in enumerate(self.delaminations):
             if not isinstance(e, DelaminationEllipse):
                 raise ValueError(
@@ -174,6 +188,19 @@ class DamageState:
             return 0.0
         polys = [_ellipse_polygon(e) for e in self.delaminations]
         return float(unary_union(polys).area)
+
+    def area_on_panel_mm2(self, Lx_mm: float, Ly_mm: float) -> float:
+        """The part of ``projected_damage_area_mm2`` that lies on the panel
+        ``0 <= x <= Lx_mm``, ``0 <= y <= Ly_mm`` (mm^2).
+
+        >>> d = DamageState([DelaminationEllipse(3, (0.0, 50.0), 20.0, 10.0, 0.0)])
+        >>> round(d.area_on_panel_mm2(150.0, 100.0))  # centred on the edge x = 0
+        314
+        """
+        if not self.delaminations:
+            return 0.0
+        polys = [_ellipse_polygon(e) for e in self.delaminations]
+        return float(unary_union(polys).intersection(box(0.0, 0.0, Lx_mm, Ly_mm)).area)
 
     def __repr__(self) -> str:
         return (

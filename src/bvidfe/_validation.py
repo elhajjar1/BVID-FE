@@ -45,6 +45,24 @@ def require_non_negative(value: Any, name: str) -> float:
     return f
 
 
+def builtin_number(value: Any) -> Any:
+    """A validated real number as a plain ``int`` or ``float``: those are
+    returned as given, a NumPy scalar (``df["E"].iloc[i]``), which ``json``
+    cannot write, becomes the built-in number of the same kind."""
+    if type(value) in (int, float):
+        return value
+    return int(value) if isinstance(value, numbers.Integral) else float(value)
+
+
+def store_builtin_numbers(obj: Any, *names: str) -> None:
+    """Replace the validated number in each field *names* of *obj* by its
+    :func:`builtin_number`; ``None`` is kept."""
+    for name in names:
+        value = getattr(obj, name)
+        if value is not None:
+            setattr(obj, name, builtin_number(value))
+
+
 def require_choice(value: Any, allowed: Iterable[str], name: str) -> None:
     """Raise ``ValueError`` unless *value* is one of the strings *allowed*.
 
@@ -61,7 +79,7 @@ def require_choice(value: Any, allowed: Iterable[str], name: str) -> None:
 
 def require_xy(value: Any, name: str) -> tuple:
     """A pair of finite numbers, returned as a tuple (lists from JSON are
-    accepted). The element objects are kept as given."""
+    accepted), as plain ``int`` / ``float`` (:func:`builtin_number`)."""
     if isinstance(value, (str, bytes)):
         raise ValueError(f"{name} must be an (x, y) pair of numbers (got {value!r})")
     try:
@@ -72,7 +90,7 @@ def require_xy(value: Any, name: str) -> tuple:
         raise ValueError(f"{name} must be an (x, y) pair of numbers (got {value!r})")
     require_finite(pair[0], f"{name}[0]")
     require_finite(pair[1], f"{name}[1]")
-    return pair
+    return (builtin_number(pair[0]), builtin_number(pair[1]))
 
 
 def dataclass_kwargs(cls: Any, data: Any, name: str) -> dict:

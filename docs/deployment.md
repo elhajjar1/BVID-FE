@@ -35,7 +35,7 @@ encoding needs ffmpeg, which `requirements.txt` provides through
     - **App URL:** pick a sub-domain (e.g. `bvidfe.streamlit.app`)
 4. In **Advanced settings** set Python to **3.11**. It satisfies
    `pyproject.toml`'s `requires-python = ">=3.10"`, is in the CI test
-   matrix (3.10–3.12), and is the version the CI validation job uses.
+   matrix (3.10–3.14), and is the version the CI validation job uses.
 5. Click **Deploy**.
 
 Streamlit Cloud then clones the repo, installs the apt packages listed
@@ -80,6 +80,13 @@ Implications for BVID-FE:
   and 0.5 GB at 2.5 mm, but the direct-solver fallback needs ~1.3 GB at
   2.5 mm. If you allow fe3d in the cloud, keep `elements_per_ply = 1` and
   `in_plane_size_mm >= 5` (the app's defaults).
+- The closed-form tiers (**empirical**, **semi_analytical**) solve no FE
+  problem, but the app builds a mesh to draw in the 3D Damage and Damage
+  Severity tabs. It is capped at 40,000 elements (`DISPLAY_MAX_ELEMENTS` in
+  `app.py`): a larger panel is drawn with larger elements, and the tab says
+  so. The app then peaks at about 0.35 GB on a large panel and 0.5 GB once
+  a session has filled the result cache (8 runs), against 0.3 GB for a run
+  on the default panel.
 - The **Animate** tab renders on the same CPU. Drawing a 1080p frame
   takes about 0.2–0.3 s on one core (300 frames for the default 10 s clip,
   so about 1–1.5 min, plus the model run: about 60 empirical analyses for
@@ -99,7 +106,7 @@ Implications for BVID-FE:
 | App boots but `import bvidfe` fails | `app.py` adds `src/` to `sys.path`, so check that `src/bvidfe/` is on the deployed branch, and that `pip install -e .` works locally. |
 | Plots don't render | Make sure `matplotlib.use("Agg")` is called before any `pyplot` import. `app.py` already does this. |
 | Slow first run | Expected — numpy/scipy/shapely wheels are ~100 MB combined. Subsequent runs are cached. |
-| Out of memory on large fe3d run | Increase `in_plane_size_mm`, keep `elements_per_ply = 1`, or switch to the empirical / semi_analytical tier. |
+| Out of memory on large fe3d run | Increase `in_plane_size_mm`, keep `elements_per_ply = 1`, or switch to the empirical / semi_analytical tier, whose display mesh is capped. |
 | `FE3DSizeError` or "exceeding the safe cap" | The mesh exceeds `BVIDFE_FE3D_MAX_DOF` (default 150,000). Coarsen the mesh — Streamlit Cloud doesn't have the headroom to raise this cap. |
 | Animate: "MP4 rendering needs ffmpeg" | Keep `packages.txt` (apt `ffmpeg`) at the repository root, or `imageio-ffmpeg` in `requirements.txt`; locally, `pip install "bvidfe[anim]"` or install ffmpeg. The preview stills work without it. |
 
@@ -109,6 +116,3 @@ Implications for BVID-FE:
   deploy time; see Streamlit's documentation for changing it later.
 - Configure a custom domain in Streamlit Cloud's settings.
 - Add Streamlit secrets via the Manage panel if the app later needs API keys.
-- CI already imports `app.py` on every push (`tests/test_streamlit_app.py`);
-  a fuller smoke test could click **Run analysis** through
-  `streamlit.testing.v1.AppTest`.

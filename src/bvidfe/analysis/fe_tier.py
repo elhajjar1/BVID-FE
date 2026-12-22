@@ -71,7 +71,7 @@ import sys
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 from typing import Iterator, List, Optional
 
 import numpy as np
@@ -1108,7 +1108,9 @@ def _fe3d_basis(
             repr(lam.material),
             repr(lam.layup_deg),
             repr(lam.ply_thicknesses_mm),
-            repr(damage),
+            # Not repr(damage), which gives the number of delaminations but
+            # not the ellipses (issue #207).
+            repr(astuple(damage)),
             tension,
             strain_sign,
             strain_cap,
@@ -1455,13 +1457,13 @@ def tai_fibre_damage_hole(
     The radius is at least ``damage.fiber_break_radius_mm``, so a measured
     fibre-break core (a C-scan file) is covered by the hole whatever the
     mesh; the meshed core does not soften the fibres as well
-    (``fe_mesh.apply_damage``, issue #164). ``None`` without
-    delaminations. On a biaxial config (``cfg.transverse_stress_ratio !=
+    (``fe_mesh.apply_damage``, issue #164). A core without delaminations
+    is a hole too (at the panel centre,
+    ``fe_mesh.fibre_damage_hole_elements``; issue #206); ``None`` for an
+    undamaged state. On a biaxial config (``cfg.transverse_stress_ratio !=
     0``) the knockdown is multiplied by the Lekhnitskii factor ``F(beta)``
     of the empirical tier (``fibre_damage_tai`` with the ratio), so the
     notch is ``1 / (k_h F)``: the same law, no new constant."""
-    if not damage.delaminations:
-        return None
     width = cfg.panel.Ly_mm
     R = tai_hole_radius_mm(lam.material, damage, width)
     if R <= 0:

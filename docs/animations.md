@@ -132,6 +132,10 @@ The intro drops the plies into place one by one, from the back face up;
 then the camera orbits 360°. `--no-intro` leaves the intro out, for an orbit
 that loops. With `--cscan FILE` the stack shows a measured damage state
 instead of the impact model's (a C-scan has no impactor, so none is drawn).
+Its dent is drawn at the centre the delaminations share; when they have
+several, or there is none, the frame says that the dent is not drawn. A
+fibre-break core is drawn on the back face where fe3d places it: at every
+delamination's centre, or at the panel's when there is none.
 
 ## fe3d load ramp
 
@@ -237,7 +241,9 @@ What the frame shows:
   printed factor; the plan is to scale. The colour is the height, light
   where the film is flat. The dashed outline is the delamination front,
   where the film stays clamped; the part the blister hides is not drawn.
-  It turns red when the delamination grows.
+  It turns red when the delamination grows. A film on the back face is
+  seen from behind, where an ellipse at 30° appears at −30°; the title
+  says so.
 - **Left, below**: a section through the centre along the axis that
   grows: the film lifting off the rest of the laminate, at true scale
   unless the axis label says otherwise.
@@ -276,14 +282,14 @@ bvidfe-animate tier-comparison --material IM7/8552 \
 
 The preview above is that MP4, re-encoded smaller for the web with
 `ffmpeg -i tier_comparison.mp4 -c:v libx264 -crf 26 -preset veryslow -tune animation -pix_fmt yuv420p -movflags +faststart -an docs/animations/tier_comparison.mp4`.
-The model part takes about 17 s for the closed-form tiers on this 8-ply
-panel (10 s on the 16-ply one), plus about 4 s per fe3d point at 5 mm
+The model part takes about 20 s for the closed-form tiers on this 8-ply
+panel (11 s on the 16-ply one), plus about 4 s per fe3d point at 5 mm
 (9 s on the 16-ply panel).
 
 The three tiers bound the residual strength by different mechanisms:
 
 - `empirical`: the Soutis bound on the projected damage area (in
-  tension, the fibre-damage hole);
+  tension, the fibre-damage hole, from the damage width across the load);
 - `semi_analytical`: the lower of that bound and the stress at which the
   weakest delamination grows (the buckled film reaching `G_c`, see
   [Delamination blister](#delamination-blister));
@@ -293,10 +299,11 @@ The three tiers bound the residual strength by different mechanisms:
 The clip draws them against the impact energy in that order: the
 empirical bound, the growth stress, the fe3d points (with
 `--fe3d-points N`, at the energies `energy-max × k / N`), then the
-`semi_analytical` tier as the lower of the first two. On this panel
-delamination growth governs just above the onset and the Soutis bound
-from 4.0 J on. On the 16-ply `[0/45/-45/90]4` the Soutis bound governs at
-every energy, so `semi_analytical` equals `empirical` there.
+`semi_analytical` tier as the lower of the first two. On this panel the
+Soutis bound governs just above the onset (0.84 J), delamination growth
+from 1.18 J, and the Soutis bound again from 4.0 J on. On the 16-ply
+`[0/45/-45/90]4` the Soutis bound governs at every energy, so
+`semi_analytical` equals `empirical` there.
 
 What the frame shows:
 
@@ -315,12 +322,16 @@ The keyframes are one `empirical` run and one growth solve per energy:
 `--n-energies` (default 32) from half the onset energy to `--energy-max`
 (default `--energy`; when that is not more than 5% above the onset, there
 is little damage to compare, so 4 × the onset energy, and the command
-says so), plus the onset. fe3d points that would all fall at or below the
-onset are refused with an error, not left out silently. `semi_analytical` is exactly the
-lower of the two, as `run()` computes it. The crossovers and the energy at
-which the dent reaches the threshold are refined by bisection, so every
-number printed is a model output. A C-scan has no energy to sweep; the
-fe3d mesh options apply to the fe3d points.
+says so), plus the onset and the energies solved to find each crossover.
+fe3d points that would all fall at or below the onset are refused with an
+error, not left out silently. `semi_analytical` is exactly the lower of
+the two, as `run()` computes it. The crossovers and the energy at which
+the dent reaches the threshold are refined by bisection, so every number
+printed is a model output. A crossover is looked for between neighbouring
+energies (from the onset on) that different mechanisms govern, so two
+crossovers inside one step are missed: on this panel, `--energy-max 6`
+also finds the Soutis bound governing from 1.63 to 1.68 J. A C-scan has
+no energy to sweep; the fe3d mesh options apply to the fe3d points.
 
 ## Biaxial envelope
 
@@ -434,7 +445,7 @@ says how to install it; the stills work regardless.
 |---|---|---|
 | `--out PATH` | `energy_sweep.mp4`, `damage_stack.mp4`, `cai_ramp.mp4`, `blister.mp4`, `tier_comparison.mp4`, `biaxial_envelope.mp4` | Output file. A PNG sequence goes into `<stem>_frames/` (or `PATH` itself when it has no suffix) |
 | `--format` | `mp4` | `mp4`, `gif` (a preview), `png` (one file per frame) or `auto` (MP4 if ffmpeg is found, else PNG) |
-| `--fps N` | 30 (GIF 12) | Frames per second |
+| `--fps N` | 30 (GIF 12) | Frames per second, at most 120 (GIF 50) |
 | `--duration S` | 10 | Clip length in seconds |
 | `--width`, `--height` | 1920 × 1080 (GIF 640 × 360) | Frame size: 16:9, even. Give one, and the other follows |
 | `--preview` | off | Write three stills (t = 0, 0.5 and 1) as `<stem>_t0.00.png` ... instead of the clip |
@@ -511,7 +522,9 @@ and still-preview functions.
   kept, and the clip stops where growth starts: nothing after it is
   modelled.
 - **Below the onset energy** the plan view says "below damage onset
-  (x.x J)", and so does the stack when there is no delamination.
+  (x.x J)", and so does the stack. Above it, a panel that cannot
+  delaminate (a single ply) is labelled "no delamination": it still has a
+  dent.
 - **Biaxial loads** (`--transverse-stress-ratio`, β ≠ 0, and the whole
   biaxial envelope) carry "experimental, not validated" on every frame,
   and TAI "not validated".

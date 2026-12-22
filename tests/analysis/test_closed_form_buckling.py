@@ -113,6 +113,59 @@ def test_panel_boundary_factor_is_kept():
     assert panel_buckling_load(lam, 150.0, 100.0, "free") == pytest.approx(0.5 * ss, rel=1e-12)
 
 
+def _coupled_navier(lam, a, b, beta=0.0):
+    """Navier SSSS N_cr of an unsymmetric cross-ply from the coupled
+    (u, v, w) equations: u, v and w as cos-sin, sin-cos and sin-sin waves
+    satisfy them exactly with B11, B22 (and B12, B66) kept, under the
+    compression N (1, beta). Minimised over m, n."""
+    A, B, D = lam.abd_matrices()
+    best = math.inf
+    for m in range(1, 20):
+        for n in range(1, 20):
+            p, q = m * math.pi / a, n * math.pi / b
+            C_ww = D[0, 0] * p**4 + 2 * (D[0, 1] + 2 * D[2, 2]) * (p * q) ** 2 + D[1, 1] * q**4
+            C_uv = np.array(
+                [
+                    [A[0, 0] * p**2 + A[2, 2] * q**2, (A[0, 1] + A[2, 2]) * p * q],
+                    [(A[0, 1] + A[2, 2]) * p * q, A[1, 1] * q**2 + A[2, 2] * p**2],
+                ]
+            )
+            c_w = -np.array(
+                [
+                    B[0, 0] * p**3 + (B[0, 1] + 2 * B[2, 2]) * p * q**2,
+                    B[1, 1] * q**3 + (B[0, 1] + 2 * B[2, 2]) * p**2 * q,
+                ]
+            )
+            stiffness = C_ww - c_w @ np.linalg.solve(C_uv, c_w)
+            best = min(best, stiffness / (p**2 + beta * q**2))
+    return best
+
+
+@pytest.mark.parametrize("a, b", [(150.0, 100.0), (100.0, 150.0), (300.0, 50.0)])
+@pytest.mark.parametrize("beta", [0.0, 0.5, 1.0])
+@pytest.mark.parametrize("layup", [[0] * 4 + [90] * 4, [0, 90] * 4, [0, 0, 90, 90] * 2])
+def test_unsymmetric_panel_load_is_the_coupled_navier_value(layup, beta, a, b):
+    """#210: the panel load keeps the bending-extension coupling. The D
+    matrix alone gives 34.35 N/mm for a 150 x 100 mm [0_4/90_4] panel, 2.2
+    times the coupled value (15.34)."""
+    lam = Laminate(_IM7, layup, 0.152)
+    coupled = _coupled_navier(lam, a, b, beta)
+    N_cr = panel_buckling_load(lam, a, b, transverse_stress_ratio=beta)
+    assert N_cr == pytest.approx(coupled, rel=1e-3)
+    assert N_cr <= coupled * (1.0 + 1e-6)
+    if layup == [0] * 4 + [90] * 4 and beta == 0.0 and (a, b) == (150.0, 100.0):
+        assert N_cr == pytest.approx(15.34, abs=0.01)
+
+
+@pytest.mark.parametrize(
+    "layup", [_QI8, _CP8, [45, -45, -45, 45], [45, 0, -45, 90, 90, -45, 0, 45]]
+)
+def test_symmetric_panel_load_is_unchanged_by_the_coupling_term(layup):
+    """B = 0: the panel load is the D matrix's, to the last bit."""
+    lam = Laminate(_IM7, layup, 0.152)
+    assert panel_buckling_load(lam, 150.0, 100.0) == _ssss_ritz_N_cr(_D(layup), 150.0, 100.0)
+
+
 # --- clamped ellipse ---
 
 

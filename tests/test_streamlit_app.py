@@ -221,7 +221,7 @@ def test_invalid_impact_event_shows_error_not_exception(_no_stats, monkeypatch) 
 def test_state_bounds_match_widget_bounds(monkeypatch) -> None:
     """``_STATE_BOUNDS`` must reject exactly what each widget would."""
     app_module = _import_app(monkeypatch)
-    at = _app_test()
+    at = _app_test({"t": "fe3d"})  # the tier that shows the mesh inputs
     at.toggle(key="expert_mode").set_value(True).run()
     _no_exception(at)
     for key, (lo, hi) in app_module._STATE_BOUNDS.items():
@@ -331,7 +331,7 @@ def test_presets_reset_expert_values(monkeypatch) -> None:
     for name, preset in app_module.PRESETS.items():
         if name == app_module.PRESET_CUSTOM:
             continue
-        for k, v in app_module._EXPERT_DEFAULTS.items():
+        for k, v in {**app_module._EXPERT_DEFAULTS, **app_module._MESH_DEFAULTS}.items():
             assert preset[k] == v, (name, k)
 
 
@@ -1044,3 +1044,482 @@ def test_animate_tier_comparison_needs_impact_mode(_no_stats) -> None:
     at.radio(key="input_mode").set_value("C-scan inspection").run()
     at = _anim_scene(at, "Strength by tier, and the mechanism that sets it")
     assert not [b for b in at.button if b.label == "Preview stills"]
+
+
+# ---------------------------------------------------------------------------
+# C-scan mode: a scan that does not fit the layup (#214)
+# ---------------------------------------------------------------------------
+
+
+def _cscan(interface_index: int = 3) -> dict:
+    """A valid C-scan file: one 20 x 12 mm (semi-axes) delamination."""
+    from bvidfe.damage.io import damage_state_to_dict
+    from bvidfe.damage.state import DamageState, DelaminationEllipse
+
+    ellipse = DelaminationEllipse(interface_index, (75.0, 50.0), 20.0, 12.0, 45.0)
+    return damage_state_to_dict(DamageState([ellipse], dent_depth_mm=0.2))
+
+
+def _upload_cscan(at, scan: dict):
+    """Switch to C-scan mode (if it is not on) and upload ``scan``."""
+    from streamlit.testing.v1 import AppTest
+
+    if not hasattr(AppTest, "file_uploader"):
+        pytest.skip("this Streamlit's AppTest cannot upload a file")
+    if at.radio(key="input_mode").value != "C-scan inspection":
+        at.radio(key="input_mode").set_value("C-scan inspection").run()
+    content = json.dumps(scan).encode()
+    return at.file_uploader[0].set_value(("scan.json", content, "application/json")).run()
+
+
+def test_cscan_outside_the_layup_is_an_error_not_a_traceback(_no_stats) -> None:
+    """A valid scan of a thicker part, uploaded before the layup is edited,
+    used to turn the page into a ``ValueError`` traceback: the config was
+    built unguarded for the Export NCR tab, and Export NCR and Animate did
+    not render. It is a sidebar error, and the run is blocked."""
+    at = _upload_cscan(_app_test(), _cscan(interface_index=12))
+    _no_exception(at)
+    (err,) = [e.value for e in at.sidebar.error]
+    assert "interface_index 12 is outside the 8-ply layup" in err
+    # Every tab renders, Animate (the last one) too.
+    assert any(r.key == "anim_scene" for r in at.radio)
+    at = _run_analysis(at)
+    _no_exception(at)
+    assert at.session_state["last_result"] is None
+    assert any("Configuration is incomplete" in e.value for e in at.error)
+
+    # The same scan runs once the layup has that interface.
+    at.text_area(key="layup_text").set_value(", ".join(["0, 45, -45, 90, 90, -45, 45, 0"] * 2))
+    at = _run_analysis(at)
+    _no_exception(at)
+    assert not at.error, [e.value for e in at.error]
+    (delam,) = at.session_state["last_result"]["config"].damage.delaminations
+    assert delam.interface_index == 12
+
+
+# ---------------------------------------------------------------------------
+# Onset preview, hidden inputs, stale banner and share links (#215)
+# ---------------------------------------------------------------------------
+
+FE3D_PRESET = "FE3D detailed (T800/epoxy, 15 J, coarse mesh)"
+
+
+def _reopen_link(at):
+    """A fresh session on the URL that ``at`` shows."""
+    query = {k: v if isinstance(v, str) else v[0] for k, v in at.query_params.items()}
+    return _app_test(query)
+
+
+def _knockdown(at) -> float:
+    return at.session_state["last_result"]["result_dict"]["knockdown"]
+
+
+def _set_layup(at, text: str):
+    return at.text_area(key="layup_text").set_value(text).run()
+
+
+def test_onset_preview_uses_the_impact_location(_no_stats) -> None:
+    """The preview gave the onset energy of a centre impact beside the
+    damage area of the off-centre one: 0.84 J at (10, 10) on the default
+    panel, where the run's is 0.43 J."""
+    from bvidfe.core.geometry import ImpactorGeometry, PanelGeometry
+    from bvidfe.core.laminate import Laminate
+    from bvidfe.core.material import MATERIAL_LIBRARY
+    from bvidfe.impact.olsson import onset_energy
+
+    args = (
+        Laminate(MATERIAL_LIBRARY["IM7/8552"], [0, 45, -45, 90, 90, -45, 45, 0], 0.152),
+        PanelGeometry(150.0, 100.0),
+        ImpactorGeometry(diameter_mm=16.0),
+    )
+    corner = onset_energy(*args, location_xy_mm=(10.0, 10.0))
+    centre = onset_energy(*args)
+    assert corner < 0.6 * centre
+    for query, expected in (({"x0": "10", "y0": "10"}, corner), ({}, centre)):
+        at = _app_test(query)
+        _no_exception(at)
+        (preview,) = [i.value for i in at.info if i.value.startswith("E_onset")]
+        assert preview.startswith(f"E_onset ≈ **{expected:.2f} J**")
+
+
+def test_impact_inputs_survive_cscan_mode(_no_stats) -> None:
+    """12 J and 25 mm used to come back as 30 J and 16 mm."""
+    at = _app_test()
+    at.number_input(key="energy_J").set_value(12.0).run()
+    at.number_input(key="diameter_mm").set_value(25.0).run()
+    at.radio(key="input_mode").set_value("C-scan inspection").run()
+    at.radio(key="loading").set_value("tension").run()  # a second run without them
+    at.radio(key="input_mode").set_value("Impact event").run()
+    _no_exception(at)
+    for key, value in (("energy_J", 12.0), ("diameter_mm", 25.0)):
+        widget = at.number_input(key=key)
+        assert widget.value == value
+        # The browser is told too; it would show the widget's default.
+        assert widget.proto.set_value and widget.proto.value == value
+
+
+def test_mesh_inputs_survive_a_tier_change(_no_stats) -> None:
+    at = _app_test({"t": "fe3d"})
+    at.number_input(key="in_plane_size_mm").set_value(10.0).run()
+    at.number_input(key="elements_per_ply").set_value(2).run()
+    at.selectbox(key="tier").set_value("empirical").run()
+    at.selectbox(key="tier").set_value("fe3d").run()
+    _no_exception(at)
+    assert at.number_input(key="in_plane_size_mm").value == 10.0
+    assert at.number_input(key="elements_per_ply").value == 2
+
+
+def test_an_input_edited_after_it_was_hidden_keeps_the_edit(_no_stats) -> None:
+    """Hide, show, edit, hide, show: the last edit, not the value the input
+    had when it was first kept (nor its seed)."""
+    at = _app_test()
+    for size in (10.0, 20.0):
+        at.selectbox(key="tier").set_value("fe3d").run()
+        at.number_input(key="in_plane_size_mm").set_value(size).run()
+        at.selectbox(key="tier").set_value("empirical").run()
+        at.selectbox(key="tier").set_value("fe3d").run()
+        assert at.number_input(key="in_plane_size_mm").value == size
+        at.selectbox(key="tier").set_value("empirical").run()
+
+
+def test_ncr_form_survives_a_layup_typo(_no_stats) -> None:
+    """The form is not rendered while the sidebar is invalid and no analysis
+    is attached; what was typed in it was lost with it."""
+    from datetime import date
+
+    typed = {
+        "ncr_number": "NCR-7",
+        "ncr_rev": "C",
+        "ncr_originator": "A. Engineer",
+        "ncr_program": "Wing-Box-X",
+        "ncr_pn": "PN-12345",
+        "ncr_part_name": "Lower skin",
+        "ncr_serial": "SN-1",
+        "ncr_wo": "WO-2",
+        "ncr_qty": "3",
+        "ncr_station": "Bay 4",
+        "ncr_dims": "25 mm dent",
+    }
+    at = _app_test()
+    for key, value in typed.items():
+        at.text_input(key=key).set_value(value)
+    at.text_area(key="ncr_desc").set_value("Tool drop.")
+    at.date_input(key="ncr_date").set_value(date(2026, 3, 4))
+    at.selectbox(key="ncr_found_during").set_value("Final inspection")
+    at.selectbox(key="ncr_nc_type").set_value("Porosity / voids")
+    at.number_input(key="ncr_dent_thr").set_value(0.5)
+    at.run()
+    at = _set_layup(at, "0, 45, x")
+    assert not [t for t in at.text_input if t.key == "ncr_pn"]  # the form is hidden
+    at = _set_layup(at, "0, 45, -45, 90, 90, -45, 45, 0")
+    _no_exception(at)
+    for key, value in typed.items():
+        assert at.text_input(key=key).value == value, key
+    assert at.text_area(key="ncr_desc").value == "Tool drop."
+    assert at.date_input(key="ncr_date").value == date(2026, 3, 4)
+    assert at.selectbox(key="ncr_found_during").value == "Final inspection"
+    assert at.selectbox(key="ncr_nc_type").value == "Porosity / voids"
+    assert at.number_input(key="ncr_dent_thr").value == 0.5
+
+
+def test_ncr_form_defaults(_no_stats, monkeypatch) -> None:
+    """The defaults of the form, which are now seeded in session state."""
+    from datetime import date
+
+    app_module = _import_app(monkeypatch)
+    at = _app_test()
+    today = date.today()
+    assert at.text_input(key="ncr_number").value == f"NCR-{today:%Y%m%d}-001"
+    assert at.text_input(key="ncr_rev").value == "-"
+    assert at.text_input(key="ncr_qty").value == "1"
+    assert at.text_input(key="ncr_pn").value == ""
+    assert at.date_input(key="ncr_date").value == today
+    assert at.selectbox(key="ncr_found_during").value == "In-service / field inspection"
+    assert at.selectbox(key="ncr_nc_type").value == "Impact damage (BVID/VID)"
+    assert at.number_input(key="ncr_dent_thr").value == app_module.BVID_DENT_THRESHOLD_MM
+
+
+def test_a_rendered_input_is_not_written_back(_no_stats) -> None:
+    """Keeping the hidden inputs must not assign the visible ones on every
+    run: Streamlit then tells the browser to reset the widget to that value
+    (``set_value``), over an edit made while the page was still running."""
+    at = _app_test({"t": "fe3d"})
+    at.toggle(key="expert_mode").set_value(True).run()
+    at.number_input(key="energy_J").set_value(12.0).run()
+    for key in ("energy_J", "diameter_mm", "mass_kg", "in_plane_size_mm", "ncr_dent_thr"):
+        assert at.number_input(key=key).proto.set_value is False, key
+    assert at.text_input(key="ncr_pn").proto.set_value is False
+
+
+def test_a_preset_still_resets_the_kept_inputs(_no_stats) -> None:
+    """Kept values must not win over a preset, whether their widgets are
+    visible or hidden when it is chosen; the NCR form is not a preset's."""
+    at = _app_test({"t": "fe3d"})
+    at.number_input(key="in_plane_size_mm").set_value(10.0).run()
+    at.number_input(key="elements_per_ply").set_value(2).run()
+    at.number_input(key="energy_J").set_value(12.0).run()
+    at.number_input(key="diameter_mm").set_value(25.0).run()
+    at.text_input(key="ncr_pn").set_value("PN-1").run()
+    at.selectbox(key="tier").set_value("empirical").run()
+    at.radio(key="input_mode").set_value("C-scan inspection").run()
+    at.selectbox(key="preset_choice").set_value(FE3D_PRESET).run()
+    _no_exception(at)
+    assert at.radio(key="input_mode").value == "Impact event"
+    assert at.number_input(key="energy_J").value == 15.0
+    assert at.number_input(key="diameter_mm").value == 16.0
+    assert at.number_input(key="in_plane_size_mm").value == 5.0
+    assert at.number_input(key="elements_per_ply").value == 1
+    assert at.text_input(key="ncr_pn").value == "PN-1"
+
+
+@pytest.mark.parametrize("change", ["Lx", "layup typo", "C-scan mode"])
+def test_stale_banner_shows_while_old_results_are_on_the_page(_no_stats, change) -> None:
+    """The banner went away when the sidebar became invalid, while the old
+    knockdown and both NCR downloads stayed. The NCR tab repeats it."""
+    at = _run_analysis(_app_test({"E": "12"}))
+    assert not any("stale" in w.value or "this NCR still" in w.value for w in at.warning)
+    if change == "Lx":
+        at.number_input(key="Lx_mm").set_value(200.0).run()
+    elif change == "layup typo":
+        at = _set_layup(at, "0, 45, x")
+    else:
+        at.radio(key="input_mode").set_value("C-scan inspection").run()
+    _no_exception(at)
+    assert any(m.label == "Knockdown" for m in at.metric)  # still on the page
+    (banner,) = [w.value for w in at.warning if "results below are stale" in w.value]
+    (ncr,) = [w.value for w in at.warning if "this NCR still reports the last run" in w.value]
+    for text in (banner, ncr):
+        assert ("Fix or complete the sidebar inputs" in text) is (change != "Lx")
+
+
+def test_cscan_link_asks_for_the_scan(_no_stats) -> None:
+    """A link copied from a C-scan run reopened as a 30 J impact. It opens
+    in C-scan mode, says that the scan has to be uploaded, runs nothing,
+    and reproduces the analysis once it is."""
+    first = _run_analysis(_upload_cscan(_app_test({"ld": "tension"}), _cscan()))
+    _no_exception(first)
+    assert first.query_params["mode"] in ("cscan", ["cscan"])
+
+    at = _reopen_link(first)
+    _no_exception(at)
+    assert at.radio(key="input_mode").value == "C-scan inspection"
+    assert any("a link cannot carry the scan" in w.value for w in at.warning)
+    at = _run_analysis(at)
+    _no_exception(at)
+    assert at.session_state["last_result"] is None
+    assert any("Configuration is incomplete" in e.value for e in at.error)
+
+    at = _upload_cscan(at, _cscan())
+    assert not any("a link cannot carry the scan" in w.value for w in at.warning)
+    at = _run_analysis(at)
+    _no_exception(at)
+    assert at.session_state["last_result"]["config"] == first.session_state["last_result"]["config"]
+    assert _knockdown(at) == _knockdown(first)
+
+
+def test_choosing_cscan_mode_by_hand_does_not_mention_a_link(_no_stats) -> None:
+    at = _app_test()
+    assert "mode" not in at.query_params
+    at.radio(key="input_mode").set_value("C-scan inspection").run()
+    assert "mode" in at.query_params
+    assert not any("a link cannot carry the scan" in w.value for w in at.warning)
+
+
+def test_unknown_url_mode_is_reported(_no_stats) -> None:
+    at = _app_test({"mode": "xray"})
+    _no_exception(at)
+    assert any("mode=xray (unknown option)" in w.value for w in at.warning)
+    assert at.radio(key="input_mode").value == "Impact event"
+
+
+def test_fe3d_link_carries_the_mesh(_no_stats) -> None:
+    at = _app_test({"t": "fe3d"})
+    at.number_input(key="in_plane_size_mm").set_value(12.5).run()
+    at.number_input(key="elements_per_ply").set_value(2).run()
+    at = _reopen_link(at)
+    _no_exception(at)
+    assert not [w.value for w in at.warning if "shared link" in w.value]
+    assert at.number_input(key="in_plane_size_mm").value == 12.5
+    assert at.number_input(key="elements_per_ply").value == 2
+    # The closed-form tiers have no mesh to share.
+    at.selectbox(key="tier").set_value("empirical").run()
+    assert "ms" not in at.query_params and "ep" not in at.query_params
+
+
+@pytest.mark.parametrize("query", [{"ms": "0.1"}, {"ep": "0"}, {"ep": "1.5"}, {"ep": "x"}])
+def test_url_mesh_out_of_range_is_dropped(_no_stats, query) -> None:
+    at = _app_test({"t": "fe3d", **query})
+    _no_exception(at)
+    ((key, value),) = query.items()
+    assert any(f"{key}={value}" in w.value for w in at.warning), [w.value for w in at.warning]
+    assert at.number_input(key="in_plane_size_mm").value == 5.0
+    assert at.number_input(key="elements_per_ply").value == 1
+
+
+@pytest.mark.parametrize("query, used", [({"x0": "40"}, (40, 50)), ({"y0": "30"}, (75, 30))])
+def test_link_with_one_coordinate_reopens_at_the_same_point(_no_stats, query, used) -> None:
+    """``?x0=40`` ran at (40, 50) but rewrote the link to ``x0=40&y0=0``,
+    which reopened on the panel edge and failed."""
+    first = _run_analysis(_app_test(query))
+    _no_exception(first)
+    assert first.session_state["last_result"]["config"].impact.location_xy_mm == used
+    at = _run_analysis(_reopen_link(first))
+    _no_exception(at)
+    assert not at.error, [e.value for e in at.error]
+    assert at.session_state["last_result"]["config"].impact.location_xy_mm == used
+    assert _knockdown(at) == _knockdown(first)
+
+
+def test_a_link_from_before_the_new_parameters_opens_the_same_analysis(_no_stats) -> None:
+    """The parameters an fe3d link had before ``mode``, ``ms`` and ``ep``."""
+    query = {
+        "mat": "AS4/8552",
+        "lay": "0, 90, 90, 0",
+        "lx": "80",
+        "ly": "60",
+        "E": "7",
+        "d": "20",
+        "t": "fe3d",
+        "ld": "tension",
+        "tp": "0.188",
+        "bc": "clamped",
+        "sh": "flat",
+        "m": "2.5",
+        "tr": "0.25",
+        "x0": "30",
+        "y0": "20",
+    }
+    at = _app_test(query)
+    _no_exception(at)
+    assert not [w.value for w in at.warning if "link" in w.value]
+    for k, v in query.items():
+        assert at.query_params[k] in (v, [v]), k
+    assert at.radio(key="input_mode").value == "Impact event"
+    assert (at.query_params["ms"], at.query_params["ep"]) in (("5", "1"), (["5"], ["1"]))
+    assert at.number_input(key="in_plane_size_mm").value == 5.0
+
+
+# ---------------------------------------------------------------------------
+# The display mesh of the closed-form tiers is capped (#216)
+# ---------------------------------------------------------------------------
+
+
+def _coarse_notes(at) -> list[str]:
+    return [i.value for i in at.info if i.value.startswith("Drawn on a coarsened mesh")]
+
+
+def _large_panel_query(side_mm: int, energy_J: float) -> dict:
+    layup = ", ".join(["45, 0, -45, 90"] * 3 + ["90, -45, 0, 45"] * 3)
+    return {"lx": str(side_mm), "ly": str(side_mm), "lay": layup, "E": str(energy_J)}
+
+
+def test_large_panel_is_drawn_on_a_capped_mesh_and_the_tabs_say_so(_no_stats) -> None:
+    """A closed-form run built the 5 mm display mesh whatever the panel:
+    153,600 elements here, and 2.5 GB on a 1000 x 1000 mm panel."""
+    from bvidfe.analysis import BvidAnalysis
+
+    at = _run_analysis(_app_test(_large_panel_query(400, 25)))
+    _no_exception(at)
+    payload = at.session_state["last_result"]
+    assert 20_000 < payload["mesh"].n_elements <= 40_000
+    assert (payload["mesh"].damage_factors < 1.0).any()  # the damage still shows
+    size = payload["mesh_config"].mesh.in_plane_size_mm
+    notes = _coarse_notes(at)
+    assert len(notes) == 2  # 3D Damage and Damage Severity
+    for note in notes:
+        assert f"{size:g} mm elements in-plane" in note and "153,600" in note
+        assert "can be missing" in note
+    # Only the drawing changes.
+    assert _knockdown(at) == BvidAnalysis(payload["config"]).run().knockdown
+
+
+def test_a_coarse_mesh_that_shows_no_delamination_says_so(_no_stats) -> None:
+    at = _run_analysis(_upload_cscan(_app_test(_large_panel_query(2000, 25)), _cscan()))
+    _no_exception(at)
+    payload = at.session_state["last_result"]
+    assert payload["damage"].delaminations
+    assert (payload["mesh"].damage_factors == 1.0).all()
+    notes = _coarse_notes(at)
+    assert len(notes) == 2 and all("too small to show" in note for note in notes)
+
+
+def test_default_panel_display_mesh_is_unchanged(_no_stats) -> None:
+    import dataclasses
+
+    import numpy as np
+
+    from bvidfe.analysis import MeshParams
+    from bvidfe.analysis.fe_mesh import build_fe_mesh
+
+    at = _run_analysis(_app_test())
+    _no_exception(at)
+    payload = at.session_state["last_result"]
+    assert payload["mesh_config"].mesh == MeshParams()
+    expected = build_fe_mesh(
+        dataclasses.replace(payload["config"], mesh=MeshParams()), payload["damage"]
+    )
+    assert expected.n_elements == 4800
+    for name in ("node_coords", "element_connectivity", "damage_factors"):
+        np.testing.assert_array_equal(getattr(payload["mesh"], name), getattr(expected, name))
+    assert not _coarse_notes(at)
+
+
+def test_display_mesh_params(monkeypatch) -> None:
+    """The cap holds at the largest inputs the page takes, and an fe3d run
+    is drawn on the mesh it was solved on, whatever its size."""
+    from dataclasses import replace
+
+    from bvidfe.analysis import AnalysisConfig, MeshParams
+    from bvidfe.analysis.fe_mesh import estimate_fe_mesh_size
+    from bvidfe.core.geometry import PanelGeometry
+    from bvidfe.impact.mapping import ImpactEvent
+
+    app_module = _import_app(monkeypatch)
+    cap = app_module.DISPLAY_MAX_ELEMENTS
+    assert cap == 40_000 and app_module.MAX_PLIES < cap
+    for n_plies in (1, 24, app_module.MAX_PLIES):
+        cfg = AnalysisConfig(
+            material="IM7/8552",
+            layup_deg=[0.0] * n_plies,
+            ply_thickness_mm=0.152,
+            panel=PanelGeometry(2000.0, 2000.0),
+            impact=ImpactEvent(20.0),
+        )
+        mesh = app_module._display_mesh_params(cfg)
+        assert estimate_fe_mesh_size(replace(cfg, mesh=mesh))["n_elements"] <= cap
+        fine = MeshParams(elements_per_ply=2, in_plane_size_mm=2.0)
+        for given in (None, fine):
+            fe3d = replace(cfg, tier="fe3d", mesh=given)
+            assert app_module._display_mesh_params(fe3d) == (given or MeshParams())
+
+
+def test_fibre_break_help_says_what_the_closed_form_tiers_do(_no_stats) -> None:
+    """It said that they ignore the core. They do in compression; in tension
+    it is the smallest equivalent hole, with or without a delamination (#206)."""
+    from bvidfe.analysis import AnalysisConfig, BvidAnalysis
+    from bvidfe.core.geometry import PanelGeometry
+    from bvidfe.damage.state import DamageState
+
+    def knockdown(tier: str, loading: str) -> float:
+        cfg = AnalysisConfig(
+            material="IM7/8552",
+            layup_deg=_QI8,
+            ply_thickness_mm=0.152,
+            panel=PanelGeometry(150.0, 100.0),
+            loading=loading,
+            tier=tier,
+            damage=DamageState([], fiber_break_radius_mm=6.0),
+        )
+        return BvidAnalysis(cfg).run().knockdown
+
+    for tier in ("empirical", "semi_analytical"):
+        assert knockdown(tier, "tension") < 0.6
+        assert knockdown(tier, "compression") == 1.0
+
+    at = _app_test()
+    at.radio(key="input_mode").set_value("C-scan inspection").run()
+    (radius,) = [n for n in at.number_input if n.label == "Fiber-break radius [mm]"]
+    text = " ".join(radius.help.split())
+    assert "In tension it is the smallest radius of the equivalent hole, in every tier" in text
+    assert "In compression the closed-form tiers ignore it" in text
+    assert "at the panel centre without a delamination" in text

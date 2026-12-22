@@ -60,3 +60,15 @@ def test_cohesive_stiffness_matrix_shape():
     # Nodal displacements: (8 nodes, 3 DOFs each) = 24
     K = elem.stiffness_matrix_point()
     assert K.shape == (3, 3)  # per Gauss point constitutive tangent
+
+
+def test_cohesive_opening_and_shear_are_uncoupled():
+    """The documented law: each traction depends on its own separation, so a
+    point failed in opening still carries its full shear (issue #222: the
+    module docstring described a mixed-mode law)."""
+    elem = CohesiveSurfaceElement(sigma_n_max=60.0, tau_max=90.0, G_Ic=0.28, G_IIc=0.79)
+    failed_opening = 1.5 * 2 * 0.28 / 60.0
+    shear = np.array([3e-5, 4e-5])  # resultant 5e-5 < tau_max / K = 9e-5: elastic
+    T = elem.traction(np.array([failed_opening, *shear]))
+    assert T[0] == 0.0
+    np.testing.assert_allclose(T[1:], 1.0e6 * shear, rtol=1e-12)

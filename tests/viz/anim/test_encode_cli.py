@@ -17,7 +17,7 @@ from bvidfe.viz.anim import (
     render_damage_stack,
     render_energy_sweep,
 )
-from bvidfe.viz.anim.cli import main
+from bvidfe.viz.anim.cli import _SUBCOMMANDS, _build_parser, main
 from tests.viz.anim._anim_helpers import needs_ffmpeg, probe, small_config
 
 CONFIG_ARGS = [
@@ -154,6 +154,17 @@ def test_cli_usage_errors(argv, message, capsys, monkeypatch):
         main(argv)
     assert exc.value.code == 2
     assert message in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("scene", _SUBCOMMANDS)
+@pytest.mark.parametrize("layup", ["-45,45,45,-45", "-4.5e1, 45,45,-45"])
+def test_cli_layup_may_start_with_a_negative_angle(scene, layup):
+    """#218: every subcommand takes such a layup, as ``bvidfe`` does."""
+    argv = [scene, "--layup", layup, "--transverse-stress-ratio", "-5e-1", "--fps", "12"]
+    args = _build_parser().parse_args(argv)
+    assert args.layup == [-45.0, 45.0, 45.0, -45.0]
+    assert args.transverse_stress_ratio == -0.5
+    assert args.fps == 12
 
 
 def test_cli_module_version():

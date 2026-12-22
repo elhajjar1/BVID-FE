@@ -21,12 +21,14 @@ import warnings
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional, Tuple
 
+from bvidfe._diagnostics import warn
 from bvidfe._types import ImpactorShape
 from bvidfe._validation import (
     dataclass_kwargs,
     require_non_negative,
     require_positive,
     require_xy,
+    store_builtin_numbers,
 )
 from bvidfe.core.geometry import ImpactorGeometry, PanelGeometry
 from bvidfe.core.laminate import Laminate
@@ -43,6 +45,11 @@ class SmallMassQuasiStaticWarning(UserWarning):
 
 class DPACapClipWarning(UserWarning):
     """The Olsson-predicted DPA exceeded the panel-area cap and was clipped."""
+
+
+class NoInterfaceWarning(UserWarning):
+    """An impact above the onset energy on a one-ply layup. The damage model
+    is delamination between plies, so it gives no damage there."""
 
 
 # Impactor-shape multiplier on target DPA, relative to a 16 mm hemisphere.
@@ -176,6 +183,7 @@ class ImpactEvent:
     def __post_init__(self) -> None:
         require_non_negative(self.energy_J, "ImpactEvent.energy_J")
         require_positive(self.mass_kg, "ImpactEvent.mass_kg")
+        store_builtin_numbers(self, "energy_J", "mass_kg")
         if not isinstance(self.impactor, ImpactorGeometry):
             raise ValueError(
                 f"ImpactEvent.impactor must be an ImpactorGeometry "
@@ -227,6 +235,9 @@ def impact_to_damage(event: ImpactEvent, lam: Laminate, panel: PanelGeometry) ->
     -----
     SmallMassQuasiStaticWarning
         Impactor lighter than the plate (outside Olsson's quasi-static regime).
+    NoInterfaceWarning
+        Impact above the onset energy on a one-ply layup, which has no
+        interface to delaminate: the damage area is 0 at any energy.
     DPACapClipWarning
         Predicted damage area above 80% of the panel area, clipped to it.
     UserWarning
@@ -273,7 +284,7 @@ def impact_to_damage(event: ImpactEvent, lam: Laminate, panel: PanelGeometry) ->
     # effects become significant and DPA is likely underpredicted regardless
     # of our mild DAF correction.
     if m_ratio < 1.0:
-        warnings.warn(
+        warn(
             f"Impactor mass ({event.mass_kg:.2f} kg) is comparable to or lighter "
             f"than the plate's effective mass (ratio = {m_ratio:.2f}); Olsson's "
             f"quasi-static threshold model may underpredict damage in this "
@@ -294,8 +305,17 @@ def impact_to_damage(event: ImpactEvent, lam: Laminate, panel: PanelGeometry) ->
     # Cap DPA at 80% of panel area to avoid physically unreasonable footprints
     A_panel = panel.Lx_mm * panel.Ly_mm
     A_cap = 0.8 * A_panel
-    if dpa_target > A_cap:
-        warnings.warn(
+    if lam.n_plies == 1:
+        warn(
+            f"The layup is a single {h:g} mm ply, which has no interface to delaminate: "
+            f"no damage area is predicted for the {event.energy_J:g} J impact, at any "
+            f"energy, although it exceeds the {E_onset:.2g} J onset energy, and the panel "
+            f"is analysed as undamaged. Enter the laminate ply by ply.",
+            NoInterfaceWarning,
+            stacklevel=2,
+        )
+    elif dpa_target > A_cap:
+        warn(
             f"Olsson-predicted DPA ({dpa_target:.0f} mm^2) exceeds 80% of panel "
             f"area ({A_cap:.0f} mm^2). Clipping to {A_cap:.0f} mm^2. The impact "
             f"energy may exceed the panel's capacity to contain damage without "

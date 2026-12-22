@@ -2,10 +2,14 @@
 
 Simplified BVID-FE v0.1.0 formulation:
 - Constitutive law evaluated at a material point (traction vs local separation).
-- Uses a scalar equivalent separation for mixed-mode damage.
-- Pristine normal compression stays elastic (no damage in compression).
-- Mode I and Mode II use separate peak tractions and fracture toughnesses;
-  effective peak is computed via a simplified power-law mixing.
+- Opening (mode I) and shear (mode II/III, the resultant of the two sliding
+  components) are uncoupled: each has its own bilinear law, peak traction
+  and fracture toughness. There is no mixed-mode interaction, so a point that
+  has failed completely in opening still carries its full shear traction, and
+  opening and shear together dissipate up to G_Ic + G_IIc.
+- The traction depends on the current separation only; damage is not stored,
+  so unloading retraces the loading curve.
+- Normal compression stays elastic (no damage in compression).
 
 Full finite-element integration over the interface quadrilateral is deferred
 to the 3D FE tier (Phase 10) — for v0.1.0 the constitutive model and pointwise
@@ -24,7 +28,8 @@ _COHESIVE_SHEAR_FLOOR = 1e-12  # relative threshold for tangential separation ma
 
 @dataclass
 class CohesiveSurfaceElement:
-    """Bilinear mixed-mode cohesive model at a single material point.
+    """Bilinear cohesive model at a single material point, with the opening
+    and shear laws uncoupled (see the module docstring).
 
     Parameters
     ----------

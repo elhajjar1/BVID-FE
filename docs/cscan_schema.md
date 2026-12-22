@@ -85,7 +85,11 @@ silently dropped.
   `orientation_deg = 0`, `major_mm` at 90°).
 - fe3d places the damage on its mesh by the ellipses' positions, sizes and
   orientations, and softens the elements within `fiber_break_radius_mm` of
-  any delamination centroid.
+  any delamination centroid, further than the damage zone around them. With
+  an empty `delaminations` list the core is at the panel centre.
+- In tension every tier takes `fiber_break_radius_mm` as the minimum radius
+  of its fibre-damage hole, with or without delaminations. In compression
+  the closed-form tiers ignore it.
 - `dent_depth_mm` is stored and reported but does not enter any
   residual-strength calculation.
 

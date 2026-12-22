@@ -46,6 +46,7 @@ from bvidfe.analysis.fe_fields import Fe3dFields, fe3d_field_history
 from bvidfe.analysis.fe_mesh import estimate_fe_mesh_size
 from bvidfe.damage.state import DamageState, DelaminationEllipse
 from bvidfe.viz.anim import frame as fr
+from bvidfe.viz.anim.scenes._common import below_onset, onset_energy_J
 from bvidfe.viz.anim.timeline import Phase, Schedule, Timeline
 from bvidfe.viz.style import (
     BASELINE,
@@ -144,6 +145,7 @@ class CaiRampTimeline(Timeline):
     view: CaiRampView
     ratio: RatioKind = "averaged"
     schedule: Schedule = DEFAULT_SCHEDULE
+    onset_J: Optional[float] = None  # the impact's damage onset energy
 
     @property
     def end_stress_MPa(self) -> float:
@@ -395,7 +397,14 @@ def build_timeline(
     view = _view(fields, ratio)
     if view.n_faces > max_faces:  # pragma: no cover - the bound above holds
         raise ValueError(f"{view.n_faces:,} faces is more than {max_faces:,}")
-    return CaiRampTimeline(config=cfg, fields=fields, view=view, ratio=ratio, schedule=schedule)
+    return CaiRampTimeline(
+        config=cfg,
+        fields=fields,
+        view=view,
+        ratio=ratio,
+        schedule=schedule,
+        onset_J=onset_energy_J(cfg) if cfg.impact is not None else None,
+    )
 
 
 # ---- Drawing -----------------------------------------------------------------
@@ -1074,16 +1083,12 @@ def _event(tl: CaiRampTimeline) -> str:
             "(closed form, no FE field): the ramp ends here"
         )
     x, y = _element_centre(tl, e_f)
-    if not f.damage.delaminations:
-        return (
-            f"Below damage onset: the panel reaches the pristine strength, "
-            f"{f.residual_strength_MPa:.1f} MPa"
-        )
     if f.fpf_knockdown >= 1.0:
-        return (
-            f"The damage does not lower first-ply failure: the panel reaches the pristine "
-            f"strength, {f.residual_strength_MPa:.1f} MPa"
-        )
+        why = "The damage does not lower first-ply failure"
+        if not f.damage.delaminations:
+            below = below_onset(tl.config, tl.onset_J)
+            why = "Below damage onset" if below else "No delamination"
+        return f"{why}: the panel reaches the pristine strength, {f.residual_strength_MPa:.1f} MPa"
     return (
         f"First-ply failure at {f.residual_strength_MPa:.1f} MPa: {_ply_label(tl, e_f)} "
         f"at x = {x:.1f}, y = {y:.1f} mm"
@@ -1144,10 +1149,9 @@ def draw_frame(fig: Figure, timeline: CaiRampTimeline, t: float) -> None:
         fr.draw_caveats(fig, caveats)
         title = "Damaged panel, cut open through the first element to fail"
         if not f.damage.delaminations:
-            title = (
-                "Panel below damage onset (no delamination), cut through the first "
-                "element to fail"
-            )
+            below = "below damage onset (no delamination)"
+            state = below if below_onset(cfg, tl.onset_J) else "without delaminations"
+            title = f"Panel {state}, cut through the first element to fail"
         fr.text_px(fig, fr.MARGIN, 186, title, fr.PANEL_PX, TEXT, weight="bold", ha="left")
         if done:
             colour = _CRITICAL if failed else STATUS["serious"]

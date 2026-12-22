@@ -63,7 +63,7 @@ def main() -> int:
 
     print("BVID-FE self-test")
     print("=================")
-    print("Config: IM7/8552 quasi-iso [0/45/-45/90]_2s, 150x100 mm, 20 J impact")
+    print("Config: IM7/8552 quasi-iso [0/45/-45/90]_s, 150x100 mm, 20 J impact")
     print()
 
     tiers = ["empirical", "semi_analytical"]

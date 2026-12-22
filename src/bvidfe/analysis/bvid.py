@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import math
-import warnings
 from contextlib import nullcontext
 from copy import deepcopy
 from dataclasses import asdict, replace
 from typing import ContextManager, Union
 
+from bvidfe._diagnostics import record_warnings, reemit, warn
 from bvidfe._types import LoadingMode
 from bvidfe.analysis.config import AnalysisConfig
 from bvidfe.analysis.fe_tier import (
@@ -30,7 +30,7 @@ from bvidfe.analysis.semi_analytical import (
 )
 from bvidfe.core.laminate import Laminate
 from bvidfe.core.material import MATERIAL_LIBRARY, OrthotropicMaterial
-from bvidfe.damage.state import DamageState
+from bvidfe.damage.state import DamageState, DelaminationEllipse
 from bvidfe.failure.laminate_strength import unnotched_strength
 from bvidfe.failure.lekhnitskii import biaxial_point_stress_factor
 from bvidfe.failure.soutis_openhole import (
@@ -45,16 +45,16 @@ from bvidfe.impact.mapping import impact_to_damage
 
 
 class DamageOutsidePanelWarning(UserWarning):
-    """A delamination's centroid lies outside the panel. The closed-form
-    tiers still count its area in the DPA, but the fe3d mesh (which spans
-    the panel only) may not see it at all."""
+    """A delamination's centroid lies outside the panel, or more than
+    ``DAMAGE_OFF_PANEL_FRACTION`` of the damage area does. The closed-form
+    tiers still count that area in the DPA, but the fe3d mesh (which spans
+    the panel only) does not see it."""
 
 
-# Registry for re-emitting the warnings ``BvidAnalysis.run`` records, so the
-# caller's "default" (once per location) action deduplicates repeats within a
-# run (e.g. the damaged and undamaged fe3d solves). Python clears it whenever
-# the filters change, which ``catch_warnings`` does, so each run shows its own.
-_REEMIT_REGISTRY: dict = {}
+#: Fraction of the damage area that may lie past the panel's edges without a
+#: ``DamageOutsidePanelWarning``: below it (an ellipse fitted to a C-scan that
+#: just crosses an edge) the CAI strength changes by under 0.5%.
+DAMAGE_OFF_PANEL_FRACTION = 0.01
 
 
 def _resolve_material(m: Union[str, OrthotropicMaterial]) -> OrthotropicMaterial:
@@ -71,23 +71,49 @@ def _resolve_material(m: Union[str, OrthotropicMaterial]) -> OrthotropicMaterial
 
 def _warn_damage_outside_panel(damage: DamageState, Lx_mm: float, Ly_mm: float) -> None:
     """Warn when a delamination centroid is outside the ``[0, Lx] x [0, Ly]``
-    panel frame (e.g. a C-scan in a different coordinate origin)."""
+    panel frame (e.g. a C-scan in a different coordinate origin), or else
+    when the footprint extends past the panel (e.g. a C-scan in the wrong
+    unit or with full axis lengths, or a larger ``impact_panel``)."""
     outside = [
         (i, e.centroid_mm)
         for i, e in enumerate(damage.delaminations)
         if not (0.0 <= e.centroid_mm[0] <= Lx_mm and 0.0 <= e.centroid_mm[1] <= Ly_mm)
     ]
     if not outside:
+        _warn_footprint_past_panel(damage, Lx_mm, Ly_mm)
         return
     listed = ", ".join(f"#{i} at ({x:g}, {y:g})" for i, (x, y) in outside[:5])
     more = f" and {len(outside) - 5} more" if len(outside) > 5 else ""
-    warnings.warn(
+    warn(
         f"{len(outside)} delamination(s) have a centroid outside the "
         f"{Lx_mm:g} x {Ly_mm:g} mm panel ({listed}{more}); centroids are in the panel "
         f"frame with the origin at a corner. The empirical and semi_analytical tiers "
         f"still count their area in the DPA, but the fe3d mesh may not see them.",
         DamageOutsidePanelWarning,
         stacklevel=4,  # the caller of BvidAnalysis.run
+    )
+
+
+def _warn_footprint_past_panel(damage: DamageState, Lx_mm: float, Ly_mm: float) -> None:
+    def _fits(e: DelaminationEllipse) -> bool:
+        (x, y), (ex, ey) = e.centroid_mm, e.half_extents_mm()
+        return x - ex >= 0.0 and x + ex <= Lx_mm and y - ey >= 0.0 and y + ey <= Ly_mm
+
+    if all(_fits(e) for e in damage.delaminations):
+        return
+    dpa = damage.projected_damage_area_mm2
+    on_panel = damage.area_on_panel_mm2(Lx_mm, Ly_mm)
+    if dpa - on_panel <= DAMAGE_OFF_PANEL_FRACTION * dpa:
+        return
+    warn(
+        f"the damage extends past the edges of the {Lx_mm:g} x {Ly_mm:g} mm panel: "
+        f"{on_panel:.0f} of its {dpa:.0f} mm^2 lie on the panel. The empirical and "
+        f"semi_analytical tiers count the whole area in the DPA; the fe3d mesh holds "
+        f"only the part on the panel. For a C-scan, check that the ellipses are in mm "
+        f"and given by their semi-axes; for an impact, the impact_panel is larger than "
+        f"the panel tested.",
+        DamageOutsidePanelWarning,
+        stacklevel=5,  # the caller of BvidAnalysis.run
     )
 
 
@@ -330,7 +356,9 @@ class BvidAnalysis:
         ``DPACapClipWarning``, ``DamageOutsidePanelWarning``) is recorded as
         ``"<Category>: <message>"`` in ``AnalysisResults.warnings`` and then
         re-emitted with its original category and location, so the
-        caller's warning filters (and ``pytest.warns``) still see it.
+        caller's warning filters (and ``pytest.warns``) still see it. The
+        recording belongs to the calling thread: analyses can run in several
+        threads at once, each with its own ``warnings`` list.
 
         Raises
         ------
@@ -339,15 +367,16 @@ class BvidAnalysis:
 
         Warns
         -----
-        SmallMassQuasiStaticWarning, DPACapClipWarning, UserWarning
+        SmallMassQuasiStaticWarning, NoInterfaceWarning, DPACapClipWarning, UserWarning
             From the impact mapping (impact-driven configs), see
             :func:`~bvidfe.impact.mapping.impact_to_damage`.
         DamageOutsidePanelWarning
-            When a delamination centroid lies outside the panel.
+            When a delamination centroid lies outside the panel, or the
+            damage extends past its edges by more than
+            ``DAMAGE_OFF_PANEL_FRACTION`` of its area.
         """
-        with warnings.catch_warnings(record=True) as caught:
-            # Record everything; the caller's filters apply on re-emission.
-            warnings.simplefilter("always")
+        # Record everything; the caller's filters apply on re-emission.
+        with record_warnings() as caught:
             result = self._run()
         recorded: list[str] = []
         for w in caught:
@@ -356,15 +385,7 @@ class BvidAnalysis:
                 if text not in recorded:
                     recorded.append(text)
         result.warnings.extend(recorded)
-        for w in caught:
-            warnings.warn_explicit(
-                w.message,
-                w.category,
-                w.filename,
-                w.lineno,
-                registry=_REEMIT_REGISTRY,
-                source=w.source,
-            )
+        reemit(caught)
         return result
 
     def _run(self) -> AnalysisResults:

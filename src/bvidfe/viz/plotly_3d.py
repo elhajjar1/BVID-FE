@@ -51,20 +51,12 @@ def _boundary_faces(elements: np.ndarray) -> np.ndarray:
     indices in the element's local face ordering, col 4 is the parent
     element id (used to look up cell scalars).
     """
-    face_owners: dict[tuple[int, ...], list[tuple[int, int]]] = {}
-    for ei in range(elements.shape[0]):
-        conn = elements[ei]
-        for fi, face in enumerate(HEX_FACES):
-            key = tuple(sorted(int(v) for v in conn[face]))
-            face_owners.setdefault(key, []).append((ei, fi))
-
-    out: list[list[int]] = []
-    for owners in face_owners.values():
-        if len(owners) == 1:
-            ei, fi = owners[0]
-            face = HEX_FACES[fi]
-            out.append([int(elements[ei][n]) for n in face] + [ei])
-    return np.asarray(out, dtype=np.int64)
+    quads = elements[:, HEX_FACES].reshape(-1, 4)  # face f of element e is row 6 e + f
+    _, first, counts = np.unique(
+        np.sort(quads, axis=1), axis=0, return_index=True, return_counts=True
+    )
+    rows = np.sort(first[counts == 1])  # in element order
+    return np.column_stack([quads[rows], rows // len(HEX_FACES)]).astype(np.int64)
 
 
 def _quads_to_triangles(quad_faces: np.ndarray) -> np.ndarray:

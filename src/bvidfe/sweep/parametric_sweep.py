@@ -13,8 +13,10 @@ parameters:
     to ``"skip"`` but additionally emits a ``UserWarning`` per failure.
     A point whose config fails validation (e.g. a per-ply thickness list
     that does not match a swept layup, or a negative energy) is a failed
-    point like any other. An unknown ``on_error`` raises ``ValueError``
-    before any point runs, even for an empty sweep.
+    point like any other, and so is a swept value that is not a number
+    (``None``, ``"abc"``), whose own column is then NaN (for a layup, its
+    ``repr``). An unknown ``on_error`` raises ``ValueError`` before any
+    point runs, even for an empty sweep.
 
   * ``progress_callback`` — optional callable invoked once per iteration
     to report progress. Two signatures are accepted (introspected at
@@ -38,8 +40,10 @@ Each returns a ``pandas.DataFrame`` with the swept input first
 ``tier_used`` and ``error`` (NaN on success). A failed point keeps
 ``n_delaminations = 0`` and ``tier_used = ""`` with NaN numbers. With
 ``csv_path`` the frame is also written as CSV (no index). Each impact
-warning category (``SmallMassQuasiStaticWarning``, ``DPACapClipWarning``) is
-shown at most once per sweep.
+warning category (``SmallMassQuasiStaticWarning``, ``NoInterfaceWarning``,
+``DPACapClipWarning``) is shown at most once per sweep. The caller's warning filters apply to every
+warning, as in ``BvidAnalysis.run``; under an ``"error"`` filter a point that
+warns is a failed point.
 
 ``sweep_transverse_ratios`` (biaxial loading, experimental and not
 validated; issue #115) puts ``transverse_stress_ratio`` first and adds
@@ -59,18 +63,22 @@ import inspect
 import logging
 import math
 import warnings
-from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, Callable, Iterator, List, Optional, Sequence, Union
+from typing import Any, Callable, ContextManager, List, Optional, Sequence, Union
 
 import pandas as pd
 
+from bvidfe._diagnostics import once_per_category
 from bvidfe._types import _ON_ERROR_MODES, OnErrorMode
 from bvidfe._validation import require_choice
 from bvidfe.analysis import AnalysisConfig, AnalysisResults, BvidAnalysis
 from bvidfe.analysis.fe_tier import Fe3dBasisCache, fe3d_basis_cache
-from bvidfe.impact.mapping import DPACapClipWarning, SmallMassQuasiStaticWarning
+from bvidfe.impact.mapping import (
+    DPACapClipWarning,
+    NoInterfaceWarning,
+    SmallMassQuasiStaticWarning,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -84,38 +92,28 @@ _ProgressCallback = Union[
 ]
 
 
-_DEDUP_WARNING_CATEGORIES = (SmallMassQuasiStaticWarning, DPACapClipWarning)
+_DEDUP_WARNING_CATEGORIES = (
+    SmallMassQuasiStaticWarning,
+    NoInterfaceWarning,
+    DPACapClipWarning,
+)
 
 
-@contextmanager
-def _dedupe_impact_warnings() -> Iterator[None]:
+def _dedupe_impact_warnings() -> ContextManager[None]:
     """Emit each impact-mapping diagnostic at most once for the whole sweep.
 
-    ``impact_to_damage`` raises ``SmallMassQuasiStaticWarning`` /
-    ``DPACapClipWarning`` once per sweep point. Python's ``"once"`` /
+    ``impact_to_damage`` raises ``SmallMassQuasiStaticWarning``,
+    ``NoInterfaceWarning`` or ``DPACapClipWarning`` once per sweep point. Python's ``"once"`` /
     ``"default"`` filter actions key on the *message text*, which here
-    embeds per-point values (the predicted DPA, the mass ratio), so the
+    embeds per-point values (the energy, the predicted DPA), so the
     filter never recognises them as duplicates and the diagnostic floods
     stderr once per iteration. Dedupe by *category* explicitly instead.
-    Non-impact warnings (e.g. the ``on_error="warn"`` per-failure
-    ``UserWarning``) pass through unchanged.
+    Other warnings (e.g. the ``on_error="warn"`` per-failure
+    ``UserWarning``) pass through unchanged. The caller's warning filters
+    stay in force throughout: ``"ignore"`` shows nothing, and ``"error"``
+    raises at each point that warns, which ``on_error`` then handles.
     """
-    seen: set[type] = set()
-    with warnings.catch_warnings():
-        outer_show = warnings.showwarning
-        # See every warning so we can decide per category; the original
-        # showwarning is still used for the first of each / pass-through.
-        warnings.simplefilter("always")
-
-        def _show(message, category, filename, lineno, file=None, line=None):
-            if issubclass(category, _DEDUP_WARNING_CATEGORIES):
-                if category in seen:
-                    return
-                seen.add(category)
-            outer_show(message, category, filename, lineno, file, line)
-
-        warnings.showwarning = _show
-        yield
+    return once_per_category(*_DEDUP_WARNING_CATEGORIES)
 
 
 def _run_one(cfg: AnalysisConfig) -> dict:
@@ -266,6 +264,30 @@ def _emit_progress(
         logger.debug("progress_callback raised; ignoring", exc_info=True)
 
 
+def _swept_number(value: Any) -> tuple[float, str]:
+    """A swept value as a float for its column and as text for messages. One
+    that cannot be converted is NaN and its ``repr``: the point's own
+    ``float(value)``, under ``on_error``, reports the error."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return math.nan, repr(value)
+    return number, f"{number:g}"
+
+
+def _swept_layup(value: Any) -> tuple[Any, str]:
+    """A swept layup as a list and as ``"0/45/-45/90"``. What is not a list
+    of angles comes back as given, with its ``repr``, for
+    ``AnalysisConfig`` to reject under ``on_error``."""
+    layup = value
+    try:
+        if not isinstance(value, (str, bytes)):
+            layup = list(value)
+        return layup, "/".join(f"{a:g}" for a in layup)
+    except (TypeError, ValueError):
+        return layup, repr(layup)
+
+
 def sweep_energies(
     base_cfg: AnalysisConfig,
     energies_J: Sequence[float],
@@ -301,13 +323,13 @@ def sweep_energies(
     # are constant, so build_fe_mesh reuses the cached mesh skeleton across
     # iterations and only re-derives the per-element damage factors (#23).
     with _dedupe_impact_warnings():
-        for i, E in enumerate(energies_J):
-            E = float(E)
+        for i, E_in in enumerate(energies_J):
+            E, label = _swept_number(E_in)
 
-            def _build(E: float = E) -> AnalysisConfig:
-                return replace(base_cfg, impact=replace(impact, energy_J=E))
+            def _build(E_in: Any = E_in) -> AnalysisConfig:
+                return replace(base_cfg, impact=replace(impact, energy_J=float(E_in)))
 
-            row = _try_run_one(_build, on_error, f"energy_J={E:g}")
+            row = _try_run_one(_build, on_error, f"energy_J={label}")
             row["energy_J"] = E
             rows.append(row)
             _emit_progress(progress_callback, i + 1, n, {"energy_J": E})
@@ -338,10 +360,9 @@ def sweep_layups(
     n = len(layups)
     with _dedupe_impact_warnings():
         for i, layup_in in enumerate(layups):
-            layup = list(layup_in)
-            layup_str = "/".join(f"{a:g}" for a in layup)
+            layup, layup_str = _swept_layup(layup_in)
 
-            def _build(layup: List[float] = layup) -> AnalysisConfig:
+            def _build(layup: Any = layup) -> AnalysisConfig:
                 return replace(base_cfg, layup_deg=layup)
 
             row = _try_run_one(_build, on_error, f"layup={layup_str}")
@@ -372,13 +393,13 @@ def sweep_thicknesses(
     rows: List[dict] = []
     n = len(ply_thicknesses_mm)
     with _dedupe_impact_warnings():
-        for i, t in enumerate(ply_thicknesses_mm):
-            t = float(t)
+        for i, t_in in enumerate(ply_thicknesses_mm):
+            t, label = _swept_number(t_in)
 
-            def _build(t: float = t) -> AnalysisConfig:
-                return replace(base_cfg, ply_thickness_mm=t)
+            def _build(t_in: Any = t_in) -> AnalysisConfig:
+                return replace(base_cfg, ply_thickness_mm=float(t_in))
 
-            row = _try_run_one(_build, on_error, f"ply_thickness_mm={t:g}")
+            row = _try_run_one(_build, on_error, f"ply_thickness_mm={label}")
             row["ply_thickness_mm"] = t
             rows.append(row)
             _emit_progress(progress_callback, i + 1, n, {"ply_thickness_mm": t})
@@ -480,15 +501,15 @@ def sweep_transverse_ratios(
     n = len(ratios)
     with _dedupe_impact_warnings():
         for i, beta_in in enumerate(ratios):
-            beta = float(beta_in)
+            beta, label = _swept_number(beta_in)
 
-            def _build(beta: float = beta) -> AnalysisConfig:
-                return replace(base_cfg, transverse_stress_ratio=beta)
+            def _build(beta_in: Any = beta_in) -> AnalysisConfig:
+                return replace(base_cfg, transverse_stress_ratio=float(beta_in))
 
             row = _try_run_one(
                 _build,
                 on_error,
-                f"transverse_stress_ratio={beta:g}",
+                f"transverse_stress_ratio={label}",
                 run=run,
                 nan_row=_nan_row_ratio,
             )

@@ -20,7 +20,8 @@ rectangle times a panel-boundary factor).
 The whole-panel buckling load (:func:`panel_buckling_load`) is a
 Rayleigh-Ritz solution for the simply supported rectangle with D16 and D26
 (trial functions ``x (a - x) y (b - y) P_i P_j``, exact on the Navier value
-when D16 = D26 = 0), times the panel boundary factor for clamped and free
+when D16 = D26 = 0) and the laminate's own ``D*`` (``D`` for a symmetric
+laminate, #210), times the panel boundary factor for clamped and free
 panels.
 
 Sublaminate selection: at interface ``i`` the laminate splits into plies
@@ -60,7 +61,6 @@ from __future__ import annotations
 
 import functools
 import math
-import warnings
 from dataclasses import dataclass
 from typing import Callable, Optional, Sequence, Union
 
@@ -68,6 +68,7 @@ import numpy as np
 import scipy.linalg
 from numpy.polynomial import legendre
 
+from bvidfe._diagnostics import warn
 from bvidfe._types import _LOADING_MODES, BoundaryKind, LoadingMode
 from bvidfe._validation import require_choice, require_finite
 from bvidfe.core.laminate import Laminate
@@ -424,7 +425,7 @@ def _sublaminate_film(
     aspect = max(a, b) / min(a, b)
     if aspect > _MAX_SUBLAMINATE_ASPECT:
         if warn_stacklevel is not None:
-            warnings.warn(
+            warn(
                 f"Sublaminate ellipse aspect ratio ({aspect:.1f}) exceeds the "
                 f"trusted Rayleigh-Ritz domain ({_MAX_SUBLAMINATE_ASPECT:.0f}); "
                 f"clipping to {_MAX_SUBLAMINATE_ASPECT:.0f} by widening the shorter "
@@ -456,10 +457,11 @@ def _reduced_bending_stiffness(
     sub_layup_deg: list[float],
     ply_thickness_mm: Union[float, Sequence[float]],
 ) -> np.ndarray:
-    """``D* = D - B A^-1 B`` (3, 3) of a sublaminate, in N mm: the bending
-    stiffness of a plate whose membrane force resultant stays zero while
-    it bends (the coupled sublaminate stiffness; Yin 1985). Equal to ``D``
-    for a symmetric stack, and independent of the reference plane."""
+    """``D* = D - B A^-1 B`` (3, 3) of a sublaminate, or of the whole panel,
+    in N mm: the bending stiffness of a plate whose membrane force resultant
+    stays zero while it bends (the coupled sublaminate stiffness; Yin 1985).
+    Equal to ``D`` for a symmetric stack, and independent of the reference
+    plane."""
     A, B, D = Laminate(material, sub_layup_deg, ply_thickness_mm).abd_matrices()
     D_star = D - B @ np.linalg.solve(A, B)
     return np.asarray(0.5 * (D_star + D_star.T), dtype=float)
@@ -711,6 +713,15 @@ def panel_buckling_load(
     factor for clamped (1.9) and free (0.5) panels. Used by the fe3d
     buckling channel after the 3D K_g eigensolve was retired (#129).
 
+    For an unsymmetric laminate ``D`` is reduced for the bending-extension
+    coupling, ``D* = D - B A^-1 B`` (:func:`_reduced_bending_stiffness`,
+    #210; ``D* = D`` when ``B = 0``). ``D*`` leaves the membrane strain free
+    at every point, so the load is at or below the coupled (u, v, w)
+    solution's: equal to the coupled Navier value for [0_n/90_n], 1.8% below
+    it for [0_2/90_6] on 150 x 100 mm. (An unsymmetric panel with moment-free
+    edges also bends from the first load, so no sharp buckling point is seen
+    in a test.)
+
     The load direction is fixed at +x (the compression axis); a/b > 1 simply
     means the panel is longer along the load direction than wide.
 
@@ -728,7 +739,7 @@ def panel_buckling_load(
         return float("inf")
     # A typo used to fall back silently to the simply-supported factor.
     require_choice(boundary, _BOUNDARY_BUCKLING_FACTOR, "boundary")
-    _, _, D = lam.abd_matrices()
+    D = _reduced_bending_stiffness(lam.material, lam.layup_deg, lam.ply_thicknesses_mm)
     if _is_uniaxial_compression(loading, transverse_stress_ratio):
         return _ssss_ritz_N_cr(D, Lx_mm, Ly_mm) * _BOUNDARY_BUCKLING_FACTOR[boundary]
     s = 1.0 if loading == "tension" else -1.0

@@ -1,4 +1,5 @@
 import warnings
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -153,7 +154,8 @@ def test_oop_factor_takes_the_two_plies_bounding_the_interface(interface):
 
 
 def test_mesh_fiber_break_core_reduces_in_plane_factor():
-    """Inside the fiber-break radius, both factors are reduced; the fibre
+    """Inside the fiber-break radius, both factors are reduced, the
+    in-plane one on top of the damage zone's (issue #206); the fibre
     tension factor is not (the core's broken fibres are fe3d TAI's hole,
     issue #164)."""
     from bvidfe.analysis.fe_mesh import (
@@ -174,9 +176,11 @@ def test_mesh_fiber_break_core_reduces_in_plane_factor():
     centroids = np.array([mesh.node_coords[c].mean(axis=0) for c in mesh.element_connectivity])
     fiber_break = np.hypot(centroids[:, 0] - 10.0, centroids[:, 1] - 5.0) <= 3.0
     assert fiber_break.any(), "expected at least one fiber-break-core element"
-    assert np.allclose(
-        mesh.in_plane_damage_factors[fiber_break],
-        DAMAGE_FIBER_BREAK_INPLANE_FACTOR,
+    zone = build_fe_mesh(cfg, replace(ds, fiber_break_radius_mm=0.0)).in_plane_damage_factors
+    assert np.all(zone[fiber_break] < 1.0), "the core lies in the damage zone"
+    np.testing.assert_array_equal(
+        mesh.in_plane_damage_factors,
+        np.where(fiber_break, DAMAGE_FIBER_BREAK_INPLANE_FACTOR, 1.0) * zone,
     )
     # Fiber-break-core elements must also have OOP reduced
     assert np.all(mesh.damage_factors[fiber_break] == DAMAGE_OOP_FACTOR)
@@ -197,9 +201,9 @@ def test_mesh_fiber_break_core_smaller_than_an_element_warns():
     np.testing.assert_array_equal(mesh.in_plane_damage_factors, no_core.in_plane_damage_factors)
     np.testing.assert_array_equal(mesh.damage_factors, no_core.damage_factors)
     assert np.all(mesh.fiber_tension_factors == 1.0)
-    # A core with no delamination has no centre to sit on: no warning.
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", FiberBreakCoreUnmeshedWarning)
+    # A core with no delamination sits at the panel centre, (10, 5) here
+    # too, and is not meshed either (issue #206: it was dropped silently).
+    with pytest.warns(FiberBreakCoreUnmeshedWarning, match="0.90 mm.*2 mm mesh.*1.3 mm"):
         build_fe_mesh(cfg, DamageState([], dent_depth_mm=0.0, fiber_break_radius_mm=0.9))
 
 

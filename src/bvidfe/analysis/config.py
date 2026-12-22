@@ -7,10 +7,12 @@ from typing import Any, Iterable, List, Mapping, Optional, Sequence, Union
 
 from bvidfe._types import _LOADING_MODES, _TIER_NAMES, LoadingMode, TierName
 from bvidfe._validation import (
+    builtin_number,
     dataclass_kwargs,
     require_choice,
     require_finite,
     require_positive,
+    store_builtin_numbers,
 )
 from bvidfe.core.geometry import PanelGeometry
 from bvidfe.core.material import MATERIAL_LIBRARY, OrthotropicMaterial
@@ -98,12 +100,20 @@ class MeshParams:
             )
         require_positive(self.in_plane_size_mm, "MeshParams.in_plane_size_mm")
         require_positive(self.cohesive_zone_factor, "MeshParams.cohesive_zone_factor")
+        store_builtin_numbers(self, "in_plane_size_mm", "cohesive_zone_factor")
 
     @classmethod
     def from_dict(cls, d: Mapping[str, Any]) -> "MeshParams":
         """Build from a dict of the fields, each optional. ``ValueError``
         for an unknown key."""
         return cls(**dataclass_kwargs(cls, d, "mesh"))
+
+
+def _builtin_sequence(values: Any) -> Any:
+    """Validated numbers as plain ``int`` / ``float``, in a tuple for a tuple
+    and in a new list for anything else (a list, a NumPy array)."""
+    out = [builtin_number(v) for v in values]
+    return tuple(out) if isinstance(values, tuple) else out
 
 
 def _validate_transverse_stress_ratio(value: Any) -> float:
@@ -168,7 +178,8 @@ class AnalysisConfig:
         unknown preset name raises ``ValueError`` listing the presets.
     layup_deg : list of float
         Ply angles in degrees, in stacking order from ply 0 (the ``z = 0``
-        face of the fe3d mesh); ``0`` is the x (load) direction.
+        face of the fe3d mesh); ``0`` is the x (load) direction. A NumPy
+        array is stored as a list.
     ply_thickness_mm : float or sequence of float
         Ply thickness(es) in mm, see above.
     panel : PanelGeometry
@@ -276,6 +287,7 @@ class AnalysisConfig:
             raise ValueError("layup_deg must contain at least one ply")
         for i, a in enumerate(self.layup_deg):
             require_finite(a, f"layup_deg[{i}]")
+        self.layup_deg = _builtin_sequence(self.layup_deg)
         for name in ("panel", "impact_panel"):
             value = getattr(self, name)
             if value is None and name == "impact_panel":
@@ -318,8 +330,10 @@ class AnalysisConfig:
                 )
             for i, t in enumerate(self.ply_thickness_mm):
                 require_positive(t, f"ply_thickness_mm[{i}]")
+            self.ply_thickness_mm = _builtin_sequence(self.ply_thickness_mm)
         else:
             require_positive(self.ply_thickness_mm, "ply_thickness_mm")
+            store_builtin_numbers(self, "ply_thickness_mm")
         if self.damage is not None:
             # An n-ply laminate has interfaces 0 .. n-2. A larger index used
             # to be silently ignored by the closed-form tiers and to raise

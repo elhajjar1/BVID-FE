@@ -141,12 +141,15 @@ def _patch_mesh(distort: bool) -> tuple[np.ndarray, np.ndarray]:
 
 @pytest.mark.parametrize("angle", [0.0, 30.0])
 @pytest.mark.parametrize("distort", [False, True], ids=["cuboid", "distorted"])
-def test_patch_test_2x2x2(distort, angle):
+@pytest.mark.parametrize("element", [Hex8SolidShellElement, Hex8iElement, Hex8Element])
+def test_patch_test_2x2x2(element, distort, angle):
     """Boundary nodes on a linear field: the free interior node lands on it
     and every Gauss point of every element has the imposed strain (one
-    material, so the constant stress is in equilibrium)."""
+    material, so the constant stress is in equilibrium). Hex8i missed it by
+    0.2% on the distorted patch without the ``det J0 / det J`` scaling of its
+    bubbles (issue #222)."""
     nodes, conn = _patch_mesh(distort)
-    elems = [Hex8SolidShellElement(nodes[c], MAT, angle) for c in conn]
+    elems = [element(nodes[c], MAT, angle) for c in conn]
     n = 3 * len(nodes)
     K = np.zeros((n, n))
     for c, e in zip(conn, elems):

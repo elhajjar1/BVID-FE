@@ -30,18 +30,24 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering",
     "Topic :: Scientific/Engineering :: Physics",
     "Typing :: Typed",
 ]
 # plotly stays a core dependency: bvidfe.viz.plotly_3d imports it.
 # Streamlit is only needed by the web app (app.py, in the repository).
+# The minimums are installed and tested by the `lowest` cell of the CI test
+# matrix. shapely 2.0.6 and pandas 2.2.2 are the first releases that work with
+# numpy 2.1: older ones install beside it but fail on import or (shapely
+# 2.0.4 and 2.0.5) in the damage-area union.
 dependencies = [
     "numpy>=2.1,<3",
     "scipy>=1.14,<2",
     "matplotlib>=3.9,<4",
-    "shapely>=2.0,<3",
-    "pandas>=2.0,<3",
+    "shapely>=2.0.6,<3",
+    "pandas>=2.2.2,<3",
     "plotly>=5.18,<8",
 ]
 
@@ -51,19 +57,22 @@ app = ["streamlit>=1.51,<2"]
 # imageio-ffmpeg bundles one. A system ffmpeg on PATH is used first.
 anim = ["imageio-ffmpeg>=0.5,<1"]
 # streamlit is in dev so CI runs the app tests (tests/test_streamlit_app.py).
+# They use AppTest accessors that came with 1.65 (also the last release for
+# Python 3.10); the app itself runs on the 1.51 of the app extra.
 dev = [
     "pytest>=7,<10",
     "pytest-cov>=4,<8",
     "coverage>=7.10",
     # ruff and black are pinned exactly, to the revs in .pre-commit-config.yaml;
-    # bump both files together.
-    "ruff==0.17.7",
+    # bump both files together (Dependabot changes only this one;
+    # tests/test_package.py fails until the hook follows).
+    "ruff==0.17.8",
     "black==26.10.1",
     "mypy>=1.10,<3",
     "pandas-stubs>=2.0,<3",
     "types-shapely>=2.0,<3",
     "pre-commit>=3,<5",
-    "streamlit>=1.51,<2",
+    "streamlit>=1.65,<2",
     "pip-audit>=2.6,<3",
     # ffmpeg on every CI runner, for the animation encode tests.
     "imageio-ffmpeg>=0.5,<1",

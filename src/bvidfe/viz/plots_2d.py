@@ -45,7 +45,10 @@ def plot_damage_map(
 ):
     """Top-down plan view of ellipse delamination footprints + panel outline.
 
-    Ellipses are color-coded by interface index. Returns the matplotlib Figure.
+    Ellipses are color-coded by interface index. A cross marks the impact, or
+    each delamination's centre when they differ; a red disc the fiber-break
+    core, at those centres (the panel's when there is no delamination, as in
+    fe3d). Returns the matplotlib Figure.
     If ``fig`` is provided it is cleared and reused (safe for embedded UI
     canvases); otherwise a new Figure is created via ``plt.subplots``.
     """
@@ -91,45 +94,55 @@ def plot_damage_map(
         sm.set_array([])
         fig.colorbar(sm, ax=ax, label="Interface index")
 
-        # Impact-centroid marker: all ellipses in an impact-driven DamageState
-        # share the same centroid (the impact point). For inspection-driven
-        # DamageStates the centroids can differ; we plot each unique one.
-        unique_centroids = {d.centroid_mm for d in damage.delaminations}
-        for cx, cy in unique_centroids:
-            ax.plot(
-                cx,
-                cy,
-                marker="x",
-                markersize=12,
-                markeredgewidth=2,
-                color="black",
-                zorder=10,
-                label="impact" if (cx, cy) == next(iter(unique_centroids)) else None,
-            )
-            # Fiber-break core on the back face: small filled red circle
-            if damage.fiber_break_radius_mm > 0:
-                ax.add_patch(
-                    mpatches.Circle(
-                        (cx, cy),
-                        damage.fiber_break_radius_mm,
-                        facecolor="red",
-                        alpha=0.6,
-                        edgecolor="darkred",
-                        linewidth=1.0,
-                        zorder=9,
-                        label="fiber break" if (cx, cy) == next(iter(unique_centroids)) else None,
-                    )
+    # The delaminations of an impact share one centre, the impact point. A
+    # C-scan's can have several, none of them known to be it.
+    centres = sorted({d.centroid_mm for d in damage.delaminations})
+    for k, (cx, cy) in enumerate(centres):
+        what = "impact" if len(centres) == 1 else "delamination centre"
+        ax.plot(
+            cx,
+            cy,
+            marker="x",
+            markersize=12,
+            markeredgewidth=2,
+            color="black",
+            zorder=10,
+            label=what if k == 0 else None,
+        )
+
+    # Fiber-break core: a filled red circle where fe3d puts it, at every
+    # delamination's centre, or at the panel's without any.
+    r = damage.fiber_break_radius_mm
+    mid = (panel.Lx_mm / 2, panel.Ly_mm / 2)
+    if r > 0:
+        for k, centre in enumerate(centres or [mid]):
+            ax.add_patch(
+                mpatches.Circle(
+                    centre,
+                    r,
+                    facecolor="red",
+                    alpha=0.6,
+                    edgecolor="darkred",
+                    linewidth=1.0,
+                    zorder=9,
+                    label="fiber break" if k == 0 else None,
                 )
+            )
+    if centres or r > 0:
         ax.legend(loc="upper right", framealpha=0.85)
-    else:
-        ax.text(
-            panel.Lx_mm / 2,
-            panel.Ly_mm / 2,
-            "no damage",
+    if not centres:
+        note = "no delamination" if r > 0 or damage.dent_depth_mm > 0 else "no damage"
+        if r > 0:
+            note += f"\nfiber break radius {r:.1f} mm, drawn at the panel centre"
+        ax.annotate(
+            note,
+            (mid[0], mid[1] + r),
+            xytext=(0, 8 if r > 0 else 0),
+            textcoords="offset points",
             ha="center",
-            va="center",
+            va="bottom" if r > 0 else "center",
             color="grey",
-            fontsize=14,
+            fontsize=14 if r <= 0 else 11,
         )
 
     fig.tight_layout()

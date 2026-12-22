@@ -112,6 +112,22 @@ All notable changes to BVID-FE are documented in this file.
     The `fe_tier` helpers it reuses (per-element failure checks, the
     first-ply-failure stress and the growth channels) are extracted from
     the existing path, which now calls them.
+- Tests of Puck's shear terms: pure transverse shear, transverse
+  compression and a combined shear state calculated by hand, and random
+  states against the tractions of the full stress tensor on each plane
+  (#222).
+- `NoInterfaceWarning` for an impact above the onset energy on a one-ply
+  layup. It has no interface to delaminate, so it is reported undamaged at
+  any energy, which nothing said (#213).
+- Streamlit app: the share link carries C-scan mode (`mode=cscan`) and the
+  fe3d mesh (`ms`, `ep`). A link cannot carry a scan: opening a C-scan link
+  asks for the file and runs nothing until it is uploaded. Older links open
+  as before (#215).
+- Nonconformance report: the Markdown always gives the load case (CAI or
+  TAI), and the Markdown and the JSON (`engineering_analysis.damage_source`)
+  say whether the damage was predicted, and from what impact, or comes from
+  a C-scan inspection. `recommend_disposition` also returns
+  `dent_threshold_mm` (#217).
 
 ### Results change
 
@@ -142,6 +158,16 @@ All notable changes to BVID-FE are documented in this file.
   The corrected zone is a consistent material, not a better fit: the
   Lovejoy & Scotti quasi-isotropic and hard laminates want 0.120 and 0.141,
   where the faulty zone happened to put them at 0.147 and 0.149.
+- fe3d with a fibre-break core large enough to hold an element centre
+  (about 3.5 mm radius at the default 5 mm mesh). 8-ply QI IM7/8552,
+  100 × 60 mm, 5 mm mesh, a 15 mm radius delamination at every interface,
+  8 mm core: CAI knockdown 0.384 → 0.201 (0.298 without a core), TAI
+  0.362 → 0.352. Results without a core are the same bit for bit.
+- fe3d with a core and no delaminations: 6 mm core, 150 × 100 mm: TAI
+  knockdown 1.000 → 0.432 (closed form 0.452), CAI 1.000 → 0.572.
+- **Unsymmetric laminates**: the whole-panel buckling stress in the
+  `fe3d` notes and `buckling_eigenvalues`, and in the note of biaxial
+  `semi_analytical` runs, is lower. Residual strengths do not use it. (#210)
 
 ### Changed
 
@@ -159,6 +185,40 @@ All notable changes to BVID-FE are documented in this file.
   moved to `bvidfe.viz.style` (`SURFACE`, `TEXT`, `CATEGORICAL`, ...), shared
   with the animations; `validation/plot_validation.py` imports them, and its
   figures are unchanged.
+- The `elements.cohesive` docstring says that opening and shear are
+  uncoupled, as the code has them; it described a mixed-mode law (#222).
+- Sweeps obey the caller's warning filters, as `BvidAnalysis.run()` does:
+  `"ignore"` now silences them, and under `"error"` a point that warns
+  raises, or is a failed point with `on_error="skip"` / `"warn"`. They set
+  the filters to `"always"` for the whole sweep before (#211).
+- `OrthotropicMaterial` rejects a negative `olsson_alpha`, `dent_beta`,
+  `soutis_k_s` or `fiber_break_eta`, a `soutis_m`, `dent_gamma` or
+  `wn_d0_mm` that is not above 0, and a `fiber_break_eta` or
+  `fiber_break_E_threshold` that is not finite. A negative `soutis_k_s`
+  gave a negative or above-pristine strength without a warning. No preset
+  is affected (#212).
+- `unnotched_strength` raises `ValueError` for an unknown `loading`
+  (`"tensile"` returned the compression strength) and for a ratio that is
+  not finite (#212).
+- `DamageOutsidePanelWarning` is also given when more than 1% of the damage
+  area lies past the panel's edges, with the area that lies on the panel: a
+  C-scan in the wrong unit or with full axis lengths, or an `impact_panel`
+  larger than the tested panel. It only checked the delaminations' centres.
+  The damage area itself is unchanged, and no validation case is affected
+  (#213).
+- **Minimum versions (#219).** `pandas>=2.2.2` and `shapely>=2.0.6` (both
+  were `>=2.0`): the older releases install beside the required
+  `numpy>=2.1` but fail on import or, for shapely 2.0.4 and 2.0.5, in the
+  damage-area union. One CI cell now installs the lowest declared runtime
+  versions. The `dev` extra needs `streamlit>=1.65`, for the app tests; the
+  app itself still runs on 1.51.
+- Python 3.13 and 3.14 are tested in CI and listed in the classifiers
+  (#221). The matrix keeps nine cells: 3.10 to 3.14 on Ubuntu, 3.10 and
+  3.14 on macOS and Windows.
+- ruff 0.17.8 in `pyproject.toml` and `.pre-commit-config.yaml`; a test
+  fails when the ruff or black versions of the two files differ (#221).
+- `AnimationSpec` refuses a GIF above 50 fps (viewers slow shorter frame
+  delays down); use MP4 for a faster clip (#226).
 
 ### Fixed
 
@@ -184,6 +244,126 @@ All notable changes to BVID-FE are documented in this file.
 - `docs/index.md` gave the Hasebe et al. semi-analytical MAE as 23.4%;
   it has been 21.5% (the empirical value) since the 2D-blister growth
   law.
+- fe3d: a fibre-break core (`fiber_break_radius_mm`, off in every preset)
+  always adds damage (#206). Its in-plane factor of 0.30 replaced the
+  damage zone's 0.13 (0.21 for AS4/8552), so broken fibres stiffened the
+  zone. The two now multiply.
+- fe3d: a fibre-break core without delaminations is at the panel centre,
+  as fe3d TAI's fibre-damage hole and as softened elements (#206). fe3d
+  ignored it without a warning.
+- `fe3d_basis_cache` keys on the damage state's full contents (#207).
+  Inside the block, two states with the same number of delaminations, dent
+  and core shared an entry, and the second returned the first one's
+  result. `BvidAnalysis` on its own and `sweep_transverse_ratios` were not
+  affected.
+- `solver.buckling.linear_buckling` accepts an indefinite `Kg`, as
+  documented, and returns only positive eigenvalues, fewer than `n_modes`
+  when the load has fewer buckling modes (#222). It returned wrong values
+  from 50 DOFs up and raised below. Results for a positive definite `Kg`
+  are the same. Nothing in the package calls it.
+- `Hex8iElement` passes the patch test on distorted elements (its bubble
+  modes were missing the `det J0 / det J` factor). Results on boxes are the
+  same, and no tier uses it (#222).
+- `panel_buckling_load` kept only the laminate's `D` matrix, so the
+  whole-panel buckling load of an unsymmetric laminate was up to 2.2 times
+  too high (34.35 instead of 15.34 N/mm for a 150 × 100 mm [0₄/90₄] panel).
+  It now takes `D* = D − B A⁻¹ B`, as the sublaminates already did, which
+  equals the coupled Navier value for [0ₙ/90ₙ]. Symmetric laminates are
+  unchanged to the last bit. (#210)
+- `AnalysisResults.warnings` holds exactly the warnings of its own run when
+  analyses run in several threads, as in the Streamlit app, whose NCR prints
+  them. Parallel runs recorded each other's warnings, lost their own, and
+  could leave Python's warning filters changed (#211). The app's sweeps and
+  impact preview record their warnings the same way.
+- `DamageState` keeps the delaminations of a generator or `filter()`. It
+  used the iterator up while validating it, and the panel ran as undamaged
+  (#212).
+- NumPy numbers (from a DataFrame or an array) in a config, impact, panel,
+  damage state or material card are stored as plain Python numbers, and a
+  NumPy `layup_deg` as a list. They passed validation, then failed in
+  `run()` or in `json.dumps(result.to_dict())` (#212).
+- With `on_error="skip"` or `"warn"`, a swept value that is not a number
+  (or not a layup) is a failed row. It aborted the sweep (#212).
+- Nonconformance report: the band text is true at and around every
+  threshold. A knockdown of 0.97 or more with a delamination or a visible
+  dent was reported as `0.85 ≤ knockdown 1.000 < 0.97`, and rounding could
+  print `0.970 < 0.97`. The proposed dispositions do not change (#217).
+- Streamlit app: a C-scan with a delamination at an interface the current
+  layup does not have is a sidebar error that blocks the run, no longer a
+  traceback in place of the Export NCR and Animate tabs (#214).
+- Streamlit app (#215):
+  - The live onset energy uses the impact location, as the run and the
+    damage area beside it do. An impact at (10, 10) mm on the default panel
+    shows 0.43 J, not the centre's 0.84 J.
+  - The impact energy, the impactor diameter, the fe3d mesh and the NCR form
+    keep their values while another mode, another tier or a layup typo hides
+    them. A preset still resets the inputs it sets, now the fe3d mesh too.
+  - The "results are stale" banner stays when the sidebar becomes invalid,
+    and the Export NCR tab repeats it.
+  - A link with only one of `x0` and `y0` keeps the point it ran at, instead
+    of moving the other coordinate to the panel edge.
+- Streamlit app: the mesh drawn for an `empirical` or `semi_analytical` run
+  is capped at 40,000 elements. A 1000 × 1000 mm, 24-ply panel took 2.5 GB,
+  on a host with 1 GB; it now peaks at 0.34 GB. A larger panel is drawn
+  with larger elements and the tab says so. The strengths, the default
+  panel's picture and fe3d meshes do not change (#216).
+- Streamlit app: the C-scan help said that the closed-form tiers ignore the
+  fibre-break core. In tension it is the smallest radius of their
+  equivalent hole (#206).
+- `bvidfe` and `bvidfe-animate` accept a `--layup` that starts with a
+  negative angle (`--layup -45,45,45,-45`), and `--transverse-stress-ratio
+  -5e-1`: on Python 3.13 and older, argparse took them for unknown options
+  (#218).
+- The `--boundary` help no longer says that the option sets the
+  delamination growth stress; with `--cscan` the residual strength does not
+  depend on it (#218).
+- `scripts/generate_schemas.py` takes an `--out-dir` outside the repository
+  and writes the same schemas on Python 3.10; `scripts/self_test.py` and
+  `scripts/benchmark.py` print the 8-ply layup they run;
+  `validation/validate_bvid_public.py` refuses `--max-cases` below 1 (#218).
+- `docs/physics_models.md` quoted growth-governed knockdowns from before the
+  2D blister model (0.555, 0.514 and 0.543, now 0.738, 0.546 and 0.578, all
+  Soutis-governed). A test recomputes the quoted values. `CONTRIBUTING.md`,
+  `ARCHITECTURE.md` and `docs/deployment.md` describe the current CI, app and
+  animation set (#220).
+- Animations, `blister`: a buckled film could be drawn flat, its height
+  printed as 0.000 mm (or below the substrate), over part of the load range,
+  when the solver went from one of the two equivalent solutions, `+w`, to the
+  other, `-w`. The film is now followed from state to state, so it never
+  flips and stays in sight in every state (#223).
+- Animations, `blister`: a film on the back face is now drawn as seen from
+  behind. An off-axis ellipse was a mirror image of that view; its title now
+  says, for example, "30° appears as -30°" (#223).
+- Animations, `tier-comparison`: the search for the energies at which the
+  governing mechanism changes now starts at the damage onset, not at the
+  next keyframe. On the documented 8-ply example the Soutis bound governs
+  from the onset (0.84 J), delamination growth from 1.18 J and the Soutis
+  bound again from 4.0 J; the clip named only the last, and its ribbon said
+  "no damage" up to 1.37 J. The energies solved in the search are now
+  keyframes, so the curves cross where the clip says (#224).
+- Animations, `tier-comparison`: in tension the hole is labelled with its
+  input, the damage width across the load, not the damage area (#224).
+- Animations, `damage-stack`: a C-scan given through a config
+  (`bvidfe-animate damage-stack --cscan`) now shows its dent and its
+  fibre-break core, as the bare damage state did. A core is drawn where
+  fe3d puts it: at every delamination's centre, or at the panel's without
+  delaminations. When the dent has no known position the frame says that it
+  is not drawn (#225).
+- Animations: "below damage onset" and "no damage" are said only when the
+  impact is at or below the onset energy. A panel that cannot delaminate
+  (one ply) is labelled "no delamination" above it, in `damage-stack`,
+  `cai-ramp` and `tier-comparison` (#225).
+- `plot_damage_map`: a damage state with a dent or a fibre-break core and no
+  delamination is no longer labelled "no damage", and its core is drawn, at
+  the panel centre, with its radius. Delaminations with different centres
+  are marked "delamination centre", not "impact" (#225).
+- Animations: a PNG sequence keeps its frame size when the user's matplotlib
+  settings have `savefig.bbox: tight`, and rendering one into a folder no
+  longer deletes the preview stills there (only `frame_00000.png` and the
+  like are replaced) (#226).
+- Animations: a GIF plays for the length asked for. Its frame delays were
+  cut to whole 1/100 s, so the default 12 fps preview ran 4% short and a
+  30 fps one 10%; they are now spread to keep the total (#226).
 
 ## [0.3.0] - 2026-11-08
 

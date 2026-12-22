@@ -12,7 +12,10 @@ Bubble shape functions:
 Each of the 3 bubbles contributes a 3-DOF internal parameter (one per spatial
 direction), giving 9 internal DOFs (alpha). The enhanced strain-displacement
 operator Benh (6 x 9) is derived from the M_i gradients mapped with the
-Jacobian at the element center (xi=eta=zeta=0) for patch-test consistency.
+Jacobian J0 at the element center (xi=eta=zeta=0) and scaled by
+det J0 / det J (Taylor, Beresford & Wilson 1976), so that its integral over
+the element vanishes and distorted elements pass the patch test. On a
+parallelepiped the scale is 1.
 
 Condensation:
     K = Kuu - Kua @ inv(Kaa) @ Kua.T
@@ -46,21 +49,24 @@ class Hex8iElement(Hex8Element):
     def _Benh(
         self, xi: float, eta: float, zeta: float, J0_inv: np.ndarray
     ) -> tuple[np.ndarray, float]:
-        """Enhanced strain-displacement matrix Benh (6, 9) at (xi, eta, zeta).
+        """Enhanced strain-displacement matrix Benh (6, 9) at (xi, eta, zeta),
+        and det J there.
 
         M_i gradients in natural coords:
           dM_1/dxi  = -2*xi;  dM_1/deta = 0;    dM_1/dzeta = 0
           dM_2/dxi  = 0;      dM_2/deta = -2*eta; dM_2/dzeta = 0
           dM_3/dxi  = 0;      dM_3/deta = 0;    dM_3/dzeta = -2*zeta
 
-        Mapped to physical coords with J0_inv (evaluated at element center):
-          dM_i_phys = J0_inv @ dM_i_natural
+        Mapped to physical coords with J0_inv (evaluated at element center)
+        and scaled for the patch test (see the module docstring):
+          dM_i_phys = (det J0 / det J) J0_inv @ dM_i_natural
         """
+        _, detJ = self.B_matrix(xi, eta, zeta)
         dMn = np.zeros((3, 3))  # rows: xi/eta/zeta natural, cols: bubble index
         dMn[0, 0] = -2 * xi
         dMn[1, 1] = -2 * eta
         dMn[2, 2] = -2 * zeta
-        dM_phys = J0_inv @ dMn  # (3, 3)
+        dM_phys = J0_inv @ dMn / (np.linalg.det(J0_inv) * detJ)  # (3, 3)
 
         Benh = np.zeros((6, 9))
         for k in range(3):
@@ -75,7 +81,6 @@ class Hex8iElement(Hex8Element):
             Benh[4, col + 2] = Mx
             Benh[5, col + 0] = My
             Benh[5, col + 1] = Mx
-        _, detJ = self.B_matrix(xi, eta, zeta)
         return Benh, detJ
 
     def stiffness_matrix(self) -> np.ndarray:

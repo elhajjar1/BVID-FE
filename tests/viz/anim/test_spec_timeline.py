@@ -43,6 +43,13 @@ def test_spec_gif_defaults_to_a_small_preview():
     assert s.size == (640, 360) and s.fps == 12
 
 
+def test_spec_gif_rate_is_what_viewers_play():
+    assert AnimationSpec(format="gif", fps=50).fps == 50
+    with pytest.raises(ValueError, match="at most 50 for a GIF"):
+        AnimationSpec(format="gif", fps=51)
+    assert AnimationSpec(format="png", fps=120).fps == 120
+
+
 def test_spec_one_side_gives_the_other():
     assert AnimationSpec(width=1280).size == (1280, 720)
     assert AnimationSpec(height=720).size == (1280, 720)

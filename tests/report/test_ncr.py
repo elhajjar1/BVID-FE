@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import json
+import math
+import re
+from dataclasses import replace
+from decimal import Decimal
+
 import pytest
 
 import bvidfe.report.ncr as ncr_module
 from bvidfe.analysis import AnalysisConfig, BvidAnalysis
-from bvidfe.core.geometry import PanelGeometry
+from bvidfe.core.geometry import ImpactorGeometry, PanelGeometry
+from bvidfe.damage.state import DamageState, DelaminationEllipse
 from bvidfe.impact.mapping import ImpactEvent
 from bvidfe.report.ncr import (
     BVID_DENT_THRESHOLD_MM,
@@ -227,8 +234,6 @@ def test_uniaxial_ncr_records_the_ratio_and_markdown_is_unchanged() -> None:
 
 
 def test_biaxial_ncr_records_ratio_sigma_y_and_flags_it() -> None:
-    from dataclasses import replace
-
     cfg = replace(_cfg(), transverse_stress_ratio=-0.5)
     result = BvidAnalysis(cfg).run().to_dict()
     rec = recommend_disposition(result)
@@ -243,3 +248,177 @@ def test_biaxial_ncr_records_ratio_sigma_y_and_flags_it() -> None:
     assert f"{result['residual_transverse_stress_MPa']:.1f} MPa residual" in md
     assert f"{result['biaxial_interaction_factor']:.3f}" in md
     assert flag in md
+
+
+# ---------------------------------------------------------------------------
+# The printed text is true around every threshold, after rounding too, and
+# names the load case and the damage source (#217)
+# ---------------------------------------------------------------------------
+
+_NUMBER = r"\d+(?:\.\d+)?(?:e-\d+)?"
+
+
+def _around(threshold: float) -> list[float]:
+    """The threshold, its neighbouring floats, and steps that 3 decimals
+    round away."""
+    steps = (1e-2, 6e-4, 4e-4, 1e-4, 1e-6, 1e-9, 1e-13)
+    values = [threshold, math.nextafter(threshold, 0.0), math.nextafter(threshold, 9.0)]
+    return values + [threshold + sign * step for step in steps for sign in (1, -1)]
+
+
+def _check_inequalities(text: str) -> int:
+    """Evaluate every ``a ≤ b < c``, ``a ≥ b`` and ``a < b`` printed in
+    ``text`` on the printed numbers; returns how many there were."""
+    ops = {"≤": lambda a, b: a <= b, "<": lambda a, b: a < b, "≥": lambda a, b: a >= b}
+    # A lookahead, so that the middle of a <= b < c is on both sides.
+    pattern = rf"(?<![\d.])(?=({_NUMBER})(?: mm)? ([≤<≥]) (?:[a-z ]*)({_NUMBER}))"
+    n = 0
+    for m in re.finditer(pattern, text):
+        left, op, right = float(m[1]), m[2], float(m[3])
+        assert ops[op](left, right), (m.groups(), text)
+        n += 1
+    return n
+
+
+def _printed(pattern: str, text: str, percent: bool = False) -> float:
+    (value,) = re.findall(pattern + rf"({_NUMBER})", text)
+    return float(Decimal(value) / 100 if percent else value)
+
+
+@pytest.mark.parametrize("dent, n_delam", [(0.1, 0), (0.35, 0), (0.1, 2), (0.35, 2)])
+@pytest.mark.parametrize("threshold", [KD_USE_AS_IS, KD_SUBSTANTIATE, KD_REPAIR])
+def test_band_text_is_true_around_each_knockdown_threshold(threshold, dent, n_delam) -> None:
+    """``0.85 ≤ knockdown 1.000 < 0.97`` was printed for a panel with a
+    delamination or a visible dent, and ``knockdown 0.970 < 0.97`` from
+    rounding, both on a report that goes to a review board."""
+    for kd in _around(threshold):
+        result = _result(kd=kd, dent=dent, n_delam=n_delam)
+        rec = recommend_disposition(result)
+        assert _check_inequalities(rec["rationale"]) >= 1
+        # Each place that prints the knockdown puts it on its own side.
+        md, _ = build_ncr(FORM, _cfg(), result, rec, generated_utc="t")
+        for printed in (
+            _printed(r"knockdown ", rec["rationale"]),
+            _printed(r"\*\*Knockdown:\*\* ", md),
+            _printed(r"strength retains ", rec["rationale"], percent=True),
+        ):
+            assert (printed >= threshold) == (kd >= threshold), (kd, printed)
+            assert printed == pytest.approx(kd, abs=6e-4)
+
+
+@pytest.mark.parametrize(
+    "dent, n_delam, why",
+    [
+        (0.35, 0, "but with a visible dent"),
+        (0.10, 2, "but with 2 delamination(s)"),
+        (0.35, 1, "but with 1 delamination(s) and a visible dent"),
+    ],
+)
+def test_high_knockdown_with_damage_has_its_own_band_text(dent, n_delam, why) -> None:
+    rec = recommend_disposition(_result(kd=1.0, dent=dent, n_delam=n_delam))
+    assert rec["recommended_path"] == SUBSTANTIATE  # as before
+    assert f"Banding: knockdown 1.000 ≥ 0.97, {why}." in rec["rationale"]
+
+
+def test_ordinary_numbers_keep_their_three_decimals() -> None:
+    rec = recommend_disposition(_result(kd=0.8123456))
+    assert "retains 81.2% of pristine" in rec["rationale"]
+    assert "Banding: 0.70 ≤ knockdown 0.812 < 0.85." in rec["rationale"]
+
+
+@pytest.mark.parametrize("threshold", [BVID_DENT_THRESHOLD_MM, 0.5, 0.30049, 0.1 + 0.2])
+def test_dent_text_is_true_around_the_detectability_threshold(threshold) -> None:
+    for dent in _around(threshold):
+        result = _result(kd=0.99, dent=dent)
+        rec = recommend_disposition(result, dent_threshold_mm=threshold)
+        visible = dent >= threshold
+        flags = [f for f in rec["flags"] if "VID, not BVID" in f]
+        assert len(flags) == visible
+        assert all(_check_inequalities(f) == 1 for f in flags)
+        assert ("sub-threshold dent" in rec["rationale"]) is not visible
+        # The dent in section 4 against the threshold in the criteria.
+        md, d = build_ncr(FORM, _cfg(), result, rec)
+        limit = _printed(r"against the ", md)
+        assert limit == threshold
+        assert (_printed(r"\*\*Dent depth:\*\* ", md) >= limit) == visible, (dent, md)
+        assert d["proposed_disposition"]["dent_threshold_mm"] == threshold
+
+
+@pytest.mark.parametrize("fbr", [5e-324, 1e-9, 0.004, 1.5])
+def test_a_small_fibre_break_is_not_printed_as_zero(fbr) -> None:
+    result = _result(fbr=fbr)
+    rec = recommend_disposition(result)
+    (flag,) = [f for f in rec["flags"] if "Fiber breakage present" in f]
+    md, _ = build_ncr(FORM, _cfg(), result, rec)
+    assert _printed("r ≈ ", flag) > 0
+    assert _printed(r"\*\*Fiber-break radius:\*\* ", md) > 0
+    assert "Fiber-break radius:** 0.00 mm" in build_ncr(FORM, _cfg(), _result(), None)[0]
+
+
+def test_bands_that_are_not_two_decimals_are_printed_in_full(monkeypatch) -> None:
+    monkeypatch.setattr(ncr_module, "KD_USE_AS_IS", 0.975)
+    for kd in _around(0.975):
+        rec = recommend_disposition(_result(kd=kd))
+        assert "0.975" in rec["rationale"]
+        assert _check_inequalities(rec["rationale"]) >= 1
+
+
+@pytest.mark.parametrize("loading, text", [("compression", "(CAI)"), ("tension", "(TAI)")])
+@pytest.mark.parametrize("ratio", [0.0, 0.5])
+def test_ncr_always_names_the_load_case(loading, text, ratio) -> None:
+    cfg = replace(_cfg(), loading=loading, transverse_stress_ratio=ratio)
+    for result in (None, _result()):
+        md, d = build_ncr(FORM, cfg, result, None)
+        assert f"- **Load case:** {loading} {text}\n" in md
+        assert d["material_configuration"]["loading"] == loading
+
+
+def test_ncr_says_the_damage_was_predicted_from_an_impact() -> None:
+    impact = ImpactEvent(12.5, ImpactorGeometry(25.0, "flat"), 2.0, (40.0, 30.0))
+    cfg = replace(_cfg(), impact=impact)
+    md, d = build_ncr(FORM, cfg, _result(), None)
+    line = (
+        "- **Damage source:** predicted by BVID-FE, not measured, from an impact of 12.5 J "
+        "(25 mm flat impactor, 2 kg, at (40, 30) mm from the corner of the panel)\n"
+    )
+    assert line in md
+    source = d["engineering_analysis"]["damage_source"]
+    assert source == {
+        "kind": "predicted_from_impact",
+        "impact_energy_J": 12.5,
+        "impactor_diameter_mm": 25.0,
+        "impactor_shape": "flat",
+        "impactor_mass_kg": 2.0,
+        "impact_location_mm": [40.0, 30.0],
+    }
+    json.dumps(d)
+
+    centre, d = build_ncr(FORM, _cfg(), _result(), None)
+    assert "16 mm hemispherical impactor, 5.5 kg, at the centre of the panel)\n" in centre
+    assert d["engineering_analysis"]["damage_source"]["impact_location_mm"] is None
+    window = replace(cfg, impact_panel=PanelGeometry(125.0, 75.0))
+    md, _ = build_ncr(FORM, window, _result(), None)
+    assert "from the corner of the 125 × 75 mm impact panel)\n" in md
+
+
+def test_ncr_says_the_damage_came_from_a_cscan() -> None:
+    damage = DamageState([DelaminationEllipse(2, (75.0, 50.0), 15.0, 10.0, 45.0)], 0.2)
+    cfg = replace(_cfg(), impact=None, damage=damage)
+    result = BvidAnalysis(cfg).run().to_dict()
+    md, d = build_ncr(FORM, cfg, result, recommend_disposition(result))
+    assert "- **Damage source:** C-scan inspection" in md and "not predicted" in md
+    assert d["engineering_analysis"]["damage_source"] == {"kind": "c_scan"}
+    assert "from an impact" not in md
+
+
+def test_pending_ncr_claims_no_damage_source() -> None:
+    md, d = build_ncr(FORM, _cfg(), None, None)
+    assert "Damage source" not in md and d["engineering_analysis"] is None
+
+
+def test_build_ncr_takes_a_recommendation_without_a_dent_threshold() -> None:
+    """One saved before ``dent_threshold_mm`` was added to it."""
+    rec = recommend_disposition(_result())
+    del rec["dent_threshold_mm"]
+    md, _ = build_ncr(FORM, _cfg(), _result(), rec)
+    assert "- **Dent depth:** 0.100 mm\n" in md

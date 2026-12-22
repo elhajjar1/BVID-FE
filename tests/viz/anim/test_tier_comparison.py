@@ -17,6 +17,7 @@ from PIL import Image
 
 from bvidfe import BvidAnalysis, ImpactEvent, MeshParams, PanelGeometry, load_cscan_json
 from bvidfe.citation import frame_credit
+from bvidfe.impact.mapping import NoInterfaceWarning
 from bvidfe.viz.anim import (
     AnimationSpec,
     encode_timeline,
@@ -34,8 +35,8 @@ N = 8
 
 @pytest.fixture(scope="module")
 def tl():
-    """8-ply QI at 10 J: delamination growth governs just above the onset,
-    then the Soutis bound."""
+    """8-ply QI at 10 J: the Soutis bound governs just above the onset
+    (0.84 J), delamination growth from 1.18 J, the Soutis bound from 4.0 J."""
     return tc.build_timeline(small_config(impact=ImpactEvent(energy_J=10.0)), n_energies=N)
 
 
@@ -54,7 +55,8 @@ def _render(tl, t: float) -> tuple[np.ndarray, list[str]]:
 
 def test_energy_grid_starts_below_the_onset_and_holds_it(tl):
     e = tl.energies
-    assert len(e) == N + 1 and np.all(np.diff(e) > 0)
+    grid = tc.energy_grid(tl.config, n_energies=N)
+    assert len(grid) == N + 1 and np.isin(grid, e).all() and np.all(np.diff(e) > 0)
     assert e[0] == pytest.approx(tc.START_FRACTION * tl.onset_J)
     assert e[-1] == 10.0 and tl.onset_J in e
     k0 = tl.keyframes[0]
@@ -77,14 +79,20 @@ def test_keyframes_are_the_tiers_results(tl, k):
 
 
 def test_crossover_is_where_the_governing_mechanism_changes(tl):
-    govs = [k.governing for k in tl.keyframes if k.governing != "pristine"]
-    assert govs[0] == "growth" and govs[-1] == "empirical"
-    (x,) = tl.crossovers
+    """Both changes are found, the first between the onset and the next
+    grid energy: the Soutis bound governs just above the onset."""
+    grid = tc.energy_grid(tl.config, n_energies=N)
+    first, second = tl.crossovers
+    assert tl.onset_J < first < grid[2]
+    assert first == pytest.approx(1.18, abs=0.01) and second == pytest.approx(4.02, abs=0.01)
     model = tc._Model(tl.config)
-    i = int(np.searchsorted(tl.energies, x))
-    step = (tl.energies[i] - tl.energies[i - 1]) / 2**tc._BISECT_STEPS
-    assert model.at(x).governing == "empirical"
-    assert model.at(x - 1.01 * step).governing == "growth"
+    for x, before, after in ((first, "empirical", "growth"), (second, "growth", "empirical")):
+        i = int(np.searchsorted(grid, x))
+        step = (grid[i] - grid[i - 1]) / 2**tc._BISECT_STEPS
+        assert model.at(x).governing == after
+        assert model.at(x - 1.01 * step).governing == before
+        # The crossover is a keyframe, so the curves cross there.
+        assert tl.keyframes[int(np.searchsorted(tl.energies, x))].energy_J == x
 
 
 def test_visibility_energy_is_the_dent_threshold():
@@ -194,14 +202,37 @@ def test_numbers_on_screen_are_the_tiers(tl):
     assert f"{kf.empirical_MPa:.1f} MPa  ·  {kf.empirical_MPa / p:.3f}" in texts
     assert f"{kf.growth_MPa:.1f} MPa  ·  {kf.growth_MPa / p:.3f}" in texts
     assert "10.0 J" in texts  # the readout
-    (x,) = tl.crossovers
-    assert f"The governing mechanism changes at {x:.1f} J" in texts
-    assert f" {x:.1f} J" in texts  # the crossover's label on the plot
+    assert "The governing mechanism changes at 1.2 J and 4.0 J" in texts
+    assert " 1.2 J" in texts and " 4.0 J" in texts  # the crossovers' labels on the plot
     assert "the lower: Soutis bound" in texts
     # The first phase shows the empirical tier only.
     _, texts = _render(tl, tl.schedule.bounds("empirical")[1] - 0.01)
     assert not any(s.startswith("delamination growth, interface") for s in texts)
     assert not any(s == "semi_analytical" for s in texts)
+
+
+def test_ribbon_changes_at_the_onset_and_the_crossovers(tl):
+    fig = fr.new_figure()
+    tl.draw(fig, 1.0)
+    ribbon = min(fig.axes, key=lambda ax: ax.get_position().height)
+    spans = [(p.get_x(), p.get_x() + p.get_width()) for p in ribbon.patches]
+    e = tl.energies
+    edges = [e[0], tl.onset_J, *tl.crossovers, e[-1]]
+    np.testing.assert_allclose(spans, list(zip(edges, edges[1:])))
+
+
+@pytest.mark.parametrize(
+    "crossovers, text",
+    [
+        ((4.02,), "4.0 J"),
+        ((1.18, 4.02), "1.2 J and 4.0 J"),
+        ((1.18, 1.632, 1.681, 4.02), "1.2 J, 1.6 J, 1.7 J and 4.0 J"),
+        ((1.18, 1.21), "1.18 J and 1.21 J"),
+    ],
+)
+def test_headline_names_every_crossover(tl, crossovers, text):
+    t = replace(tl, crossovers=crossovers)
+    assert tc._summary(t) == f"The governing mechanism changes at {text}"
 
 
 def test_all_soutis_summary_and_caveats():
@@ -216,10 +247,29 @@ def test_all_soutis_summary_and_caveats():
     assert "fe3d not run in this clip" in texts
 
 
+def test_no_delamination_above_the_onset_is_not_called_undamaged():
+    """A one-ply panel has a dent and no interface to delaminate."""
+    cfg = small_config(layup_deg=[0], ply_thickness_mm=1.0)
+    with pytest.warns(NoInterfaceWarning) as caught:
+        t = tc.build_timeline(cfg, n_energies=3)
+    assert len(caught) == 1  # once for the clip, not once per energy
+    assert t.keyframes[-1].dent_mm > 0 and t.keyframes[-1].dpa_mm2 == 0
+    _, texts = _render(t, 1.0)
+    assert "No delamination in this sweep: every tier gives the pristine strength" in texts
+    assert f"no delamination, dent {t.keyframes[-1].dent_mm:.2f} mm" in texts
+    assert "the lower: no delamination" in texts
+    assert not any("no damage" in s or "onset: " in s for s in texts)
+    _, texts = _render(t, 0.0)
+    assert "below the damage onset: no damage" in texts
+
+
 def test_tension_names_the_hole_model():
     t = tc.build_timeline(small_config(loading="tension"), n_energies=3)
     _, texts = _render(t, 1.0)
-    assert "fibre-damage hole (damage area)" in texts
+    assert "fibre-damage hole (damage width)" in texts
+    _, early = _render(t, t.schedule.bounds("empirical")[1] - 0.01)
+    assert "empirical: the fibre-damage hole, from the damage width across the load" in early
+    assert not any("damage area)" in s or "projected damage area" in s for s in texts + early)
     assert all(k.growth_MPa == np.inf for k in t.keyframes)
 
 
@@ -304,4 +354,4 @@ def test_full_10s_1080p_render(tmp_path):
     info = probe(path)
     assert info["codec"] == "h264" and (info["width"], info["height"]) == (1920, 1080)
     assert info["frames"] == 300 and info["fps"] == 30
-    assert len(t.keyframes) == tc.DEFAULT_N_ENERGIES + 1
+    assert np.isin(tc.energy_grid(t.config), t.energies).all()

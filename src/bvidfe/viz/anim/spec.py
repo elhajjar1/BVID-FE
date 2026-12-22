@@ -23,6 +23,8 @@ FIGSIZE_IN = (DESIGN_WIDTH_PX / DESIGN_DPI, DESIGN_HEIGHT_PX / DESIGN_DPI)
 _DEFAULT_SIZE = {"gif": (640, 360)}
 _DEFAULT_FPS = {"gif": 12}
 _MAX_FRAMES = 36_000  # 20 min at 30 fps
+# A GIF delay is a whole number of 1/100 s, and viewers slow one below 2.
+_MAX_GIF_FPS = 50
 
 
 def _is_int(v: object) -> bool:
@@ -41,7 +43,8 @@ class AnimationSpec:
         (a preview). Only 1080p is tested; other 16:9 sizes render the same
         layout scaled.
     fps : int, optional
-        Frames per second, 1 to 120. Default 30, or 12 for a GIF.
+        Frames per second, 1 to 120, or 1 to 50 for a GIF (the shortest
+        delay viewers keep is 1/50 s). Default 30, or 12 for a GIF.
     duration_s : float
         Clip length in seconds, ``> 0`` (default 10). The clip has
         ``round(duration_s * fps)`` frames, at least 2, the first at
@@ -109,6 +112,12 @@ class AnimationSpec:
         if not _is_int(self.fps) or not 1 <= int(self.fps) <= 120:  # type: ignore[arg-type]
             raise ValueError(
                 f"AnimationSpec.fps must be an integer from 1 to 120 (got {self.fps!r})"
+            )
+        if self.format == "gif" and self.fps > _MAX_GIF_FPS:  # type: ignore[operator]
+            raise ValueError(
+                f"AnimationSpec.fps must be at most {_MAX_GIF_FPS} for a GIF, whose shortest "
+                f"dependable frame delay is 1/{_MAX_GIF_FPS} s (got {self.fps!r}); use "
+                "format='mp4' for a faster clip"
             )
         if (
             isinstance(self.duration_s, bool)

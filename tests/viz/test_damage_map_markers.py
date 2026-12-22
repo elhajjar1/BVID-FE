@@ -8,6 +8,7 @@ rendered tab revealed the gap.
 
 from __future__ import annotations
 
+import matplotlib.patches as mpatches
 
 from bvidfe.core.geometry import PanelGeometry
 from bvidfe.damage.state import DamageState, DelaminationEllipse
@@ -86,3 +87,45 @@ def test_plot_damage_map_no_marker_when_no_damage():
     if legend is not None:
         labels = [t.get_text() for t in legend.get_texts()]
         assert "impact" not in labels
+
+
+def _texts_and_labels(fig):
+    ax = fig.axes[0]
+    legend = ax.get_legend()
+    labels = [t.get_text() for t in legend.get_texts()] if legend is not None else []
+    return [t.get_text() for t in ax.texts], labels
+
+
+def _core_centres(fig):
+    return [p.center for p in fig.axes[0].patches if isinstance(p, mpatches.Circle)]
+
+
+def test_plot_damage_map_core_without_delamination():
+    """A dent and a fibre-break core are damage: the map says "no
+    delamination", and draws the core at the panel centre, as fe3d does."""
+    damage = DamageState([], dent_depth_mm=0.4, fiber_break_radius_mm=6.0)
+    fig = plot_damage_map(damage, PanelGeometry(150, 100))
+    texts, labels = _texts_and_labels(fig)
+    assert texts == ["no delamination\nfiber break radius 6.0 mm, drawn at the panel centre"]
+    assert labels == ["fiber break"]
+    assert _core_centres(fig) == [(75.0, 50.0)]
+
+
+def test_plot_damage_map_dent_only_is_not_no_damage():
+    fig = plot_damage_map(DamageState([], 0.4, 0.0), PanelGeometry(150, 100))
+    assert _texts_and_labels(fig) == (["no delamination"], [])
+    fig = plot_damage_map(DamageState([], 0.0, 0.0), PanelGeometry(150, 100))
+    assert _texts_and_labels(fig) == (["no damage"], [])
+
+
+def test_plot_damage_map_separate_delaminations_are_not_impacts():
+    """Two delaminations 70 mm apart: neither centre is known to be the
+    impact point."""
+    ellipses = [
+        DelaminationEllipse(2, (40.0, 50.0), 12.0, 6.0, 45.0),
+        DelaminationEllipse(4, (110.0, 50.0), 18.0, 7.0, -45.0),
+    ]
+    fig = plot_damage_map(DamageState(ellipses, 0.4, 3.0), PanelGeometry(150, 100))
+    _, labels = _texts_and_labels(fig)
+    assert labels == ["delamination centre", "fiber break"]
+    assert _core_centres(fig) == [(40.0, 50.0), (110.0, 50.0)]

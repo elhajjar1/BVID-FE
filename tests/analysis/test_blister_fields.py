@@ -135,7 +135,7 @@ def test_another_interface_and_the_errors(film):
     assert f2.residual_strength_MPa == film.residual_strength_MPa
     with pytest.raises(ValueError, match="interface 99 has no delamination"):
         blister_film(film.config, 99)
-    with pytest.raises(ValueError, match="no delamination .*below the damage onset"):
+    with pytest.raises(ValueError, match="no delamination, .*below the damage onset"):
         blister_film(_cfg(impact=ImpactEvent(energy_J=0.3)))
     with pytest.raises(ValueError, match="no delamination grows under this load"):
         blister_film(_cfg(loading="tension"))

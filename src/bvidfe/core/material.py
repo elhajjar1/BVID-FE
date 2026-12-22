@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from typing import Optional
 
 import numpy as np
 
-from bvidfe._validation import require_finite, require_non_negative, require_positive
+from bvidfe._validation import (
+    require_finite,
+    require_non_negative,
+    require_positive,
+    store_builtin_numbers,
+)
 
 
 @dataclass
@@ -102,8 +107,11 @@ class OrthotropicMaterial:
     Raises ``ValueError`` for a non-positive modulus, strength, toughness or
     density, ``nu12`` outside ``(-1, 0.5)``, ``rho`` outside
     ``[1e-7, 1e-5]``, a non-positive ``Zt`` / ``Zc`` / ``S13``, a
-    negative Puck parameter, or ``tai_notch_fraction`` or
-    ``fe3d_zone_inplane_factor`` outside ``(0, 1]``.
+    negative Puck parameter, ``olsson_alpha``, ``dent_beta``,
+    ``fiber_break_eta`` or ``soutis_k_s``, a non-positive ``dent_gamma``,
+    ``soutis_m`` or ``wn_d0_mm``, or ``tai_notch_fraction`` or
+    ``fe3d_zone_inplane_factor`` outside ``(0, 1]``. Every number must be
+    finite.
     """
 
     name: str
@@ -214,22 +222,29 @@ class OrthotropicMaterial:
             v = getattr(self, k)
             if v is not None:
                 require_positive(v, f"{cls}.{k}")
-        for k in ("puck_p_nt_plus", "puck_p_nt_minus"):
-            require_non_negative(getattr(self, k), f"{cls}.{k}")
+        # A negative calibration constant turns a knockdown into a gain or a
+        # loss of all strength, or the damage area off, silently (#212).
         for k in (
-            "nu12",
             "olsson_alpha",
             "dent_beta",
-            "dent_gamma",
+            "fiber_break_eta",
             "soutis_k_s",
-            "soutis_m",
-            "wn_d0_mm",
+            "puck_p_nt_plus",
+            "puck_p_nt_minus",
+        ):
+            require_non_negative(getattr(self, k), f"{cls}.{k}")
+        for k in ("dent_gamma", "soutis_m", "wn_d0_mm"):
+            require_positive(getattr(self, k), f"{cls}.{k}")
+        for k in (
+            "nu12",
+            "fiber_break_E_threshold",
             "tai_notch_fraction",
             "fe3d_zone_inplane_factor",
         ):
             require_finite(getattr(self, k), f"{cls}.{k}")
         if self.nu23 is not None:
             require_finite(self.nu23, f"{cls}.nu23")
+        store_builtin_numbers(self, *(f.name for f in fields(self) if f.name != "name"))
         for k in ("tai_notch_fraction", "fe3d_zone_inplane_factor"):
             if not 0.0 < getattr(self, k) <= 1.0:
                 raise ValueError(f"{cls}.{k} must be in (0, 1] (got {getattr(self, k)})")
