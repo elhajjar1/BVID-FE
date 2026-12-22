@@ -123,8 +123,8 @@ def test_fe3d_zone_inplane_factor_presets():
     from bvidfe.analysis.fe_mesh import DAMAGE_ZONE_INPLANE_FACTOR
 
     field = OrthotropicMaterial.__dataclass_fields__["fe3d_zone_inplane_factor"]
-    assert field.default == DAMAGE_ZONE_INPLANE_FACTOR == 0.15
-    assert MATERIAL_LIBRARY["AS4/8552"].fe3d_zone_inplane_factor == 0.219
+    assert field.default == DAMAGE_ZONE_INPLANE_FACTOR == 0.13
+    assert MATERIAL_LIBRARY["AS4/8552"].fe3d_zone_inplane_factor == 0.21
     others = {k: m.fe3d_zone_inplane_factor for k, m in MATERIAL_LIBRARY.items() if k != "AS4/8552"}
     assert set(others.values()) == {DAMAGE_ZONE_INPLANE_FACTOR}
 

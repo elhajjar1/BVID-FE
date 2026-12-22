@@ -94,15 +94,18 @@ GOVERNING = {name: "first_ply_failure" for name in CONFIGS} | {"cai_growth": "de
 # float bit for bit (float.hex), and every note. The 1e-9 tolerance leaves
 # room for other platforms' round-off: solving these systems by direct LU
 # instead of ILU-GMRES moves them by at most 1e-11.
+# Recaptured for #205 (compliance damage in compression, zone factor
+# 0.15 -> 0.13): cai was 225.8 MPa, tai 509.7, cai_biaxial 246.1, cai_2p5mm
+# 198.5; cai_growth's strength is the growth stress and did not move.
 PINNED_RUN = {
-    "cai": (225.81067241022077, 0.3755457816861775, 0.8990954628082054, 5, 2),
-    "tai": (509.70724222756286, 0.6766850972446213, 0.9855173443918511, None, 2),
-    "cai_biaxial": (246.13533775698113, 0.3497476837491107, 0.8990954628082054, 5, 4),
-    "tai_biaxial": (431.8784258661742, 0.6692645496230041, 0.9855173443918511, 4, 4),
-    "cai_growth": (266.1697359926951, 0.5188528426604728, 0.9584092906188425, 4, 2),
-    "cai_2p5mm": (198.4584599290917, 0.33005631076156455, 0.7524524945761623, 5, 2),
-    "tai_2p5mm": (670.1792531123286, 0.8897270344476976, 0.9831826517027581, None, 2),
-    "cai_2p5mm_biaxial": (193.45651234621198, 0.3779751912800412, 0.7524524945761623, 5, 4),
+    "cai": (223.55544314475924, 0.3717951093714488, 0.8961717082763545, 5, 2),
+    "tai": (508.6191262245787, 0.675240519215722, 0.9851593317940737, None, 2),
+    "cai_biaxial": (250.07774743867344, 0.3553496776242175, 0.8961717082763545, 5, 4),
+    "tai_biaxial": (430.89456983608676, 0.6677399076788048, 0.9851593317940737, 4, 4),
+    "cai_growth": (266.1697359926951, 0.5188528426604728, 0.9577324885949525, 4, 2),
+    "cai_2p5mm": (192.54620263507334, 0.3202236342839074, 0.7459096813068492, 5, 2),
+    "tai_2p5mm": (668.6756883424167, 0.8877309084595816, 0.9827651884622092, None, 2),
+    "cai_2p5mm_biaxial": (185.63580855963014, 0.3626951059842427, 0.7459096813068492, 5, 4),
 }
 
 
@@ -502,11 +505,10 @@ def _base_critical_strain_multiplier_pointwise(cfg, mesh, elements, u_ref, crite
     """fe_tier._critical_strain_multiplier_pointwise of the base code,
     verbatim."""
     material = _resolve_material(cfg)
-    in_plane = mesh.in_plane_damage_factors
     c_crit_min = np.inf
     for eidx, elem in enumerate(elements):
         dof_map = mesh.element_dof_maps[eidx]
-        sigma_ref = _failure_stress_material(elem, u_ref[dof_map], in_plane[eidx])
+        sigma_ref = _failure_stress_material(elem, u_ref[dof_map])
         if criterion == "larc05":
             idx_ref = larc05_index_batch(material, sigma_ref)
             valid = idx_ref > 0

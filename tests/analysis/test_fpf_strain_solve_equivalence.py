@@ -194,7 +194,7 @@ def test_puck_index_reaches_one_at_returned_strain(strain_sign):
     u = solve_linear_static(elements, mesh.element_dof_maps, mesh.n_dof, bcs)
     material = MATERIAL_LIBRARY[cfg.material]
     max_idx = max(
-        float(puck_index_batch(material, _failure_stress_material(elem, u[dofs], f_ip)).max())
-        for elem, dofs, f_ip in zip(elements, mesh.element_dof_maps, mesh.in_plane_damage_factors)
+        float(puck_index_batch(material, _failure_stress_material(elem, u[dofs])).max())
+        for elem, dofs in zip(elements, mesh.element_dof_maps)
     )
     assert max_idx == pytest.approx(1.0, rel=1e-8)

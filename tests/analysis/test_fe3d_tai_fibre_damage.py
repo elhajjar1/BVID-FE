@@ -222,10 +222,13 @@ def test_fe3d_tai_falls_with_energy_with_the_closed_form():
 # the growth stress at 5 J rose from 281.8 to 309.1 MPa, so first-ply
 # failure governs there too (294.8 MPa, 0.46868 -> 0.49030); 15 and 30 J
 # are unchanged.
+# Recaptured for #205: the zone's compliance is damaged instead of its
+# stiffness terms, with the factor refitted 0.15 -> 0.13 (0.49030 / 0.30102 /
+# 0.23529 before).
 _CAI_KNOCKDOWN_BEFORE = {
-    5.0: 0.490301045563204,
-    15.0: 0.301015353370238,
-    30.0: 0.23529319659770684,
+    5.0: 0.4740439317701208,
+    15.0: 0.29328484512622294,
+    30.0: 0.2285551802382236,
 }
 
 
@@ -237,7 +240,8 @@ def test_fe3d_cai_is_unchanged_by_the_tai_fibre_damage(energy_J):
 
 # fe3d CAI with a measured fibre-break core on the code before #164 (10 mm
 # mesh, 15 J): a 1.5 mm core holds no element centre, an 8 mm one four columns.
-_CAI_CORE_KNOCKDOWN_BEFORE = {1.5: 0.301015353370238, 8.0: 0.2884425155093483}
+# Recaptured for #205 (0.30102 and 0.28844 before).
+_CAI_CORE_KNOCKDOWN_BEFORE = {1.5: 0.29328484512622294, 8.0: 0.27684856817022435}
 
 
 @pytest.mark.parametrize("fiber_break_radius_mm", [1.5, 8.0])

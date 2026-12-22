@@ -84,9 +84,9 @@ class OrthotropicMaterial:
         fe3d only: in-plane stiffness fraction of the damage zone (every
         ply under the delamination footprints, a soft inclusion), ``0 < f
         <= 1``, see :mod:`bvidfe.analysis.fe_mesh`. In compression it
-        scales the zone's whole in-plane stiffness, in tension only E22
-        and G12. Default 0.15 (``fe_mesh.DAMAGE_ZONE_INPLANE_FACTOR``),
-        fitted to Lovejoy & Scotti's IM7/8552 CAI coupons; 0.219 for
+        scales E11, E22 and G12 of the zone's plies, in tension only E22
+        and G12. Default 0.13 (``fe_mesh.DAMAGE_ZONE_INPLANE_FACTOR``),
+        fitted to Lovejoy & Scotti's IM7/8552 CAI coupons; 0.21 for
         AS4/8552, fitted to one NCAMP coupon. The other presets keep the
         default, which is not calibrated for them.
     nu23 : float, optional
@@ -181,12 +181,11 @@ class OrthotropicMaterial:
     nu23: Optional[float] = None
     # fe3d damage zone: in-plane stiffness fraction of every ply under the
     # delamination footprints (fe_mesh.apply_damage). The default is
-    # fe_mesh.DAMAGE_ZONE_INPLANE_FACTOR, fitted with the AS4/8552 and
-    # IM7/8552 coupons together and kept for IM7/8552 (Lovejoy & Scotti
-    # within about 1%); see the comment there and validation/README.md
+    # fe_mesh.DAMAGE_ZONE_INPLANE_FACTOR, fitted to Lovejoy & Scotti's
+    # IM7/8552 coupons (within 5%); see the comment there and validation/README.md
     # (fe3d damage-zone factor). AS4/8552 sets its own value. The last
     # field, so positional construction is unchanged.
-    fe3d_zone_inplane_factor: float = 0.15
+    fe3d_zone_inplane_factor: float = 0.13
 
     def __post_init__(self) -> None:
         # Every numeric field goes through bvidfe._validation so that NaN,
@@ -377,7 +376,7 @@ MATERIAL_LIBRARY: dict[str, OrthotropicMaterial] = {
         G_Ic=0.28,
         G_IIc=0.79,
         rho=1.59e-6,
-        fe3d_zone_inplane_factor=0.219,
+        fe3d_zone_inplane_factor=0.21,
     ),
     # Xt is NCAMP's F1tu derived from the [0/90] cross-ply tension tests with
     # the back-out factor: CAM-RP-2009-015 Rev B (2019), Table 2-1, RTD,

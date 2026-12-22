@@ -87,12 +87,12 @@ def test_damage_zone_softens_in_plane_stiffness_through_the_thickness():
 
 
 def test_damage_zone_factor_is_the_soft_inclusion_value():
-    """The default, fitted to the NCAMP and Lovejoy & Scotti quasi-isotropic
-    and hard CAI coupons together and kept for IM7/8552 (see the comment in
-    fe_mesh.py); AS4/8552 has its own, fitted to the NCAMP coupon."""
-    assert DAMAGE_ZONE_INPLANE_FACTOR == pytest.approx(0.15)
+    """The default, fitted to the Lovejoy & Scotti IM7/8552 quasi-isotropic
+    and hard CAI coupons (see the comment in fe_mesh.py); AS4/8552 has its
+    own, fitted to the NCAMP coupon."""
+    assert DAMAGE_ZONE_INPLANE_FACTOR == pytest.approx(0.13)
     assert MATERIAL_LIBRARY["IM7/8552"].fe3d_zone_inplane_factor == DAMAGE_ZONE_INPLANE_FACTOR
-    assert MATERIAL_LIBRARY["AS4/8552"].fe3d_zone_inplane_factor == 0.219
+    assert MATERIAL_LIBRARY["AS4/8552"].fe3d_zone_inplane_factor == 0.21
 
 
 @pytest.mark.parametrize(
@@ -184,11 +184,10 @@ def test_damage_zone_keeps_fibre_tension_strength(monkeypatch):
     assert in_zone / intact == pytest.approx(1.0, abs=0.01)
 
 
-def test_damage_zone_softens_only_the_matrix_terms_in_tension():
-    """Ply-frame compliance of a zone element under tension: S22 and S66
-    divided by DAMAGE_ZONE_INPLANE_FACTOR, S11 and the Poisson terms
-    pristine. In compression every in-plane stiffness term takes the
-    factor, as before tension was told apart."""
+def test_damage_zone_softens_the_ply_compliance():
+    """Ply-frame compliance of a zone element: S22 and S66 divided by
+    DAMAGE_ZONE_INPLANE_FACTOR, in compression S11 too, the Poisson terms
+    pristine."""
     from bvidfe.elements.hex8 import _T_sigma_z
 
     lam = Laminate(MATERIAL_LIBRARY["IM7/8552"], QI8, 0.152)
@@ -204,12 +203,13 @@ def test_damage_zone_softens_only_the_matrix_terms_in_tension():
     )
     ell = DelaminationEllipse(2, (10.0, 5.0), 8.0, 4.0, 0.0)
     mesh = build_fe_mesh(cfg, DamageState([ell], dent_depth_mm=0.2))
-    C_pristine = lam.material.get_stiffness_matrix()
     S_pristine = lam.material.get_compliance_matrix()
     f = DAMAGE_ZONE_INPLANE_FACTOR
-    S_expected = S_pristine.copy()
-    S_expected[1, 1] /= f
-    S_expected[5, 5] /= f
+    S_tension = S_pristine.copy()
+    S_tension[1, 1] /= f
+    S_tension[5, 5] /= f
+    S_compression = S_tension.copy()
+    S_compression[0, 0] /= f
     tension = ft._build_elements(mesh, lam, tension=True)
     compression = ft._build_elements(mesh, lam)
     zone = np.flatnonzero(
@@ -220,11 +220,10 @@ def test_damage_zone_softens_only_the_matrix_terms_in_tension():
         T = _T_sigma_z(np.radians(mesh.ply_angles_deg[e]))
         C_t = T @ tension[e]._C_global @ T.T
         C_c = T @ compression[e]._C_global @ T.T
-        S_t = np.linalg.inv(C_t)
-        np.testing.assert_allclose(S_t, S_expected, rtol=1e-9, atol=1e-12 * S_pristine[0, 0])
-        mask = np.ones((6, 6))
-        mask[np.ix_([0, 1, 5], [0, 1, 5])] = f
-        np.testing.assert_allclose(C_c, C_pristine * mask, rtol=1e-9, atol=1e-6)
+        for C, S_expected in ((C_t, S_tension), (C_c, S_compression)):
+            np.testing.assert_allclose(
+                np.linalg.inv(C), S_expected, rtol=1e-9, atol=1e-12 * S_pristine[0, 0]
+            )
     # Outside the zone both loadings keep the pristine element untouched.
     outside = np.flatnonzero(mesh.in_plane_damage_factors == 1.0)
     assert outside.size
@@ -232,33 +231,31 @@ def test_damage_zone_softens_only_the_matrix_terms_in_tension():
         np.testing.assert_array_equal(tension[e]._C_global, compression[e]._C_global)
 
 
-# Values on the code before tension was told apart (the soft zone's whole
-# in-plane stiffness softened in both loadings), same small panel and
-# delamination. Compression must reproduce them; tension now keeps the
-# zone's fibres. The compression values are recaptured for #167: this mesh
-# has two elements per ply, and the out-of-plane factor now takes both
-# plies bounding the delaminated interface (four element layers) instead of
-# the one element layer on each side (multiplier 0.09863 -> 0.09968, FPF
-# 272.3 -> 277.4 MPa, knockdown 0.3261 -> 0.3323).
+# Compression on a small panel with one delamination, pinned. The last change
+# was issue #205: the zone's compliance is damaged instead of its stiffness
+# terms, and the zone factor is refitted 0.15 -> 0.13 (multiplier 0.09968,
+# FPF 277.4 MPa, knockdown 0.3323 before). _TAI_KNOCKDOWN_BEFORE is from
+# before tension was told apart, when the zone's whole in-plane stiffness was
+# softened in both loadings.
 _SMALL_ELLIPSE = DelaminationEllipse(1, (10.0, 5.0), 6.0, 3.0, 0.0)
-_CAI_MULTIPLIER_BEFORE = 0.099682075758536
-_CAI_FPF_BEFORE_MPA = 277.4475534690435
-_CAI_KNOCKDOWN_BEFORE = 0.33228698431057696
+_CAI_MULTIPLIER = 0.09802887191707926
+_CAI_FPF_MPA = 269.887996579425
+_CAI_KNOCKDOWN = 0.3232332286361524
 _TAI_KNOCKDOWN_BEFORE = 0.3157040508823482
 
 
-def test_compression_path_is_unchanged_by_the_tension_zone_model():
+def test_compression_result_of_a_small_panel_is_pinned():
     damage = DamageState([_SMALL_ELLIPSE], dent_depth_mm=0.3)
     cfg = _small_cfg("compression", damage)
     lam = Laminate(MATERIAL_LIBRARY["IM7/8552"], [0, 90, 0, 90], 0.2)
     mesh, elements, _ = ft._fe3d_preflight(cfg, damage, lam)
     u_ref = ft._reference_displacement(cfg, mesh, elements, -1, 0.05)
     c = ft._critical_strain_multiplier(cfg, mesh, elements, u_ref, "larc05")
-    assert c == pytest.approx(_CAI_MULTIPLIER_BEFORE, rel=1e-9)
+    assert c == pytest.approx(_CAI_MULTIPLIER, rel=1e-9)
     assert ft._fe3d_cai_first_ply_failure(cfg, damage, lam, math.inf) == pytest.approx(
-        _CAI_FPF_BEFORE_MPA, rel=1e-9
+        _CAI_FPF_MPA, rel=1e-9
     )
-    assert BvidAnalysis(cfg).run().knockdown == pytest.approx(_CAI_KNOCKDOWN_BEFORE, rel=1e-9)
+    assert BvidAnalysis(cfg).run().knockdown == pytest.approx(_CAI_KNOCKDOWN, rel=1e-9)
 
 
 def test_tension_knockdown_of_small_panel_rises_with_intact_zone_fibres():
@@ -273,10 +270,79 @@ def test_tension_knockdown_of_small_panel_rises_with_intact_zone_fibres():
     assert r.knockdown == pytest.approx(0.9613, abs=2e-3)
 
 
+@pytest.mark.parametrize("material", sorted(MATERIAL_LIBRARY))
+@pytest.mark.parametrize("tension", [False, True])
+def test_damaged_stiffness_is_positive_definite(material, tension):
+    """Issue #205: compression used to scale the in-plane stiffness terms and
+    leave the through-thickness coupling whole in the zone plies that bound
+    no delamination (f_oop = 1). Four of the six presets then had a negative
+    transverse stiffness. With the through-thickness strain free, a damaged
+    ply's in-plane moduli are now its factors times the pristine ones,
+    whatever the out-of-plane factor."""
+    S = MATERIAL_LIBRARY[material].get_compliance_matrix()
+    for f_ip in (0.01, 0.13, 0.21, 0.6):
+        for f_oop in (1.0, DAMAGE_OOP_FACTOR):
+            f_fibre = 1.0 if tension else f_ip
+            for angle in (0.0, 30.0, 90.0):
+                C = ft._damaged_stiffness(S, angle, f_fibre, f_ip, f_oop)
+                assert np.linalg.eigvalsh(0.5 * (C + C.T)).min() > 0.0
+            S_d = np.linalg.inv(ft._damaged_stiffness(S, 0.0, f_fibre, f_ip, f_oop))
+            ratios = [S[k, k] / S_d[k, k] for k in (0, 1, 5)]
+            assert ratios == pytest.approx([f_fibre, f_ip, f_ip])
+
+
+def test_more_delaminations_never_stiffen_the_panel():
+    """Issue #205: identical ellipses at 1, 2 and 4 of a T700/2510 cross-ply's
+    interfaces raised the E11 knockdown from 0.72 to 0.79 (0.74 to 0.79 on
+    this mesh), and the strength from 96 to 134 MPa."""
+    results = []
+    for interfaces in ((3,), (2, 4), (0, 2, 4, 6)):
+        damage = DamageState(
+            [DelaminationEllipse(i, (50.0, 30.0), 20.0, 14.0, 0.0) for i in interfaces],
+            dent_depth_mm=0.0,
+        )
+        cfg = AnalysisConfig(
+            material="T700/2510",
+            layup_deg=[0, 90, 90, 90, 90, 90, 90, 0],
+            ply_thickness_mm=0.152,
+            panel=PanelGeometry(100.0, 60.0),
+            tier="fe3d",
+            damage=damage,
+            mesh=MeshParams(in_plane_size_mm=10.0),
+        )
+        results.append(BvidAnalysis(cfg).run())
+    for attr in ("E11_knockdown", "residual_strength_MPa"):
+        values = [getattr(r, attr) for r in results]
+        assert values[1] <= values[0] * (1 + 1e-6) and values[2] <= values[1] * (1 + 1e-6), values
+
+
+@pytest.mark.parametrize("radius_mm", [0.05, 0.58])
+def test_tiny_delamination_costs_nothing_in_tension(radius_mm):
+    """Issue #205: an ellipse over an element centre but too small for the
+    zone's area samples softens the element out of plane only. In tension it
+    then took the stiffness mask and cost 15% of the strength."""
+    damage = DamageState(
+        [DelaminationEllipse(3, (32.5, 22.5), radius_mm, radius_mm, 0.0)], dent_depth_mm=0.0
+    )
+    cfg = AnalysisConfig(
+        material="IM7/8552",
+        layup_deg=QI8,
+        ply_thickness_mm=0.152,
+        panel=PanelGeometry(60.0, 40.0),
+        loading="tension",
+        tier="fe3d",
+        damage=damage,
+        mesh=MeshParams(in_plane_size_mm=5.0),
+    )
+    assert BvidAnalysis(cfg).run().knockdown == pytest.approx(1.0, abs=2e-3)
+
+
+@pytest.mark.parametrize("f_fibre", [1.0, DAMAGE_ZONE_INPLANE_FACTOR])
 @pytest.mark.parametrize("f_oop", [1.0, DAMAGE_OOP_FACTOR])
-def test_damage_zone_failure_stress_is_the_effective_stress(f_oop):
-    """In-plane components: what the pristine ply carries at the same strain.
-    Out-of-plane components: the actual (damaged) tractions."""
+def test_damage_zone_failure_stress_is_the_effective_stress(f_fibre, f_oop):
+    """Strain equivalence: under in-plane stress a damaged ply sees the
+    stress a pristine one carries at the same strain along each softened
+    axis; the out-of-plane components are the actual tractions."""
     from bvidfe.elements.hex8 import Hex8Element
 
     corners = np.array(
@@ -292,26 +358,42 @@ def test_damage_zone_failure_stress_is_the_effective_stress(f_oop):
         ],
         dtype=float,
     )
-    pristine = Hex8Element(corners, MATERIAL_LIBRARY["IM7/8552"], ply_angle_deg=45.0)
-    damaged = Hex8Element(corners, MATERIAL_LIBRARY["IM7/8552"], ply_angle_deg=45.0)
-    mask = np.full((6, 6), f_oop)
-    mask[np.ix_([0, 1, 5], [0, 1, 5])] = DAMAGE_ZONE_INPLANE_FACTOR
-    damaged._C_global = damaged._C_global * mask
+    material = MATERIAL_LIBRARY["IM7/8552"]
+    f = DAMAGE_ZONE_INPLANE_FACTOR
+    pristine = Hex8Element(corners, material)
+    damaged = Hex8Element(corners, material)
+    S = material.get_compliance_matrix()
+    damaged._C_global = ft._damaged_stiffness(S, 0.0, f_fibre, f, f_oop)
+    damaged.effective_stress_divisors = np.array([f_fibre, f, 1.0, 1.0, 1.0, f])
+    # Uniaxial stress along 1, then 2, then 12: the strains of the damaged ply.
+    S_d = np.linalg.inv(damaged._C_global)
+    for k, strength in ((0, -material.Xc), (1, material.Yt), (5, material.S12)):
+        # The pristine ply reaches its strength at this strain.
+        strain = strength * S[k, k]
+        eps = S_d[:, k] * strain / S_d[k, k]
+        grad = np.array(
+            [
+                [eps[0], eps[5] / 2, eps[4] / 2],
+                [eps[5] / 2, eps[1], eps[3] / 2],
+                [eps[4] / 2, eps[3] / 2, eps[2]],
+            ]
+        )
+        u = (corners @ grad.T).ravel()
+        expected = np.zeros(6)
+        expected[k] = strength
+        np.testing.assert_allclose(
+            ft._failure_stress_material(damaged, u), np.tile(expected, (8, 1)), atol=1e-6
+        )
+    # An undamaged element sees its actual stress; a damaged one its actual
+    # out-of-plane tractions.
     u = np.random.default_rng(0).normal(scale=1e-3, size=24)
-
-    effective = ft._failure_stress_material(damaged, u, DAMAGE_ZONE_INPLANE_FACTOR)
-    in_plane, out_of_plane = [0, 1, 5], [2, 3, 4]
-    np.testing.assert_allclose(
-        effective[:, in_plane], pristine.stress_at_gauss_points_material(u)[:, in_plane], rtol=1e-12
-    )
-    np.testing.assert_allclose(
-        effective[:, out_of_plane],
-        damaged.stress_at_gauss_points_material(u)[:, out_of_plane],
-        rtol=1e-12,
-    )
-    # Undamaged elements see their actual stress.
     np.testing.assert_array_equal(
-        ft._failure_stress_material(pristine, u, 1.0), pristine.stress_at_gauss_points_material(u)
+        ft._failure_stress_material(pristine, u), pristine.stress_at_gauss_points_material(u)
+    )
+    np.testing.assert_allclose(
+        ft._failure_stress_material(damaged, u)[:, 2:5],
+        damaged.stress_at_gauss_points_material(u)[:, 2:5],
+        rtol=1e-12,
     )
 
 

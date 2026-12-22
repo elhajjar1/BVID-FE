@@ -232,9 +232,10 @@ def test_rotation_symmetry_on_a_square_panel(loading):
 # round-off differs across platforms (about 1e-13 relative on Windows), so the
 # pin is compared to 1e-9; the same-platform bit-identity of the beta = 0 path
 # is the solve count and the absence of any biaxial state above.
+# Recaptured for #205 (239.7 and 662.7 MPa before).
 _PINNED_BETA0 = {
-    "compression": 239.68139734212997,
-    "tension": 662.741008758128,
+    "compression": 233.72909392061766,
+    "tension": 661.3869863986799,
 }
 
 

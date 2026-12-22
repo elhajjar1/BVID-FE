@@ -109,7 +109,7 @@ def test_mesh_damage_zone_takes_the_material_factor():
     custom = dataclasses.replace(
         MATERIAL_LIBRARY["IM7/8552"], name="t", fe3d_zone_inplane_factor=0.4
     )
-    for material, f in (("IM7/8552", 0.15), ("AS4/8552", 0.219), (custom, 0.4)):
+    for material, f in (("IM7/8552", 0.13), ("AS4/8552", 0.21), (custom, 0.4)):
         cfg = dataclasses.replace(_simple_config(), material=material)
         factors = build_fe_mesh(cfg, ds).in_plane_damage_factors
         assert factors.min() == pytest.approx(f)

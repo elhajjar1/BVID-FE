@@ -310,7 +310,7 @@ def test_custom_material_without_the_zone_factor_still_loads():
     del d["material"]["fe3d_zone_inplane_factor"]
     _validator("analysis_config.json").validate(d)
     cfg = AnalysisConfig.from_dict(d)
-    assert cfg.material.fe3d_zone_inplane_factor == 0.15
+    assert cfg.material.fe3d_zone_inplane_factor == 0.13
     assert cfg == CONFIGS["custom_material_damage"]()
 
 

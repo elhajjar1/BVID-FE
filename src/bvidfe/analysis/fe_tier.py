@@ -19,10 +19,11 @@ in-plane by the material's ``fe3d_zone_inplane_factor`` (default
 ``fe_mesh.DAMAGE_ZONE_INPLANE_FACTOR``; the same factor in CAI, TAI and the
 biaxial solves), each element weighted by
 the fraction of its area inside the zone, and its elements see the effective
-stress of strain equivalence. In compression the factor scales the whole
-in-plane stiffness; in tension only its matrix-dominated terms, since
-delaminations and matrix cracks cut no fibres, so the zone's fibres keep
-their stiffness and tension strength. The failure index, in each ply's material
+stress of strain equivalence. The softening acts on the ply compliance
+(``_damaged_stiffness``), so it is positive definite for any factors. In
+compression the factor scales E11, E22 and G12; in tension only the
+matrix-dominated E22 and G12, since delaminations and matrix cracks cut no
+fibres, so the zone's fibres keep their stiffness and tension strength. The failure index, in each ply's material
 frame, is averaged over each element's Gauss points and then over a disk
 of ``FPF_AVERAGING_RADIUS_MM`` (2.5 mm) in the same through-thickness
 layer, each element weighted by its area inside the disk, before it is
@@ -245,39 +246,37 @@ def _guard_problem_size(cfg: AnalysisConfig) -> None:
         )
 
 
-# Voigt indices: [xx, yy, zz, yz, xz, xy] = [0, 1, 2, 3, 4, 5]
-# In-plane components live on rows/cols {0, 1, 5}; out-of-plane on {2, 3, 4}.
-# After rotation about z (Hex8Element.ply_angle_deg) these blocks remain
-# decoupled in C_global, so the mask below applies cleanly in the global
-# frame. See fe_mesh.DAMAGE_OOP_FACTOR / DAMAGE_FIBER_BREAK_INPLANE_FACTOR
-# docstrings for the physical model.
-_INPLANE_VOIGT = np.array([0, 1, 5])
-
-
 def _build_elements(mesh: FeMesh, lam: Laminate, tension: bool = False) -> List[Hex8Element]:
-    """Build a Hex8Element for each mesh element with component-wise damage scaling.
+    """Build a Hex8Element for each mesh element with its damage factors.
 
-    Two factors are applied to the 6x6 elasticity matrix:
-      - `mesh.damage_factors[e]` scales OOP and in-plane/OOP cross terms
-      - `mesh.in_plane_damage_factors[e]` scales the in-plane sub-block
-
-    Without ``tension`` (compression, the default) the in-plane sub-block is
-    scaled uniformly in the global frame. With ``tension`` an element with
-    in-plane damage is softened in its ply frame, on the compliance as in
+    A damaged element is softened in its ply frame, on the compliance as in
     continuum damage models (Matzenmiller, Lubliner & Taylor 1995; Maimi
-    et al. 2007): the transverse and in-plane shear compliances S22 and S66
-    are divided by the in-plane factor and the fibre compliance S11 by
-    ``mesh.fiber_tension_factors[e]`` (1 in every mesh ``apply_damage``
-    builds: the broken fibres are the TAI notch, ``_tai_fibre_damage_notch``),
-    S33, S44 and S55 by the out-of-plane factor, with the Poisson terms
-    kept. The damage zone thus keeps its fibre-direction stiffness and
-    Poisson contraction, and a [0] ply pulled along its fibres in it sees
-    the strain, and so the stress, of an intact one. Masking the stiffness
-    terms instead (as compression does) left the in-plane /
-    through-thickness Poisson coupling unsoftened and loaded the matrix of
-    such a ply: a [0]_4 coupon inside the zone failed in tension at 0.70
-    of its intact load. Such elements also get ``effective_stress_divisors``
-    (see ``_failure_stress_material``).
+    et al. 2007; :func:`_damaged_stiffness`):
+
+      - ``mesh.in_plane_damage_factors[e]`` divides the transverse and
+        in-plane shear compliances S22 and S66;
+      - the fibre compliance S11 is divided by the same factor in
+        compression, where the zone's fibres have lost their lateral
+        support, and with ``tension`` by ``mesh.fiber_tension_factors[e]``
+        (1 in every mesh ``apply_damage`` builds: delaminations and matrix
+        cracks cut no fibres, and the broken fibres are the TAI notch,
+        ``_tai_fibre_damage_notch``);
+      - ``mesh.damage_factors[e]`` divides the out-of-plane compliances
+        S33, S44 and S55.
+
+    The Poisson terms are kept, so the damaged compliance is the pristine
+    one plus a non-negative diagonal: the stiffness is positive definite for
+    any factors in (0, 1], and E11, E22 and G12 are the pristine ones times
+    their factors whether or not the ply bounds a delamination. A mask on
+    the stiffness terms (which compression used until issue #205) left the
+    in-plane / through-thickness coupling whole in the zone plies that bound
+    no delamination. With the through-thickness strain free, that made their
+    transverse stiffness negative for four of the six presets. In tension it
+    loaded the matrix of a [0] ply: a [0]_4 coupon inside the zone failed at
+    0.70 of its intact load.
+
+    Damaged elements also get ``effective_stress_divisors`` (see
+    ``_failure_stress_material``).
     """
     elements: List[Hex8Element] = []
     # On the regular cuboid grid produced by build_fe_mesh, every element of a
@@ -286,7 +285,9 @@ def _build_elements(mesh: FeMesh, lam: Laminate, tension: bool = False) -> List[
     # ply index AND element geometry — the latter keeps mixed-thickness plies,
     # issue #5/PR#13, correct) and share it across that ply's elements.
     geom_cache: dict[tuple, GeometryTable] = {}
-    compliance = lam.material.get_compliance_matrix() if tension else None
+    # Damaged stiffness by (ply angle, factors): most of the zone shares a few.
+    stiffness_cache: dict[tuple[float, float, float, float], np.ndarray] = {}
+    compliance = lam.material.get_compliance_matrix()
     for eidx in range(mesh.n_elements):
         node_ids = mesh.element_connectivity[eidx]
         node_coords = mesh.node_coords[node_ids]
@@ -307,20 +308,14 @@ def _build_elements(mesh: FeMesh, lam: Laminate, tension: bool = False) -> List[
         elem = Hex8Element(node_coords, mat, ply_angle_deg=ply_angle, b_table=b_table)
         f_oop = float(mesh.damage_factors[eidx])
         f_ip = float(mesh.in_plane_damage_factors[eidx])
-        # Build a 6x6 element-wise scaling mask: start from f_oop everywhere
-        # (OOP block + Poisson cross-coupling), then overwrite the 3x3
-        # in-plane sub-block on rows/cols {0, 1, 5} with f_ip.
-        mask = np.full((6, 6), f_oop)
-        mask[np.ix_(_INPLANE_VOIGT, _INPLANE_VOIGT)] = f_ip
-        f_fibre = float(mesh.fiber_tension_factors[eidx])
-        if not tension or (f_ip >= 1.0 and f_fibre >= 1.0):
-            # A uniform in-plane factor commutes with the rotation about z,
-            # so the mask applies in the global frame.
-            elem._C_global = elem._C_global * mask
-        else:
-            # Only reached with tension=True, which is when compliance is built.
-            assert compliance is not None
-            elem._C_global = _tension_damaged_stiffness(compliance, ply_angle, f_fibre, f_ip, f_oop)
+        f_fibre = float(mesh.fiber_tension_factors[eidx]) if tension else f_ip
+        if min(f_oop, f_ip, f_fibre) < 1.0:
+            key = (ply_angle, f_fibre, f_ip, f_oop)
+            C = stiffness_cache.get(key)
+            if C is None:
+                C = _damaged_stiffness(compliance, *key)
+                stiffness_cache[key] = C
+            elem._C_global = C
             # Read by _failure_stress_material: effective stress = ply-frame
             # stress / (1 - d) componentwise.
             elem.effective_stress_divisors = np.array([f_fibre, f_ip, 1.0, 1.0, 1.0, f_ip])
@@ -328,10 +323,10 @@ def _build_elements(mesh: FeMesh, lam: Laminate, tension: bool = False) -> List[
     return elements
 
 
-def _tension_damaged_stiffness(
+def _damaged_stiffness(
     compliance: np.ndarray, ply_angle_deg: float, f_fibre: float, f_ip: float, f_oop: float
 ) -> np.ndarray:
-    """Global-frame stiffness of a damaged element under tension (see
+    """Global-frame stiffness of a damaged element (see
     ``_build_elements``): ply-frame compliance ``compliance`` with S11
     divided by ``f_fibre``, S22 and S66 by ``f_ip`` and S33, S44, S55 by
     ``f_oop`` (the off-diagonal Poisson terms kept), inverted and rotated
@@ -482,35 +477,22 @@ def _reference_displacement(
     return solve_linear_static(elements, mesh.element_dof_maps, mesh.n_dof, bcs)
 
 
-def _failure_stress_material(
-    elem: Hex8Element, u_elem: np.ndarray, in_plane_factor: float
-) -> np.ndarray:
+def _failure_stress_material(elem: Hex8Element, u_elem: np.ndarray) -> np.ndarray:
     """Ply-frame stress (n_gp, 6) the failure criterion sees.
 
-    For an element in the damage zone (``in_plane_factor < 1``) this is the
-    effective stress of strain equivalence (Lemaitre): damaged material
-    fails at the strain intact material would, so its strength drops with
-    its stiffness. The in-plane rows come from the pristine stiffness at the
-    element's actual strain; the out-of-plane rows keep the actual (damaged)
-    tractions. Dividing the in-plane stress by the factor instead would also
-    scale the through-thickness Poisson term in those rows.
-
-    An element built for tension (``_build_elements(..., tension=True)``)
-    carries ``effective_stress_divisors`` and gets the continuum-damage
-    effective stress that goes with its damaged compliance instead: each
-    ply-frame component divided by its factor (fibre factor on s1, the
-    in-plane factor on s2 and t12, 1 on the out-of-plane tractions). The
-    zone's fibres are intact there (fibre factor 1), so they fail at the
-    intact Xt, and only the matrix-dominated strengths drop.
+    For a damaged element this is the effective stress of strain equivalence
+    (Lemaitre) that goes with its damaged compliance
+    (``_damaged_stiffness``): each ply-frame component divided by its factor
+    (``effective_stress_divisors``: the fibre factor on s1, the in-plane
+    factor on s2 and t12, 1 on the out-of-plane tractions). Damaged material
+    so fails at the in-plane strain intact material would, and its strength
+    drops with its stiffness. In tension the zone's fibres are intact (fibre
+    factor 1): they fail at the intact Xt, and only the matrix-dominated
+    strengths drop. An undamaged element sees its actual stress.
     """
+    stress = elem.stress_at_gauss_points_material(u_elem)
     divisors = elem.effective_stress_divisors
-    if divisors is not None:
-        return elem.stress_at_gauss_points_material(u_elem) / divisors
-    if in_plane_factor >= 1.0:
-        return elem.stress_at_gauss_points_material(u_elem)
-    C_eff = elem._C_global.copy()
-    C_eff[_INPLANE_VOIGT, :] = elem._compute_global_stiffness()[_INPLANE_VOIGT, :]
-    return elem.stress_at_gauss_points_material(u_elem, C=C_eff)
+    return stress if divisors is None else stress / divisors
 
 
 def _critical_strain_multiplier(
@@ -613,12 +595,11 @@ def _index_coefficients(
     """Per-element ``(a, b)`` with the Gauss-point mean of the failure index
     at multiplier ``c`` on ``u_ref`` equal to ``a c + b c^2``."""
     material = _resolve_material(cfg)
-    in_plane = mesh.in_plane_damage_factors
     a = np.zeros(len(elements))
     b = np.zeros(len(elements))
     for eidx, elem in enumerate(elements):
         dof_map = mesh.element_dof_maps[eidx]
-        sigma_ref = _failure_stress_material(elem, u_ref[dof_map], in_plane[eidx])
+        sigma_ref = _failure_stress_material(elem, u_ref[dof_map])
         if criterion == "larc05":
             b[eidx] = larc05_index_batch(material, sigma_ref).mean()
         elif criterion == "puck":
@@ -670,11 +651,10 @@ def _pointwise_critical_multipliers(
     ``u_ref`` at which the failure index at one of its Gauss points
     reaches 1 (``inf`` where none is loaded towards failure)."""
     material = _resolve_material(cfg)
-    in_plane = mesh.in_plane_damage_factors
     c_elem = np.full(len(elements), np.inf)
     for eidx, elem in enumerate(elements):
         dof_map = mesh.element_dof_maps[eidx]
-        sigma_ref = _failure_stress_material(elem, u_ref[dof_map], in_plane[eidx])  # (n_gp, 6)
+        sigma_ref = _failure_stress_material(elem, u_ref[dof_map])  # (n_gp, 6)
 
         if criterion == "larc05":
             idx_ref = larc05_index_batch(material, sigma_ref)  # (n_gp,)
@@ -997,9 +977,7 @@ def _solve_failure_strain_analytic_scalar_ref(
     c_crit_min = np.inf
     for eidx, elem in enumerate(elements):
         dof_map = mesh.element_dof_maps[eidx]
-        sigma_field_ref = _failure_stress_material(
-            elem, u_ref[dof_map], mesh.in_plane_damage_factors[eidx]
-        )
+        sigma_field_ref = _failure_stress_material(elem, u_ref[dof_map])
         for gp in range(sigma_field_ref.shape[0]):
             sigma_ref = sigma_field_ref[gp]
             if criterion == "larc05":
