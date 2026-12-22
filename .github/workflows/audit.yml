@@ -25,6 +25,12 @@ jobs:
       - run: python -m pip install --upgrade pip setuptools
       - run: pip install -e ".[dev]"
       # bvidfe itself is skipped (editable, not a dependency); not --strict,
-      # since --strict fails on that skip. Any vulnerability still fails.
+      # since --strict fails on that skip. Any vulnerability fails, but for:
+      #
+      # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9, Pillow <= 13.0.0, moderate) has
+      # no fixed release as of 2026-12-22: ImageMath integer division can
+      # crash on a crafted image. BVID-FE does not use ImageMath and only
+      # writes its own images with Pillow. Remove the exception once a fixed
+      # Pillow is out.
       - name: Audit dependencies for known CVEs
-        run: pip-audit --desc --skip-editable
+        run: pip-audit --desc --skip-editable --ignore-vuln CVE-2026-137940
