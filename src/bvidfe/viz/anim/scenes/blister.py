@@ -10,8 +10,8 @@ the panel from zero to that growth stress:
   printed factor and coloured by its height, on the flat substrate;
 - **left, below:** a section through the centre across the axis that
   grows, the film lifting off the rest of the laminate;
-- **right:** the energy release rates ``G_a`` and ``G_b`` against ``G_c``,
-  the blister height against the film thickness, and the tier's results.
+- **right:** the energy release rates ``G_a`` and ``G_b`` and the largest
+  over every growth direction against ``G_c``, the blister height against the film thickness, and the tier's results.
 
 ``build_timeline`` solves the film once per keyframe stress (about 270
 states, 2 to 4 s); ``draw_frame`` draws the nearest keyframe's state, with
@@ -81,13 +81,10 @@ class BlisterKeyframe:
     sigma_MPa: float
     G_a: float
     G_b: float
+    G: float  # the largest over the growth directions, at or above both
     w_max_mm: float
     surface: np.ndarray  # (_NR, _NT + 1)
     section: np.ndarray  # (_NS,)
-
-    @property
-    def G(self) -> float:
-        return max(self.G_a, self.G_b)
 
 
 @dataclass(frozen=True, eq=False)
@@ -271,6 +268,7 @@ def build_timeline(
         keyframes.append(
             BlisterKeyframe(
                 sigma_MPa=st.sigma_MPa,
+                G=st.G,
                 G_a=st.G_a,
                 G_b=st.G_b,
                 w_max_mm=max(0.0, float(surf.max())),  # 0.0 first: never -0.0
@@ -760,18 +758,24 @@ def _curves(fig: Figure, tl: BlisterTimeline, kf: BlisterKeyframe) -> None:
     )
     x = float(_RIGHT_X)
     for colour, label in (
-        (CATEGORICAL[0], "G_a, the major axis"),
-        (CATEGORICAL[1], "G_b, the minor axis"),
+        (CATEGORICAL[0], "G_a, major axis"),
+        (CATEGORICAL[1], "G_b, minor axis"),
+        (TEXT_2, "largest"),
     ):
         fr.text_px(fig, x, 216, "━━", fr.CAPTION_PX, colour, ha="left", weight="bold")
         fr.text_px(fig, x + 34, 216, label, fr.CAPTION_PX, TEXT_2, ha="left")
-        x += 220.0
+        x += 185.0
     G_a, G_b = tl.series("G_a"), tl.series("G_b")
     ax = _curve_axes(fig, _G_AXES, tl, G_b, sigma, CATEGORICAL[1], xlabel=False)
     s = tl.stresses
     past = s <= sigma + 1e-9
     ax.plot(s, G_a, color=CATEGORICAL[0], alpha=0.25, linewidth=fr.lw(2.5), zorder=2)
     ax.plot(s[past], G_a[past], color=CATEGORICAL[0], linewidth=fr.lw(3.5), zorder=3)
+    # The largest over every direction, which reaches G_c (#208); between the
+    # axes it is above both curves.
+    G = tl.series("G")
+    ax.plot(s, G, color=TEXT_2, alpha=0.4, linewidth=fr.lw(1.8), zorder=2)
+    ax.plot(s[past], G[past], color=TEXT_2, linewidth=fr.lw(1.8), zorder=4)
     ax.axhline(f.G_c, color=TEXT_2, linewidth=fr.lw(1.8), linestyle=(0, (5, 3)), zorder=1)
     ax.set_ylim(0.0, 1.18 * f.G_c)
     ax.text(

@@ -164,6 +164,57 @@ def test_release_rates_are_the_derivatives_of_the_postbuckled_energy():
     assert film.potential_energy(N) < 0.0
 
 
+def _qi_film(interface, major, minor, theta):
+    """The film of an ellipse in the 8-ply quasi-isotropic laminate, its
+    sublaminate and its load turned into the ellipse's frame."""
+    lam = Laminate(MATERIAL_LIBRARY["IM7/8552"], [0, 45, -45, 90, 90, -45, 45, 0], 0.152)
+    terms = _sublaminate_film(lam, DelaminationEllipse(interface, (0.0, 0.0), major, minor, theta))
+    assert terms is not None
+    D, A, a, b, n = terms
+    return _PostbuckledFilm(D, A, a, b, *n)
+
+
+def test_cross_release_rate_is_the_derivative_of_the_sheared_films_energy():
+    """``G_ab = -(dPi/ds) / (2 pi a b)`` for the front ``T (I + S) zeta``,
+    ``S = [[0, s], [s, 0]]`` (#208), from films re-solved on the sheared
+    ellipse with its own semi-axes and orientation, on an unsymmetric
+    [0/45/-45] sublaminate."""
+    a, b, theta = 10.0, 9.0, 70.0
+    film = _qi_film(2, a, b, theta)
+    N = 4.0 * film.N_cr
+    G_a, G_b, G_ab = film.release_rate_matrix(N)
+    assert (G_a, G_b) == film.release_rates(N)
+    s = 1e-3
+    energy = []
+    for shear in (s, -s):
+        turn, axes, _ = np.linalg.svd(np.diag([a, b]) @ np.array([[1.0, shear], [shear, 1.0]]))
+        angle = theta + math.degrees(math.atan2(turn[1, 0], turn[0, 0]))
+        energy.append(_qi_film(2, axes[0], axes[1], angle).potential_energy(N))
+    expected = -(energy[0] - energy[1]) / (2 * s) / (2 * math.pi * a * b)
+    assert G_ab == pytest.approx(expected, rel=1e-3)
+    assert abs(G_ab) > 0.3 * max(G_a, G_b)  # not a small term here
+
+
+def test_release_rate_matrix_of_a_circle_turns_with_the_frame():
+    """A circle's ``[[G_a, G_ab], [G_ab, G_b]]`` is a tensor of the panel:
+    turned back from any frame it is the same matrix, so its largest
+    eigenvalue, the release rate of growth, is too. ``max(G_a, G_b)`` alone
+    is not, and is never above it (#208)."""
+    ref = None
+    for theta in (0.0, 30.0, 45.0, 90.0, 133.0):
+        film = _qi_film(1, 8.0, 8.0, theta)
+        G_a, G_b, G_ab = film.release_rate_matrix(3.0 * film.N_cr)
+        c, s = math.cos(math.radians(theta)), math.sin(math.radians(theta))
+        Q = np.array([[c, -s], [s, c]])
+        panel = Q @ np.array([[G_a, G_ab], [G_ab, G_b]]) @ Q.T
+        G, _ = film.largest_release_rate(3.0 * film.N_cr)
+        assert G == pytest.approx(np.linalg.eigvalsh(panel)[-1], rel=1e-12)
+        assert max(G_a, G_b) <= G
+        if ref is None:
+            ref = panel
+        np.testing.assert_allclose(panel, ref, rtol=1e-7)
+
+
 def test_buckling_load_is_the_onset_one():
     """The post-buckling basis has the onset basis's buckling load
     (:func:`sublaminate_buckling_load`)."""
@@ -254,6 +305,9 @@ def test_growth_releases_exactly_the_mixed_mode_toughness():
     D, A, a, b, n = film_terms
     film = _PostbuckledFilm(D, A, a, b, *n)
     h = 4 * 0.152
-    G = film.release_rates(g.film_growth_stress_MPa * h)
-    assert max(G) == pytest.approx(mixed_mode_toughness(_M), rel=1e-6)
-    assert g.growth_axis == ("major", "minor")[int(G[1] > G[0])]
+    G, axis = film.largest_release_rate(g.film_growth_stress_MPa * h)
+    assert G == pytest.approx(mixed_mode_toughness(_M), rel=1e-6)
+    assert g.growth_axis == ("major", "minor")[axis]
+    G_a, G_b = film.release_rates(g.film_growth_stress_MPa * h)
+    assert max(G_a, G_b) < G  # D16, D26: the growth is off the axes (#208)
+    assert axis == int(G_b > G_a)

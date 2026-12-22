@@ -248,7 +248,8 @@ What the frame shows:
   grows: the film lifting off the rest of the laminate, at true scale
   unless the axis label says otherwise.
 - **Right**: the energy release rates for growing the major axis (`G_a`)
-  and the minor axis (`G_b`) against `G_c`, the blister's peak height
+  and the minor axis (`G_b`), and the largest over every direction, which
+  sets the growth, against `G_c`, the blister's peak height
   against the film thickness, and the film and the tier's results: the
   buckling and growth stresses, and the residual strength with the bound
   that sets it.
@@ -518,8 +519,7 @@ and still-preview functions.
   would raise the growth stress of such a film, by up to about 14% on
   the films studied (see
   [Physics models](physics_models.md#semi-analytical-tier)). Its energy
-  release rate is that of a semi-axis growing with the ellipse's shape
-  kept, and the clip stops where growth starts: nothing after it is
+  release rate is that of a front that stays an ellipse, and the clip stops where growth starts: nothing after it is
   modelled.
 - **Below the onset energy** the plan view says "below damage onset
   (x.x J)", and so does the stack. Above it, a panel that cannot

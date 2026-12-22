@@ -377,6 +377,27 @@ def test_buckling_load_of_a_circle_does_not_depend_on_its_orientation():
         assert sublaminate_buckling_load(lam, e) == pytest.approx(ref, rel=1e-10)
 
 
+@pytest.mark.parametrize("beta", [0.0, 1.0])
+@pytest.mark.parametrize("ply_mm, radius", [(0.19, 8.0), (0.152, 5.0)])
+def test_growth_stress_of_a_circle_does_not_depend_on_its_orientation(ply_mm, radius, beta):
+    """#208: the largest energy release rate over the growth directions is
+    that of the circle, not of its frame. With ``max(G_a, G_b)`` of the
+    frame's two axes the growth stress of the 8 mm circle went from 385.8
+    MPa at 0 deg to 345.5 at 60."""
+    from bvidfe.analysis.semi_analytical import sublaminate_growth_stress
+
+    lam = Laminate(MATERIAL_LIBRARY["IM7/8552"], [0, 45, -45, 90, 90, -45, 45, 0], ply_mm)
+    ref, *turned = (
+        sublaminate_growth_stress(
+            lam,
+            DelaminationEllipse(1, (75, 50), radius, radius, theta),
+            transverse_stress_ratio=beta,
+        ).growth_stress_MPa
+        for theta in (0.0, 30.0, 45.0, 60.0, 90.0, 133.0)
+    )
+    assert turned == pytest.approx([ref] * 5, rel=1e-6)
+
+
 @pytest.mark.parametrize("major, minor, theta", [(20.0, 14.0, 30.0), (20.0, 8.0, -45.0)])
 def test_rotated_buckling_load_matches_a_panel_frame_reference(major, minor, theta):
     """The ellipse-frame kernel equals an independent Ritz worked in the
@@ -415,13 +436,13 @@ def test_tai_width_still_uses_the_extents():
 
 def test_template_damage_growth_end_to_end_pins():
     """End-to-end regression pins on 150 x 100 mm IM7/8552 panels (16 mm,
-    5.5 kg impactor), re-pinned for the 2D blister energy release rate (the
-    straight-sided strip's values in brackets). 8-ply QI at 5 J: the
-    weakest delamination, interface 5, grows at 347.7 MPa (309.1), knockdown
-    0.578 (0.514), across the load, so the Soutis bound, 0.546, now governs.
-    At 10 J the weakest is the two-ply film at interface 5, which buckles at
-    40.3 MPa and grows at 347.9 MPa (interface 4, buckling at 156.1 MPa and
-    growing at 278.6); Soutis governs both (0.448). On the [0/90]2s panel
+    5.5 kg impactor), re-pinned for the 2D blister energy release rate and
+    its cross term (#208; before it, ``max(G_a, G_b)``, in brackets). 8-ply
+    QI at 5 J: the weakest delamination, interface 5, grows at 336.0 MPa
+    (347.7), knockdown 0.559 (0.578), nearer to its minor axis, so the
+    Soutis bound, 0.546, governs. At 10 J the weakest is the same two-ply
+    film, which buckles at 40.3 MPa and grows at 328.7 MPa (347.9); Soutis
+    governs (0.448). On the [0/90]2s panel
     Soutis governs at 5 and 10 J: 0.544 / 0.447 (unchanged)."""
     from bvidfe import AnalysisConfig, BvidAnalysis
     from bvidfe.analysis.semi_analytical import weakest_sublaminate_growth
@@ -444,7 +465,7 @@ def test_template_damage_growth_end_to_end_pins():
     assert r5.knockdown == pytest.approx(0.546, abs=5e-4)
     assert r5.critical_sublaminate == 5
     g5 = weakest_sublaminate_growth(_lam8(), r5.damage)
-    assert g5.growth_stress_MPa / r5.pristine_strength_MPa == pytest.approx(0.578, abs=5e-4)
+    assert g5.growth_stress_MPa / r5.pristine_strength_MPa == pytest.approx(0.559, abs=5e-4)
     assert g5.growth_stress_MPa > r5.residual_strength_MPa  # Soutis governs
     assert g5.growth_axis == "minor"
     r10 = run(_QI8, 10.0)

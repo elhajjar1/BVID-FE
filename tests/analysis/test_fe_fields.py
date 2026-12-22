@@ -97,12 +97,14 @@ GOVERNING = {name: "first_ply_failure" for name in CONFIGS} | {"cai_growth": "de
 # Recaptured for #205 (compliance damage in compression, zone factor
 # 0.15 -> 0.13): cai was 225.8 MPa, tai 509.7, cai_biaxial 246.1, cai_2p5mm
 # 198.5; cai_growth's strength is the growth stress and did not move.
+# cai_growth recaptured for #208 (the cross term of the energy release
+# rate): 266.17 MPa before.
 PINNED_RUN = {
     "cai": (223.55544314475924, 0.3717951093714488, 0.8961717082763545, 5, 2),
     "tai": (508.6191262245787, 0.675240519215722, 0.9851593317940737, None, 2),
     "cai_biaxial": (250.07774743867344, 0.3553496776242175, 0.8961717082763545, 5, 4),
     "tai_biaxial": (430.89456983608676, 0.6677399076788048, 0.9851593317940737, 4, 4),
-    "cai_growth": (266.1697359926951, 0.5188528426604728, 0.9577324885949525, 4, 2),
+    "cai_growth": (248.57193476815206, 0.4845489081583974, 0.9577324885949525, 4, 2),
     "cai_2p5mm": (192.54620263507334, 0.3202236342839074, 0.7459096813068492, 5, 2),
     "tai_2p5mm": (668.6756883424167, 0.8877309084595816, 0.9827651884622092, None, 2),
     "cai_2p5mm_biaxial": (185.63580855963014, 0.3626951059842427, 0.7459096813068492, 5, 4),

@@ -177,9 +177,10 @@ class SublaminateGrowth:
         Far-field laminate stress at which the delamination grows. ``inf``
         when the sublaminate is degenerate.
     growth_axis : str | None
-        The semi-axis of the ellipse whose growth releases ``G_c`` first:
-        ``"major"`` (``major_mm``, along ``orientation_deg``) or
-        ``"minor"``. ``None`` when the sublaminate is degenerate.
+        The semi-axis of the ellipse nearer to the direction whose growth
+        releases ``G_c`` first: ``"major"`` (``major_mm``, along
+        ``orientation_deg``) or ``"minor"``. ``None`` when the sublaminate
+        is degenerate.
     film_stress_axis : str
         The panel axis (``"x"`` or ``"y"``) along which the film is more
         compressed, and along which ``buckling_load_N_per_mm`` and the two
@@ -926,6 +927,18 @@ class _PostbuckledFilm:
     film's energy per unit of new delaminated area at fixed load, from the
     explicit dependence of ``Pi`` on ``a`` at the converged state (the
     state is stationary in every Ritz coefficient).
+
+    The front can also grow into an ellipse with turned axes. Every front
+    near the ellipse ``x' = T zeta`` (``T = diag(a, b)``, ``zeta`` on the
+    unit circle) that is itself an ellipse is ``T (I + dS) zeta`` with ``dS``
+    symmetric, and the energy it releases per unit of new area is ``tr(G
+    dS) / tr(dS)`` with the symmetric 2 x 2 matrix ``G = [[G_a, G_ab],
+    [G_ab, G_b]]`` (#208). Its largest value over the fronts that do not
+    heal anywhere (``dS`` positive semi-definite) is the largest eigenvalue
+    of ``G``, a stretch along one direction of the unit disk
+    (:meth:`largest_release_rate`). A circle has no axes: its ``G`` turns
+    with the frame as a tensor, so the eigenvalue does not depend on
+    ``orientation_deg`` (``max(G_a, G_b)`` does).
     """
 
     def __init__(
@@ -1136,10 +1149,34 @@ class _PostbuckledFilm:
         """``(G_a, G_b)`` (N/mm) at the load ``N`` (N/mm): the energy
         released per unit of new delaminated area when the semi-axis ``a``
         (``b``) grows, the ellipse kept. Zero up to buckling."""
+        G_a, G_b, _ = self.release_rate_matrix(N)
+        return G_a, G_b
+
+    def release_rate_matrix(self, N: float) -> tuple[float, float, float]:
+        """``(G_a, G_b, G_ab)`` (N/mm) at the load ``N`` (N/mm): the matrix
+        of the energy released by any elliptical growth (see the class
+        docstring). ``G_ab = -(dPi/dS_ab) / (2 pi a b)`` for the shear
+        ``zeta -> zeta + dS_ab (eta, xi)`` of the unit disk, which adds no
+        area to first order. Zero up to buckling."""
         if not N > self.N_cr:
-            return 0.0, 0.0
-        _, dPi_da, dPi_db = self._energy(self._state(N), N)
-        return -dPi_da / (math.pi * self.b), -dPi_db / (math.pi * self.a)
+            return 0.0, 0.0, 0.0
+        a, b = self.a, self.b
+        _, dPi_da, dPi_db, dPi_ds = self._energy(self._state(N), N)
+        return (
+            -dPi_da / (math.pi * b),
+            -dPi_db / (math.pi * a),
+            -dPi_ds / (2.0 * math.pi * a * b),
+        )
+
+    def largest_release_rate(self, N: float) -> tuple[float, int]:
+        """The largest energy release rate (N/mm) over the directions the
+        elliptical front can grow in at the load ``N`` (N/mm), the largest
+        eigenvalue of :meth:`release_rate_matrix`, and the semi-axis nearer
+        to that direction (0: ``a``, 1: ``b``). At or above ``max(G_a,
+        G_b)``, and equal to it when ``G_ab = 0``."""
+        G_a, G_b, G_ab = self.release_rate_matrix(N)
+        G = 0.5 * (G_a + G_b) + math.hypot(0.5 * (G_a - G_b), G_ab)
+        return G, 0 if G_a >= G_b else 1
 
     def potential_energy(self, N: float) -> float:
         """The post-buckled film's potential energy at the load ``N``
@@ -1148,12 +1185,15 @@ class _PostbuckledFilm:
             return 0.0
         return self._energy(self._state(N), N)[0]
 
-    def _energy(self, c: np.ndarray, N: float) -> tuple[float, float, float]:
-        """``Pi`` and its derivatives with respect to ``a`` and ``b`` at
-        fixed fields in ``(xi, eta)``: there an x' derivative scales as
-        ``1/a``, a y' derivative as ``1/b`` and the area as ``a b``. The
-        state is stationary in every Ritz coefficient, so these are the
-        derivatives of the energy of the post-buckled state."""
+    def _energy(self, c: np.ndarray, N: float) -> tuple[float, float, float, float]:
+        """``Pi`` and its derivatives with respect to ``a``, ``b`` and the
+        shear ``S_ab`` of the unit disk at fixed fields in ``(xi, eta)``:
+        there an x' derivative scales as ``1/a``, a y' derivative as ``1/b``
+        and the area as ``a b``, and the shear takes ``d/dx'`` to ``d/dx' -
+        S_ab (b/a) d/dy'`` and ``d/dy'`` to ``d/dy' - S_ab (a/b) d/dx'`` at
+        the same area. The state is stationary in every Ritz coefficient,
+        so these are the derivatives of the energy of the post-buckled
+        state."""
         A, D, wa, a, b = self.A, self.D, self._wa, self.a, self.b
         n_xx, n_yy, n_xy = self.n
         wx, wy, ux, uy, vx, vy, eps = self._membrane(c)
@@ -1176,11 +1216,25 @@ class _PostbuckledFilm:
             + N * (n_yy * wy**2 + n_xy * wx * wy)
             - ((vy + wy**2) * Nm[1] + (uy + wx * wy) * Nm[2])
         )
-        return Pi, Pi / a + float(np.sum(d_da * wa)) / a, Pi / b + float(np.sum(d_db * wa)) / b
+        p, q = b / a, a / b
+        d_ds = (
+            -2.0 * (p * wxy * M[0] + q * wxy * M[1] + (p * wyy + q * wxx) * M[2])
+            + N * ((p * n_xx + q * n_yy) * wx * wy + n_xy * (p * wy**2 + q * wx**2))
+            - p * (uy + wx * wy) * Nm[0]
+            - q * (vx + wx * wy) * Nm[1]
+            - (q * (ux + wx**2) + p * (vy + wy**2)) * Nm[2]
+        )
+        return (
+            Pi,
+            Pi / a + float(np.sum(d_da * wa)) / a,
+            Pi / b + float(np.sum(d_db * wa)) / b,
+            float(np.sum(d_ds * wa)),
+        )
 
     def growth_load(self, G_c: float, N_cap: float = math.inf) -> tuple[float, int]:
-        """The load (N/mm) at which ``max(G_a, G_b)`` reaches ``G_c``, and
-        which semi-axis grows (0: ``a``, 1: ``b``). The continuation stops at
+        """The load (N/mm) at which the :meth:`largest_release_rate`
+        reaches ``G_c``, and the semi-axis nearer to the growth direction
+        (0: ``a``, 1: ``b``). The continuation stops at
         ``_MAX_POSTBUCKLING_RATIO`` times the buckling load, or below it if
         Newton's method loses the branch; above that the energy release
         rate is continued with the straight-sided blister's shape
@@ -1192,9 +1246,8 @@ class _PostbuckledFilm:
         r_cap = N_cap / self.N_cr
 
         def f(r: float) -> tuple[float, int]:
-            G = self.release_rates(r * self.N_cr)
-            axis = 0 if G[0] >= G[1] else 1
-            return math.sqrt(max(G[axis], 0.0)) - math.sqrt(G_c), axis
+            G, axis = self.largest_release_rate(r * self.N_cr)
+            return math.sqrt(max(G, 0.0)) - math.sqrt(G_c), axis
 
         def strip_continuation(r_last: float, f_last: float, axis: int) -> tuple[float, int]:
             G_last = (f_last + math.sqrt(G_c)) ** 2
@@ -1436,10 +1489,12 @@ def sublaminate_growth_stress(
     stiffness ``D*`` and the extensional stiffness ``A`` of the
     sublaminate, in the ellipse's frame, under the uniform film stress
     ``sigma`` along x. The delamination grows when the energy released per
-    unit of new delaminated area, as one semi-axis of the ellipse grows
-    with its shape kept (``G_a`` for ``major_mm``, ``G_b`` for
-    ``minor_mm``), reaches the mixed-mode toughness ``G_c``
-    (:func:`mixed_mode_toughness`) on either axis. ``G`` is zero at
+    unit of new delaminated area, as the elliptical front grows into a
+    larger ellipse, reaches the mixed-mode toughness ``G_c``
+    (:func:`mixed_mode_toughness`) in any direction: the largest eigenvalue
+    of the matrix of ``G_a`` (``major_mm`` grows), ``G_b`` (``minor_mm``)
+    and the cross term ``G_ab``, so a circle's growth stress does not
+    depend on ``orientation_deg`` (#208). ``G`` is zero at
     buckling and rises with the film stress; for an isotropic circle under
     equibiaxial compression it is Hutchinson & Suo's (1992) circular
     blister, ``G / G_0 = c_1 (1 - (sigma_c/sigma)^2)`` with ``c_1 = 1 /

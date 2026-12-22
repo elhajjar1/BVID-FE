@@ -570,9 +570,32 @@ G_a = −(∂Π/∂a) / (π b),   G_b = −(∂Π/∂b) / (π a)
 
 at fixed load. It comes from the explicit dependence of `Π` on `a` and
 `b` at the converged state: the state is stationary in every Ritz
-coefficient, so no re-solve is needed. The film grows when the larger of
-the two reaches `G_c`. `SublaminateGrowth.growth_axis` says which of the
-two it is.
+coefficient, so no re-solve is needed. The front can also grow into an
+ellipse with turned axes. The energy released by any small elliptical
+growth is a quadratic form of the matrix `[[G_a, G_ab], [G_ab, G_b]]`,
+whose cross term is
+
+```text
+G_ab = −(∂Π/∂s) / (2π a b)
+```
+
+for the shear `(ξ, η) → (ξ + sη, η + sξ)` of the unit disk
+`(ξ, η) = (x'/a, y'/b)`, again from the explicit dependence of `Π`. The
+film grows when the largest eigenvalue, the most energy that an elliptical
+front healing nowhere can release, reaches `G_c`:
+
+```text
+½(G_a + G_b) + √(¼(G_a − G_b)² + G_ab²) = G_c
+```
+
+It is `max(G_a, G_b)` when `G_ab = 0` and above it otherwise.
+`SublaminateGrowth.growth_axis` is the semi-axis nearer to that direction.
+Until issue #208 the film grew at `max(G_a, G_b) = G_c`. That depends on
+the frame, so a circle's growth stress changed with `orientation_deg` (8 mm
+radius at interface 1 of 8-ply QI with 0.19 mm plies: 385.8 MPa at 0°,
+345.5 at 60°; now 344.9 at any angle). The change lowers the growth stress
+by 0–11% on the validation coupons (0.4% at the median) and no measured
+strength moves.
 
 Limits, pinned in `tests/analysis/test_blister_energy_release.py`:
 
@@ -595,8 +618,11 @@ Limits, pinned in `tests/analysis/test_blister_energy_release.py`:
 - **Direction.** Unless the ellipse is elongated across the load, it
   grows across the load, as buckled thin-film delaminations do under
   uniaxial compression (Chai & Babcock 1985; Whitcomb 1989).
-- **Energy derivative.** `G_a` and `G_b` are the derivatives of the
-  post-buckled energy, checked by finite differences of re-solved films.
+- **Energy derivative.** `G_a`, `G_b` and `G_ab` are the derivatives of
+  the post-buckled energy, checked by finite differences of re-solved
+  films (on a sheared ellipse for `G_ab`).
+- **Circle in any frame.** The matrix turns with the frame as a tensor, so
+  a circle's growth stress does not depend on `orientation_deg`.
 
 **No contact with the substrate.** The film can deflect into the
 substrate: the model has no contact. Many governing films do, because
@@ -604,10 +630,10 @@ their lowest buckling mode has a lobe on the substrate's side:
 
 - **How often.** On the measured CAI coupons (the 374 compression cases
   of the validation datasets that delaminate), the governing film dips
-  below the substrate by more than 2% of its peak at growth in 257. In
-  232 the lowest mode is antisymmetric (the odd parity), with two equal
+  below the substrate by more than 2% of its peak at growth in 252. In
+  227 the lowest mode is antisymmetric (the odd parity), with two equal
   and opposite lobes. On the 16- and 8-ply quasi-isotropic IM7/8552
-  panels (3–40 J, β from −1 to 1, compression and tension) 52 of 105
+  panels (3–40 J, β from −1 to 1, compression and tension) 48 of 105
   films dip, elongated ones whose mode has several lobes along the major
   axis.
 - **What contact would do.** It only raises the growth stress. A
@@ -615,7 +641,8 @@ their lowest buckling mode has a lobe on the substrate's side:
   on a full-disk quadrature) with a one-sided penalty on `w < 0`, stiff
   enough to leave a dip under 1% of the peak. Without the penalty it
   reproduces the growth load above to four digits. On six dipping films
-  the growth stress rose by 0.6% to 13.7%:
+  the growth stress (with `max(G_a, G_b)`, before issue #208) rose by 0.6%
+  to 13.7%:
   - the 16-ply panel at 30 J, a three-lobe film: +13.7%;
   - a 32-ply Gonzalez et al. coupon, antisymmetric: +10.4%;
   - the 8-ply panel at 30 J: +6.2%;
@@ -626,7 +653,7 @@ their lowest buckling mode has a lobe on the substrate's side:
 - **What it changes.** No validated result. The Soutis bound governs
   every measured coupon, and the growth stress closest to it is 8.4%
   above it (a Hasebe coupon whose film dips; 12.7% above with contact).
-  On the panels above growth governs at 12 of the 105 points. One of
+  On the panels above growth governs at 15 of the 105 points. One of
   them dips: the 16-ply panel at 10 J in tension with β = −1, an
   experimental biaxial case, whose growth stress contact would raise by
   2.3%. So its residual strength would rise by at most that.
@@ -663,9 +690,9 @@ compressed along both axes; see
   stress: the strip's, at the same buckling stress, with the film's
   uniaxial modulus along x. Interfaces whose bound is above the lowest
   growth stress found are skipped, and the others are not solved past
-  that stress. On every interface of 15 Hasebe et al., 8 Lovejoy &
-  Scotti and 7 NCAMP coupons the 2D growth stress was at or above its
-  bound, and the result was the full minimum.
+  that stress. On all 964 interfaces of 61 damage states (one in six of
+  the measured coupons and three panels at 2–30 J) the 2D growth stress was
+  at or above its bound, and the result was the full minimum.
 - A `semi_analytical` CAI run takes about 0.5–3 s, against tens of
   milliseconds with the strip.
 
@@ -677,12 +704,12 @@ G = h / (2 E_f) · (σ − σ_c)(σ + 3σ_c),    σ_g = −σ_c + √(4σ_c² + 
 
 (Chai, Babcock & Knauss 1981; Hutchinson & Suo 1992; `_strip_release_rate`),
 with the clamped ellipse's `σ_c` and `E_f` in place of the plane-strain
-modulus. At the same interface the 2D growth stress is 0.71–1.87 times
-the strip's on the validation coupons. It was below 1 only on single 45°
-plies, whose in-plane stiffness along x, with the shear free, is well
+modulus. At the same interface the 2D growth stress is 0.68–1.84 times
+the strip's on the validation coupons. It was below 1 only on films of 45°
+plies alone, whose in-plane stiffness along x, with the shear free, is well
 below `E_f`; none of them is the weakest interface there. At the
-weakest interface it is 1.09–1.47 times the strip's on the panels below,
-and 1.31 (NCAMP), 1.36 (Lovejoy & Scotti quasi-isotropic) and 1.51
+weakest interface it is 1.01–1.48 times the strip's on the panels below,
+and 1.31 (NCAMP), 1.35 (Lovejoy & Scotti quasi-isotropic) and 1.50
 (hard) times on the validation coupons.
 
 The governing interface is `AnalysisResults.critical_sublaminate` and its
@@ -701,8 +728,8 @@ panels. At 10–30 J:
   knockdown was 0.39–0.57, and the cross-ply panel came closest: 0.406
   against 0.394 at 15 J).
 
-Closer to onset, growth still governs the 8-ply QI panel at 4 J (0.579
-against 0.580) and the 16-ply [0/45/−45/90]s × 2 at 5 J (0.611 against
+Closer to onset, growth still governs the 8-ply QI panel at 4 J (0.566
+against 0.580) and the 16-ply [0/45/−45/90]s × 2 at 5 J (0.608 against
 0.650). With the strip it also governed the 8-ply QI at 5 J (0.514), the
 16-ply [0/45/−45/90]s × 2 at 4 and 10 J, and the cross-ply at 4 J
 (0.543).
@@ -714,9 +741,9 @@ governs every coupon, by a wide margin:
 
 | Dataset | Growth stress (MPa) | Soutis bound (MPa) | Strip growth stress (MPa) |
 |---|---|---|---|
-| NCAMP | 285–287 | 176–177 | 217–219 |
-| Lovejoy & Scotti, quasi-isotropic | 307–308 | 156 | 225–226 |
-| Lovejoy & Scotti, 40-ply hard | 408 | 224 | 271 |
+| NCAMP | 283–286 | 176–177 | 217–219 |
+| Lovejoy & Scotti, quasi-isotropic | 304–305 | 156 | 225–226 |
+| Lovejoy & Scotti, 40-ply hard | 407 | 224 | 271 |
 
 The two tiers therefore give the same CAI strengths there, and the gate
 never exercises the growth stress. On Hasebe et al.'s 343 coupons growth
@@ -1349,11 +1376,11 @@ laminate level a lateral **tension** also raises the film's **axial**
 compression by Poisson's effect (the laminate contracts along x, and a
 0° surface ply takes 28% more axial stress at β = −1 in QI8), so on a
 quasi-isotropic laminate the growth stress can fall under lateral
-tension (8-ply QI, 5 J: 347.7 MPa at β = 0, 346.0 at −0.5, 308.5 at −1,
+tension (8-ply QI, 5 J: 336.0 MPa at β = 0, 331.3 at −0.5, 308.5 at −1,
 where interface 6, a single 0° ply, takes over from interface 5). There
 the pristine strength falls more (to 411.6 MPa at β = −1), so the Soutis
 bound governs. Under biaxial compression the pristine strength rises
-(848.3 MPa at β = 1) while the growth stress does not (325.7 MPa), so
+(848.3 MPa at β = 1) while the growth stress does not (321.9 MPa), so
 growth governs and the knockdown falls.
 
 Knockdowns, 150 × 100 mm IM7/8552 panels (0.152 mm plies, 16 mm
@@ -1362,8 +1389,8 @@ value in brackets:
 
 | Laminate, energy | Loading | β = −1 | −0.5 | 0 | +0.5 | +1 |
 |---|---|---|---|---|---|---|
-| 8-ply QI, 5 J | CAI | 0.546 | 0.546 | 0.546 | **0.480** (0.546) | **0.384** (0.546) |
-| 8-ply QI, 10 J | CAI | 0.448 | 0.448 | 0.448 | 0.448 | **0.394** (0.448) |
+| 8-ply QI, 5 J | CAI | 0.546 | 0.546 | 0.546 | **0.479** (0.546) | **0.379** (0.546) |
+| 8-ply QI, 10 J | CAI | 0.448 | 0.448 | 0.448 | 0.448 | **0.385** (0.448) |
 | [0/90]2s, 5 J | CAI | 0.544 | 0.544 | 0.544 | 0.544 | **0.485** (0.544) |
 | [0/90]2s, 10 J | CAI | 0.447 | 0.447 | 0.447 | 0.447 | 0.447 |
 | 8-ply QI, 5 J | TAI | 0.926 | 0.909 | 0.892 | 0.876 | 0.860 |
@@ -1372,7 +1399,7 @@ value in brackets:
 | [0/90]2s, 10 J | TAI | **0.704** (0.827) | 0.831 | 0.835 | 0.839 | 0.843 |
 
 In tension with lateral compression the quasi-isotropic films grow far
-above the hole model (1,014 MPa at β = −1, 10 J, against λ0 = 411.6
+above the hole model (940 MPa at β = −1, 10 J, against λ0 = 411.6
 MPa), while the cross-ply's [0/90] films, as stiff across the load as
 along it, grow at 578.4 MPa along the major axis of interface 4.
 
@@ -1484,13 +1511,13 @@ factor in brackets:
 | Loading, tier | β = −1 | −0.5 | 0 | +0.5 | +1 |
 |---|---|---|---|---|---|
 | CAI, `fe3d` | 0.313 (0.790) | 0.303 (0.951) | 0.271 | 0.258 (1.113) | 0.172 (0.899) |
-| CAI, `semi_analytical` | 0.448 | 0.448 | 0.448 | 0.448 | 0.394 |
+| CAI, `semi_analytical` | 0.448 | 0.448 | 0.448 | 0.448 | 0.385 |
 | CAI, `empirical` | 0.448 | 0.448 | 0.448 | 0.448 | 0.448 |
 | TAI, `fe3d` | 0.766 (0.550) | 0.760 (0.856) | 0.761 | 0.778 (1.208) | 0.830 (0.841) |
 | TAI, `semi_analytical` and `empirical` | 0.841 | 0.830 | 0.820 | 0.809 | 0.799 |
 
 First-ply failure governs fe3d on this panel at every β (in tension its
-films grow far above, 1,014 MPa at β = −1). On the [0/90]2s panel at 10 J
+films grow far above, 940 MPa at β = −1). On the [0/90]2s panel at 10 J
 in tension at β = −1 growth governs (578.4 MPa along the major axis of
 interface 4), and fe3d (at 10 mm) and `semi_analytical` give the same
 0.704. At
@@ -1861,9 +1888,9 @@ rows equal the runs one by one with four solves for five ratios.
   stress rises. The film stress is uniaxial along x, as at onset; the
   transverse and shear stresses that the laminate strain puts in an
   anisotropic film are left out. The bending-extension coupling enters
-  only through `D*`. And `G` is that of a semi-axis growing with the
-  elliptical shape kept, an average over the front rather than the local
-  value at the point that grows first. Its buckling stress is the
+  only through `D*`. And `G` is that of a front that stays an ellipse, an
+  average over the front rather than the local value at the point that
+  grows first. Its buckling stress is the
   clamped ellipse on the rigid substrate: a 3D FE probe of single
   delaminations (#132) puts the substrate's compliance at 0.82–0.92× that
   value, and neighbouring delaminations at other interfaces, which the
@@ -1872,12 +1899,12 @@ rows equal the runs one by one with four solves for five ratios.
   mid-plane. Once a sublaminate buckles far below its growth stress,
   that stress hardly depends on the delamination's size: the two-ply film
   at interface 5 of the 8-ply QI panel grows at a film stress of
-  563–568 MPa from 4 to 20 J while its buckling stress falls from 117 to
+  536–559 MPa from 4 to 20 J while its buckling stress falls from 117 to
   19 MPa. The growth knockdown therefore follows impact energy mainly
   when a different interface becomes the weakest. On 150 × 100 mm
-  IM7/8552 panels from 10 to 30 J it goes from 0.694 to 0.620 on 16-ply
-  QI [0/45/−45/90]4 (0.651 at 15 J; the weakest interface moves from 0
-  to 1), from 0.579 to 0.565 on 8-ply QI [0/45/−45/90]s and from 0.605
+  IM7/8552 panels from 10 to 30 J it goes from 0.686 to 0.620 on 16-ply
+  QI [0/45/−45/90]4 (0.649 at 15 J; the weakest interface moves from 0
+  to 1), between 0.547 and 0.570 on 8-ply QI [0/45/−45/90]s and from 0.605
   to 0.530 on [0/90]2s (0.587 at 15 J).
   In `fe3d` the first-ply failure of the softened damage zone falls
   with energy as well: at 5 / 15 / 30 J (5 mm mesh, every energy above the

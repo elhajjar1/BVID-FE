@@ -548,9 +548,9 @@ def test_pruned_search_finds_the_full_minimum_grid(layup, energy, loading, beta)
 _PINNED = [
     # layup, J, loading, beta, knockdown, governs
     (QI8, 5.0, "compression", -1.0, 0.5459, "bound"),
-    (QI8, 5.0, "compression", 0.5, 0.4803, "growth"),
-    (QI8, 5.0, "compression", 1.0, 0.3839, "growth"),
-    (QI8, 10.0, "compression", 1.0, 0.3937, "growth"),
+    (QI8, 5.0, "compression", 0.5, 0.4785, "growth"),
+    (QI8, 5.0, "compression", 1.0, 0.3795, "growth"),
+    (QI8, 10.0, "compression", 1.0, 0.3854, "growth"),
     (CP8, 5.0, "compression", 1.0, 0.4853, "growth"),
     (CP8, 5.0, "tension", -1.0, 0.8397, "growth"),
     (CP8, 10.0, "tension", -1.0, 0.7035, "growth"),
@@ -581,13 +581,16 @@ def test_pinned_knockdowns(layup, energy, loading, beta, knockdown, governs):
 
 def test_biaxial_compression_lowers_the_growth_stress():
     """Lateral compression destabilises the film: on the 8-ply QI at 5 J
-    the growth stress falls from beta = 0 to beta = 1, and growth then
-    governs over the homothetic Soutis bound."""
+    the growth stress falls from beta = 0 (336.0 MPa) to beta = 1 (321.9),
+    and growth then governs over the homothetic Soutis bound. In between it
+    is flat (336.8 at 0.5): the laminate's Poisson expansion takes axial
+    compression off the film."""
     lam = Laminate(_IM7, QI8, 0.152)
     damage = _damage(QI8, 5.0)
     values = [
         weakest_sublaminate_growth(lam, damage, transverse_stress_ratio=b).growth_stress_MPa
         for b in (1e-12, 0.5, 1.0)
     ]
-    assert all(v1 < v0 for v0, v1 in zip(values, values[1:]))
+    assert values[2] < 0.97 * values[0]
+    assert values[1] == pytest.approx(values[0], rel=5e-3)
     assert np.isclose(values[0], weakest_sublaminate_growth(lam, damage).growth_stress_MPa)

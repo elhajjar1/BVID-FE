@@ -65,7 +65,8 @@ def test_keyframes_run_from_zero_to_growth(tl):
     flat = s <= f.sigma_cr_MPa
     assert flat.sum() == blister.N_FLAT + 1
     assert np.all(tl.series("w_max_mm")[flat] == 0.0) and np.all(tl.series("G_a")[flat] == 0.0)
-    G = np.maximum(tl.series("G_a"), tl.series("G_b"))
+    G = tl.series("G")
+    assert np.all(G >= np.maximum(tl.series("G_a"), tl.series("G_b")))
     assert np.all(np.diff(G[~flat]) > 0) and np.all(np.diff(tl.series("w_max_mm")[~flat]) > 0)
     assert G[-1] == pytest.approx(f.G_c, rel=1e-6)
 
@@ -80,7 +81,7 @@ def test_keyframes_are_the_film_s_states(tl):
     sign = 1.0 if end.flat[int(np.argmax(np.abs(end)))] > 0 else -1.0
     for k in (tl.keyframes[-5], tl.keyframes[blister.N_FLAT + 2]):
         st = f.state(k.sigma_MPa)
-        assert (k.G_a, k.G_b) == (st.G_a, st.G_b)
+        assert (k.G_a, k.G_b, k.G) == (st.G_a, st.G_b, st.G)
         w = f.deflection(st, xi, eta)
         np.testing.assert_array_equal(k.surface, sign * w)
         assert k.w_max_mm == float(np.max(sign * w)) > 0
