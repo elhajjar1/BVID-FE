@@ -1,14 +1,19 @@
 """Tests for the Puck (1998) action-plane failure criterion.
 
 Reference points are computed by hand from the Puck-Schürmann master
-fracture body. The three pinned cases are:
+fracture body. The pinned cases are:
 
-  * Pure axial tension sigma_1 = X_t        -> fiber-mode index = 1.0
-  * Pure axial compression sigma_1 = -X_c   -> fiber-mode index = 1.0
-  * Pure transverse tension sigma_2 = Y_t   -> IFF Mode-A index = 1.0
+  * Pure axial tension sigma_1 = X_t            -> fiber-mode index = 1.0
+  * Pure axial compression sigma_1 = -X_c       -> fiber-mode index = 1.0
+  * Pure transverse tension sigma_2 = Y_t       -> IFF Mode-A index = 1.0
+  * Pure transverse shear tau_23 = Y_t          -> IFF Mode-A index = 1.0
+  * Pure transverse compression sigma_2 = -Y_c  -> IFF Mode-B/C index = 1.0
+  * Transverse pressure with all three shears   -> IFF Mode-B/C index = 0.5
 """
 
 from __future__ import annotations
+
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -71,6 +76,86 @@ def test_pure_transverse_tension_at_Yt_is_one():
     # theta = 0 lies exactly on the 37-point grid (centre sample), so the
     # IFF index there is analytic-exact; no angular-resolution slop.
     assert idx == pytest.approx(1.0, abs=1e-9)
+
+
+# Round strengths for hand calculation: R_A = 200 / (2 x 1.25) = 80 MPa.
+_ROUND = replace(
+    MATERIAL_LIBRARY["IM7/8552"],
+    Yt=50.0,
+    Yc=200.0,
+    S12=100.0,
+    puck_p_nt_plus=0.30,
+    puck_p_nt_minus=0.25,
+)
+
+
+def test_pure_transverse_shear_at_Yt_is_one():
+    """tau_23 = Y_t is a principal tension Y_t on the 45 deg plane, where
+    sigma_n = Y_t and tau_nt = 0, so the index is that of sigma_2 = Y_t.
+    45 deg is on the grid, and no plane is worse for these strengths: with
+    S = sin 2theta, C = cos 2theta the index is
+    sqrt((50 C / 80)^2 + (0.8125 S)^2) + 0.1875 S."""
+    idx = puck_index(_ROUND, [0.0, 0.0, 0.0, _ROUND.Yt, 0.0, 0.0])
+    assert idx == pytest.approx(1.0, abs=1e-9)
+
+
+def test_pure_transverse_compression_at_minus_Yc_is_one():
+    """sigma_2 = -Y_c fails on the plane cos^2(theta) = 1 / (2 (1 + p-))
+    with index exactly 1: that is what R_A = Y_c / (2 (1 + p-)) is derived
+    from. For p- = 0.25 the plane is at 50.8 deg and the nearest grid plane,
+    50 deg, gives 0.9996."""
+    m = replace(MATERIAL_LIBRARY["IM7/8552"], puck_p_nt_minus=0.25)
+    idx = puck_index(m, [0.0, -m.Yc, 0.0, 0.0, 0.0, 0.0])
+    assert idx == pytest.approx(1.0, abs=1e-3)
+    assert idx <= 1.0
+
+
+def test_combined_shear_by_hand():
+    """sigma_2 = sigma_3 = -64, tau_23 = 24, tau_13 = -12.5, tau_12 = 60 MPa.
+
+    On the plane at theta (s = sin, c = cos) sigma_n = -64 + 24 sin 2theta,
+    tau_nt = 24 cos 2theta and tau_n1 = 60 c - 12.5 s. At theta = 0
+
+        tau_nt / R_A       =  24 / 80         =  0.3
+        tau_n1 / S12       =  60 / 100        =  0.6
+        p- sigma_n / R_A   =  0.25 (-64) / 80 = -0.2
+        f = sqrt(0.09 + 0.36 + 0.04) - 0.2 = 0.7 - 0.2 = 0.5
+
+    and there df/dtheta = (0.6 (-0.125) + (-0.2) 0.15) / 0.7 + 0.15 = 0:
+    the critical plane is theta = 0."""
+    stress = [0.0, -64.0, -64.0, 24.0, -12.5, 60.0]
+    assert puck_index(_ROUND, stress) == pytest.approx(0.5, abs=1e-12)
+    # tau_13 and tau_12 swapped with the plane's normal turned by 90 deg
+    # (axes 2 -> 3, 3 -> -2): the same state, critical at theta = 90 deg.
+    turned = [0.0, -64.0, -64.0, -24.0, 60.0, 12.5]
+    assert puck_index(_ROUND, turned) == pytest.approx(0.5, abs=1e-12)
+
+
+def test_index_is_the_worst_traction_over_the_planes():
+    """Random states against the module's formulas applied to the traction
+    of the full stress tensor on each plane, no 2-3 rotation formula used."""
+    R_A, Yt, S12 = 80.0, 50.0, 100.0
+    rng = np.random.default_rng(31)
+    for s1, s2, s3, t23, t13, t12 in rng.standard_normal((20, 6)) * 60.0:
+        sigma = np.array([[s1, t12, t13], [t12, s2, t23], [t13, t23, s3]])
+        worst = 0.0
+        for theta in np.radians(np.arange(-90, 91, 5)):
+            normal = np.array([0.0, np.cos(theta), np.sin(theta)])
+            tangent = np.array([0.0, -np.sin(theta), np.cos(theta)])
+            traction = sigma @ normal
+            s_n, t_nt, t_n1 = traction @ normal, traction @ tangent, traction[0]
+            if s_n >= 0.0:
+                f = 0.3 * s_n / R_A + np.sqrt(
+                    (t_nt / R_A) ** 2 + (t_n1 / S12) ** 2 + ((1 - 0.3 * Yt / R_A) * s_n / Yt) ** 2
+                )
+            else:
+                f = 0.25 * s_n / R_A + np.sqrt(
+                    (t_nt / R_A) ** 2 + (t_n1 / S12) ** 2 + (0.25 * s_n / R_A) ** 2
+                )
+            worst = max(worst, f)
+        fibre = s1 / _ROUND.Xt if s1 >= 0 else -s1 / _ROUND.Xc
+        idx = puck_index(_ROUND, [s1, s2, s3, t23, t13, t12])
+        assert idx == pytest.approx(max(worst, fibre), rel=1e-12)
 
 
 # ---------------------------------------------------------------------------

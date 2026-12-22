@@ -45,7 +45,7 @@ for its sweep tab and plots. The shared `Literal` aliases live in
 | | `hex8i.py` | Incompatible-modes hex element (Wilson modes) for improved bending accuracy. Not used by the `fe3d` tier. |
 | | `hex8s.py` | `Hex8SolidShellElement`: solid-shell Hex8 for thin-laminate buckling (#132). Incompatible modes (as `hex8i.py`, with the `det J0 / det J` scaling) plus Dvorkin-Bathe assumed transverse shear; geometric stiffness from a per-Gauss-point stress field; stress recovery with the enhanced strain; batched builds over a shared `SolidShellTable` with per-element `C`. Verified on patch tests and pristine SSSS plate buckling (`tests/elements/test_hex8s.py`). Not used by the `fe3d` tier yet. |
 | | `gauss.py` | Gauss-Legendre quadrature points and weights: `gauss_points_1d`, `gauss_points_hex`. |
-| | `cohesive.py` | Zero-thickness cohesive surface element with a bilinear traction-separation law (pointwise constitutive model only). Not used by the `fe3d` tier, which models delaminations by stiffness reduction. |
+| | `cohesive.py` | Zero-thickness cohesive surface element with a bilinear traction-separation law (pointwise constitutive model only; opening and shear uncoupled). Not used by the `fe3d` tier, which models delaminations by stiffness reduction. |
 | `solver/` | `static.py` | `solve_linear_static`: sparse-direct linear static solve (SciPy). |
 | | `assembler.py` | COO → CSC global stiffness matrix assembly from element contributions. |
 | | `boundary.py` | `BoundaryCondition`, `apply_dirichlet_penalty`, `uniaxial_x_bcs`: penalty-method Dirichlet BCs for displacement-controlled compression and tension; `transverse_platen_bcs`, the y-platen basis solve of a biaxial fe3d run. |
