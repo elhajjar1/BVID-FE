@@ -156,7 +156,7 @@ def test_tai_monotonic_in_energy_and_above_cai(layup):
 def test_tai_note_on_closed_form_tiers_only():
     for tier in ("empirical", "semi_analytical"):
         notes = _run(QI8, 15.0, "tension", tier).notes
-        assert any(n.startswith("TAI: equivalent hole") and "not validated" in n for n in notes)
+        assert any(n.startswith("TAI: equivalent hole") and "over-predicts" in n for n in notes)
     assert not any(n.startswith("TAI:") for n in _run(QI8, 15.0, "compression").notes)
 
 

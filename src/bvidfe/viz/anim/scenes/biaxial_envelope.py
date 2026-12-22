@@ -429,7 +429,7 @@ def draw_frame(fig: Figure, timeline: BiaxialEnvelopeTimeline, t: float) -> None
             fig,
             [
                 "Biaxial loading: experimental, not validated (no biaxial residual-strength data)",
-                "Tension half: TAI, not validated",
+                "Tension half: TAI, over-predicted against test data",
             ],
         )
         _plot(fig, tl, t)

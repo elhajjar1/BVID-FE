@@ -335,6 +335,51 @@ def test_korbelin_tai_dataset_is_advisory_and_fits():
         assert df["predicted_knockdown"].iloc[0] == pytest.approx(0.875, abs=0.005)
 
 
+# Cases, the MAE of validation/README.md, and one value of the source: the
+# energy (J) and strength (MPa) of a coupon, from the table named.
+_OUT_OF_SAMPLE = {
+    "sun_hallett_im7_8552_cai": (12, 11.9, (16.0, 185.0)),  # Fig. 2, the largest area
+    "rhead_as4_8552_cai": (4, 9.5, (8.0, 349.0)),  # Table 4, 45 outer
+    "poe_as4_3501_6_cai": (7, 27.9, (6.78, 260.0)),  # Table I, D01A
+    "demuts_as4_3501_6_cai": (3, 35.1, (123.82, 113.7)),  # Table I, 1,908 N/ply
+    "portanova_as4_3501_6_cai": (4, 3.6, (20.87, 200.9)),  # Table A1, 29.136 ksi
+    "portanova_as4_3501_6_tai": (12, 92.4, (85.23, 237.7)),  # Table A3, 34.472 ksi
+}
+
+
+# At 85 J the predicted damage fills the 127 x 76 mm window, with a warning.
+@pytest.mark.filterwarnings("ignore:Target DPA")
+@pytest.mark.parametrize("dataset", _OUT_OF_SAMPLE)
+def test_out_of_sample_datasets_are_advisory_and_score_as_documented(dataset):
+    """Nothing is fitted to them, so a change of the score is a change of
+    the model, to be documented with it."""
+    v = _load_validator()
+    n, mae, known = _OUT_OF_SAMPLE[dataset]
+    _, cases, meta = v.load_dataset(v.DATASET_DIR / f"{dataset}.json")
+    assert not meta["gate"] and meta["gate_note"].startswith("Out of sample")
+    assert len(cases) == n
+    assert known in [(c.impact_energy_J, c.measured_strength_MPa) for c in cases]
+    df = v.run_dataset(cases, "empirical")
+    assert (df["error_pct"]).abs().mean() == pytest.approx(mae, abs=0.05)
+    readme = (v.DATASET_DIR.parent / "README.md").read_text(encoding="utf-8")
+    assert f"| {mae}% | {mae}% | Out of sample |" in readme
+
+
+# At 85 J the predicted damage fills the 127 x 76 mm window, with a warning.
+@pytest.mark.filterwarnings("ignore:Target DPA")
+def test_tension_after_impact_is_over_predicted_as_documented():
+    """The bands quoted wherever the tool reports TAI (issue #229): 13-30% at
+    barely visible damage, 80-185% above it."""
+    v = _load_validator()
+    _, cases, _ = v.load_dataset(v.DATASET_DIR / "portanova_as4_3501_6_tai.json")
+    df = v.run_dataset(cases, "empirical")
+    error = 100 * (df["predicted_MPa"] / df["measured_MPa"] - 1)
+    bvid = df["note"].str.contains("(BVID)", regex=False)
+    assert bvid.sum() == 4
+    assert (round(error[bvid].min()), round(error[bvid].max())) == (13, 30)
+    assert (round(error[~bvid].min()), round(error[~bvid].max())) == (80, 185)
+
+
 def _is_d7137_coupon(c):
     """The ASTM D7137 CAI coupon: 150 x 100 mm, or 6 x 4 in (152.4 x 101.6)."""
     return (
@@ -344,15 +389,24 @@ def _is_d7137_coupon(c):
     )
 
 
+# D7137-sized coupons impacted on another support, which their source gives.
+_OTHER_WINDOWS = {
+    "portanova_as4_3501_6_cai": (127.0, 76.2, "clamped"),  # NASA CR-198265, p. 10
+    "rhead_as4_8552_cai": (125.0, 75.0, "clamped"),  # section 3
+}
+
+
 @pytest.mark.parametrize("dataset", _MEASURED)
 def test_astm_coupons_impact_on_the_d7136_window(dataset):
     """A measured D7137 CAI coupon was impacted on the D7136 125 x 75 mm
-    simply supported window, so the case must say so (impact_panel)."""
+    simply supported window, or on the one its source gives, so the case
+    must say so (impact_panel)."""
     v = _load_validator()
+    window = _OTHER_WINDOWS.get(dataset, (125.0, 75.0, "simply_supported"))
     _, cases, _ = v.load_dataset(v.DATASET_DIR / f"{dataset}.json")
     for c in filter(_is_d7137_coupon, cases):
-        assert (c.impact_panel_Lx_mm, c.impact_panel_Ly_mm) == (125.0, 75.0), c.note
-        assert c.impact_boundary == "simply_supported", c.note
+        found = (c.impact_panel_Lx_mm, c.impact_panel_Ly_mm, c.impact_boundary)
+        assert found == window, c.note
 
 
 def test_d7137_coupon_rule_covers_the_astm_datasets():

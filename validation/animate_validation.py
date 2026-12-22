@@ -5,7 +5,7 @@ measured residual strength, one measured dataset at a time.
 The clip draws the 1:1 line and the ±15% band (the validation target),
 then each dataset's coupons in turn (the empirical tier; semi_analytical
 is identical on every measured coupon, since the Soutis bound governs), a
-table beside it filling in with each dataset's coupon count and mean
+table beside it filling in with each dataset's case count and mean
 absolute error, then the fe3d points where the validation run has them.
 
 It reads the per-coupon CSV of ``validation/plot_validation.py``, so every
@@ -44,14 +44,23 @@ BAND_PCT = 15.0
 # A coupon's key in the CSV: the same in every tier's rows of it.
 COUPON_KEY = ("note", "energy_J", "measured_MPa")
 
-# Order of appearance, label, colour and marker (the colours and markers of
-# validation/plot_validation.py), and whether the validation gates it.
+# Order of appearance, label, colour and marker (those of
+# validation/plot_validation.py: the colour is the material, the marker the
+# dataset), and whether the validation gates it.
+_AS4_8552, _IM7_8552 = CATEGORICAL[0], CATEGORICAL[7]
+_AS4_3501, _T800S = CATEGORICAL[3], CATEGORICAL[2]
 DATASETS: Tuple[Tuple[str, str, str, str, bool], ...] = (
-    ("ncamp_as4_8552_cai", "NCAMP AS4/8552", CATEGORICAL[0], "o", True),
-    ("lovejoy_scotti_im7_8552_cai", "Lovejoy & Scotti IM7/8552", CATEGORICAL[7], "s", True),
-    ("gonzalez_as4_8552_cai", "González AS4/8552", CATEGORICAL[5], "D", False),
-    ("korbelin_m21_t800s_tai", "Körbelin et al. M21/T800S, TAI", CATEGORICAL[3], "v", False),
-    ("hasebe_t800s_3900_2b_cai", "Hasebe et al. T800S/3900-2B", CATEGORICAL[2], "^", False),
+    ("ncamp_as4_8552_cai", "NCAMP AS4/8552", _AS4_8552, "o", True),
+    ("lovejoy_scotti_im7_8552_cai", "Lovejoy & Scotti IM7/8552", _IM7_8552, "s", True),
+    ("gonzalez_as4_8552_cai", "González AS4/8552", _AS4_8552, "D", False),
+    ("rhead_as4_8552_cai", "Rhead et al. AS4/8552", _AS4_8552, "p", False),
+    ("sun_hallett_im7_8552_cai", "Sun & Hallett IM7/8552", _IM7_8552, "P", False),
+    ("poe_as4_3501_6_cai", "Poe et al. AS4/3501-6", _AS4_3501, "X", False),
+    ("demuts_as4_3501_6_cai", "Demuts et al. AS4/3501-6", _AS4_3501, "h", False),
+    ("portanova_as4_3501_6_cai", "Portanova AS4/3501-6", _AS4_3501, "<", False),
+    ("hasebe_t800s_3900_2b_cai", "Hasebe et al. T800S/3900-2B", _T800S, "^", False),
+    ("korbelin_m21_t800s_tai", "Körbelin et al. M21/T800S, TAI", _T800S, "v", False),
+    ("portanova_as4_3501_6_tai", "Portanova AS4/3501-6, TAI", _AS4_3501, "*", False),
 )
 
 
@@ -184,6 +193,10 @@ _PLOT = (150, 190, 730, 730)  # left, top, width, height (square)
 _TABLE_X = 1000
 
 
+def _marker_px(d: DatasetPoints) -> float:
+    return 22.0 if d.marker == "*" else 15.0  # a star's points are thin
+
+
 def _limits(tl: ValidationTimeline) -> Tuple[float, float]:
     vals = np.concatenate(
         [
@@ -235,7 +248,7 @@ def _plot(fig: Figure, tl: ValidationTimeline, t: float) -> None:
         k = tl.shown(t, d)
         n_full = int(math.floor(k))
         dense = d.n > 50
-        size = fr.pt(9 if dense else 15)
+        size = fr.pt(9 if dense else _marker_px(d))
         alpha = 0.55 if dense else 0.95
         if n_full:
             ax.plot(
@@ -272,7 +285,7 @@ def _plot(fig: Figure, tl: ValidationTimeline, t: float) -> None:
                 d.fe3d[:m][ok],
                 linestyle="none",
                 marker=d.marker,
-                markersize=fr.pt(15),
+                markersize=fr.pt(_marker_px(d)),
                 markerfacecolor="none",
                 markeredgecolor=d.colour,
                 markeredgewidth=fr.lw(2.2),
@@ -285,26 +298,36 @@ def _table(fig: Figure, tl: ValidationTimeline, t: float) -> None:
     fr.text_px(fig, x0, 196, "Dataset", fr.PANEL_PX, TEXT, weight="bold", ha="left")
     fe_on = tl.fe3d_shown(t) > 0
     col_n, col_emp, col_fe = right - 330, right - 170, right
-    fr.text_px(fig, col_n, 196, "coupons", fr.CAPTION_PX + 2, TEXT_2, ha="right")
+    fr.text_px(fig, col_n, 196, "cases", fr.CAPTION_PX + 2, TEXT_2, ha="right")
     fr.text_px(fig, col_emp, 196, "MAE, empirical", fr.CAPTION_PX + 2, TEXT_2, ha="right")
     fr.text_px(
         fig, col_fe, 196, "MAE, fe3d", fr.CAPTION_PX + 2, TEXT_2 if fe_on else MUTED, ha="right"
     )
     fr.hline_px(fig, 214, x0, right)
-    y = 252.0
+    y = 246.0
+    pitch = min(70.0, 520.0 / len(tl.datasets))
+    # The markers, in axes over the first column (one unit is a pixel).
+    keys = fr.px_axes(fig, x0 - 12, y - 20, 24, pitch * len(tl.datasets) + 20)
+    keys.set(xlim=(0, 24), ylim=(pitch * len(tl.datasets), -20))
+    keys.axis("off")
     shown_n: List[float] = []
     for d in tl.datasets:
         k = tl.shown(t, d)
         started = k > 0
         done = k >= d.n
         colour = TEXT if started else MUTED
-        fr.text_px(fig, x0, y, "●", fr.PANEL_PX, d.colour if started else GRID, ha="left")
-        t_lab = fr.text_px(fig, x0 + 30, y, d.label, fr.CAPTION_PX + 4, colour, ha="left")
-        fr.fit_width(fig, t_lab, col_n - 90 - (x0 + 30))
-        sub = "gated" if d.gated else "reported, not gated"
-        fr.text_px(
-            fig, x0 + 30, y + 26, sub, fr.CAPTION_PX, TEXT_2 if started else MUTED, ha="left"
+        keys.plot(
+            [12],
+            [y - 246.0],
+            marker=d.marker,
+            markersize=fr.pt(_marker_px(d)),
+            color=d.colour if started else GRID,
+            markeredgecolor=SURFACE,
+            markeredgewidth=fr.lw(1.0),
         )
+        label = d.label + (" (gated)" if d.gated else "")
+        t_lab = fr.text_px(fig, x0 + 30, y, label, fr.CAPTION_PX + 4, colour, ha="left")
+        fr.fit_width(fig, t_lab, col_n - 90 - (x0 + 30))
         if started:
             n_now = int(math.floor(k)) if not done else d.n
             fr.text_px(fig, col_n, y, f"{n_now}", fr.CAPTION_PX + 4, TEXT, ha="right")
@@ -333,29 +356,29 @@ def _table(fig: Figure, tl: ValidationTimeline, t: float) -> None:
             )
             if d.n_fe3d < d.n:
                 fr.text_px(
-                    fig, col_fe, y + 26, f"{d.n_fe3d} of {d.n}", fr.CAPTION_PX, TEXT_2, ha="right"
+                    fig, col_fe - 75, y, f"{d.n_fe3d} of {d.n}", fr.CAPTION_PX, TEXT_2, ha="right"
                 )
         elif fe_on:
             fr.text_px(fig, col_fe, y, "not run", fr.CAPTION_PX + 2, MUTED, ha="right")
-        y += 70
-    fr.hline_px(fig, y - 30, x0, right)
+        y += pitch
+    fr.hline_px(fig, y - 24, x0, right)
     fr.text_px(
         fig,
         x0,
         y + 4,
-        f"{int(sum(shown_n))} of {tl.n_coupons} coupons",
+        f"{int(sum(shown_n))} of {tl.n_coupons} cases",
         fr.CAPTION_PX + 4,
         TEXT,
         ha="left",
     )
     notes = [
-        "Points: one coupon each, the empirical tier (semi_analytical is identical on every",
-        "measured coupon: the Soutis bound governs). Open markers: fe3d, where it was run.",
+        "Points: one coupon or mean each, the empirical tier (semi_analytical is identical on",
+        "all of them: the Soutis bound governs). Open markers: fe3d, where it was run.",
         f"Band: ±{BAND_PCT:g}%, the validation target. NCAMP and Lovejoy & Scotti are gated",
-        "and in-sample for soutis_k_s; the others are reported, not gated.",
+        "and in-sample for soutis_k_s; the others are reported, not gated. TAI: tension.",
     ]
     for k, line in enumerate(notes):
-        fr.text_px(fig, x0, y + 60 + 26 * k, line, fr.CAPTION_PX, TEXT_2, ha="left")
+        fr.text_px(fig, x0, y + 52 + 26 * k, line, fr.CAPTION_PX, TEXT_2, ha="left")
 
 
 def _readout(tl: ValidationTimeline, t: float) -> Tuple[str, str]:
@@ -364,10 +387,10 @@ def _readout(tl: ValidationTimeline, t: float) -> Tuple[str, str]:
         return "fe3d", "open markers, where it was run"
     for d in tl.datasets:
         if d.name == name:
-            return d.label.split(",")[0], f"{d.n} coupons, {d.mae:.1f}% MAE"
+            return d.label.split(",")[0], f"{d.n} cases, {d.mae:.1f}% MAE"
     if name == "hold_start":
         return "", "predicted against measured"
-    return f"{tl.n_coupons} coupons", "five measured datasets"
+    return f"{tl.n_coupons} cases", f"{len(tl.datasets)} measured datasets"
 
 
 def draw_frame(fig: Figure, timeline: ValidationTimeline, t: float) -> None:
@@ -381,7 +404,7 @@ def draw_frame(fig: Figure, timeline: ValidationTimeline, t: float) -> None:
         fr.draw_title_band(
             fig,
             "Validation: predicted against measured residual strength",
-            f"{len(tl.datasets)} measured datasets, {tl.n_coupons} coupons  ·  "
+            f"{len(tl.datasets)} measured datasets, {tl.n_coupons} cases  ·  "
             "BVID-FE against published test data",
             readout=readout,
             readout_sub=sub,
@@ -391,6 +414,7 @@ def draw_frame(fig: Figure, timeline: ValidationTimeline, t: float) -> None:
             [
                 "The gated MAEs are in-sample (soutis_k_s is fitted to NCAMP and Lovejoy & Scotti)",
                 "fe3d: qualitative",
+                "TAI: over-predicted",
             ],
         )
         _plot(fig, tl, t)
@@ -410,7 +434,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--points", type=Path, default=DEFAULT_POINTS, help="per-coupon CSV")
     ap.add_argument("--out", type=Path, default=Path("validation.mp4"))
     ap.add_argument("--format", choices=("mp4", "gif", "png", "auto"), default="mp4")
-    ap.add_argument("--duration", type=float, default=12.0, help="clip length in seconds")
+    ap.add_argument("--duration", type=float, default=14.0, help="clip length in seconds")
     ap.add_argument("--preview", action="store_true", help="three stills instead of the clip")
     args = ap.parse_args(argv)
     tl = build_timeline(args.points)

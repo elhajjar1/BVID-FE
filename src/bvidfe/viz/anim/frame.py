@@ -166,14 +166,16 @@ def text_width_px(fig: Figure, t: Text) -> float:
 
 def fit_width(fig: Figure, t: Text, max_px: float, min_px: float = 12.0) -> None:
     """Shrink ``t`` to fit ``max_px`` (design pixels), down to ``min_px``
-    type; past that, shorten it with an ellipsis."""
+    type; past that, shorten it with an ellipsis.
+
+    It shrinks until the drawn text fits: hinted text does not scale exactly
+    with its size, so one step can leave it too wide."""
     width = text_width_px(fig, t)
-    if width <= max_px:
-        return
     size = float(t.get_fontsize())
-    new = max(pt(min_px), size * max_px / width * 0.99)
-    t.set_fontsize(new)
-    width = text_width_px(fig, t)
+    while width > max_px and size > pt(min_px):
+        size = max(pt(min_px), size * max_px / width * 0.99)
+        t.set_fontsize(size)
+        width = text_width_px(fig, t)
     s = t.get_text()
     while width > max_px and len(s) > 4:
         s = s[: max(4, int(len(s) * max_px / width) - 2)].rstrip()
@@ -248,12 +250,14 @@ def draw_caveats(fig: Figure, caveats: Sequence[str]) -> None:
         return
     room = float(W - 2 * MARGIN)
     size = _CAVEAT_PX
-    widths = _caveat_widths(fig, caveats, size)
-    total = sum(widths) + 48 * (len(widths) - 1)
-    if total > room:
-        size = max(_CAVEAT_MIN_PX, size * room / total * 0.99)
+    while True:
+        # Until the row fits as drawn: see fit_width.
         widths = _caveat_widths(fig, caveats, size)
-    gap = 48 * size / _CAVEAT_PX
+        gap = 48 * size / _CAVEAT_PX
+        total = sum(widths) + gap * (len(widths) - 1)
+        if total <= room or size <= _CAVEAT_MIN_PX:
+            break
+        size = max(_CAVEAT_MIN_PX, size * room / total * 0.99)
     rows = _caveat_rows(widths, gap, room)
     if len(rows) > 2:
         # More than two rows of 13 px type do not fit above the content:
@@ -444,5 +448,5 @@ def honesty_notes(cfg: "AnalysisConfig") -> list[str]:
             f"Biaxial load σy/σx = {cfg.transverse_stress_ratio:g}: " "experimental, not validated"
         )
     if cfg.loading == "tension":
-        notes.append("TAI: not validated (one measured condition)")
+        notes.append("TAI: over-predicted against test data")
     return notes

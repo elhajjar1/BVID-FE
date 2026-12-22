@@ -123,6 +123,21 @@ All notable changes to BVID-FE are documented in this file.
   fe3d mesh (`ms`, `ep`). A link cannot carry a scan: opening a C-scan link
   asks for the file and runs nothing until it is uploaded. Older links open
   as before (#215).
+- Six measured datasets that nothing is fitted to, 42 cases from five
+  sources, all reported and none gated (`validation/README.md`, *Out-of-sample
+  sets added in December 2026*):
+  - IM7/8552: Sun & Hallett, a second laboratory (12 CAI coupons, MAE 11.9%).
+  - AS4/8552: Rhead et al. (4 CAI coupons, 9.5%).
+  - AS4/3501-6, the first data on that card: Poe et al. (7 CAI coupons,
+    27.9%), Demuts et al. (3 thick laminates, 35.1%) and Portanova (4 CAI
+    cases, 3.6%, and 12 TAI cases, 92.4%).
+  - fe3d was run on four of them: too weak in compression, by 13-20% on
+    average, and 75.3% too strong in tension. Sun & Hallett's coupons show
+    that its damage-zone factor does not follow the material: they want 0.21,
+    where Lovejoy & Scotti's, also IM7/8552, gave 0.13. No factor is changed
+    (issue #235).
+- Nonconformance report: a *Tension after impact, not conservative* flag on
+  a TAI analysis (issue #229).
 - Nonconformance report: the Markdown always gives the load case (CAI or
   TAI), and the Markdown and the JSON (`engineering_analysis.damage_source`)
   say whether the damage was predicted, and from what impact, or comes from
@@ -197,6 +212,18 @@ All notable changes to BVID-FE are documented in this file.
   moved to `bvidfe.viz.style` (`SURFACE`, `TEXT`, `CATEGORICAL`, ...), shared
   with the animations; `validation/plot_validation.py` imports them, and its
   figures are unchanged.
+- **TAI is now described as over-predicted, not as unvalidated** (issue
+  #229), in the TAI note of `AnalysisResults`, the app, the reports, the
+  animations and the docs: Portanova's twelve AS4/3501-6 cases are predicted
+  13-30% too strong at barely visible damage and 80-185% at dents of 1 to
+  2.5 mm. The model itself is unchanged.
+- `validation/plot_validation.py`: the colour is the material and the marker
+  the dataset, now that there are eleven sets, and the legend is below the
+  axes. fe3d is run on the sets under a mesh cap of 160,000 DOF
+  (`BVIDFE_FE3D_MAX_DOF`), about 30 minutes in all. The points of the older
+  sets are unchanged.
+- `validation/animate_validation.py`: eleven datasets, a caveat on TAI, and a
+  14 s clip by default (was 12 s).
 - The `elements.cohesive` docstring says that opening and shear are
   uncoupled, as the code has them; it described a mixed-mode law (#222).
 - Sweeps obey the caller's warning filters, as `BvidAnalysis.run()` does:
@@ -349,6 +376,10 @@ All notable changes to BVID-FE are documented in this file.
   when the solver went from one of the two equivalent solutions, `+w`, to the
   other, `-w`. The film is now followed from state to state, so it never
   flips and stays in sight in every state (#223).
+- Animations: a caveat row or a label that had to be set smaller to fit is now
+  measured again until it does. Hinted text (matplotlib's default) does not
+  scale exactly with its size, so a row could still wrap onto a second line,
+  and a label be cut with an ellipsis, that fitted at a slightly smaller size.
 - Animations, `blister`: the last keyframe is exactly at the growth stress.
   Round-off could leave it one digit below, and the clip then said that the
   solved branch ends before the delamination grows.

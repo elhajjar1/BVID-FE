@@ -217,6 +217,17 @@ def test_recommendation_from_a_real_result() -> None:
     assert f"{result['knockdown']:.3f}" in md
 
 
+def test_a_tension_analysis_is_flagged_as_not_conservative() -> None:
+    """The TAI model over-predicts the measured strength (issue #229)."""
+    for loading, flagged in (("tension", True), ("compression", False)):
+        cfg = replace(_cfg(), loading=loading)
+        result = BvidAnalysis(cfg).run().to_dict()
+        rec = recommend_disposition(result)
+        md, _ = build_ncr(FORM, cfg, result, rec)
+        assert any("NOT CONSERVATIVE" in f for f in rec["flags"]) is flagged
+        assert ("over-predicts the residual tension strength" in md) is flagged
+
+
 # ---------------------------------------------------------------------------
 # Biaxial loading (issue #115): recorded, and flagged as not validated
 # ---------------------------------------------------------------------------
