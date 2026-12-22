@@ -19,6 +19,14 @@ requirement. A program must replace both with its own damage-tolerance
 substantiation, and a qualified MRB issues the disposition: the output is
 always marked as proposed and requiring review.
 
+A band is chosen on the unrounded knockdown, dent depth and fiber-break
+radius. Each is printed with as many decimals as it takes to stand on its
+own side of the thresholds, so that the text agrees with the proposal
+(0.96999, not "0.970 < 0.97").
+
+The NCR always names the load case and, with an analysis attached, the
+source of its damage: predicted from an impact, or a C-scan inspection.
+
 A biaxial analysis (``AnalysisConfig.transverse_stress_ratio`` != 0,
 experimental and not validated, issue #115) is recorded as such: the NCR
 gives the ratio and the sigma_y at failure, and the recommendation carries
@@ -27,7 +35,9 @@ a flag that its knockdown is not validated.
 
 from __future__ import annotations
 
+import math
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -63,6 +73,64 @@ KD_REPAIR = 0.70
 #: Status carried by every recommendation.
 DISPOSITION_STATUS = "PROPOSED — REQUIRES MRB REVIEW AND APPROVAL"
 
+_LOAD_CASES = {"compression": "compression (CAI)", "tension": "tension (TAI)"}
+
+
+def _limit_text(limit: float, decimals: int) -> str:
+    """A threshold with ``decimals`` decimals, or in full when it has more."""
+    text = f"{limit:.{decimals}f}"
+    return text if float(text) == limit else repr(limit)
+
+
+def _value_text(value: float, decimals: int, *limits: float) -> str:
+    """``value`` with ``decimals`` decimals, or as many more as it takes for
+    the printed number to be on the same side of each limit (at or above,
+    or below) as the value itself."""
+    for n in range(decimals, 18):
+        text = f"{value:.{n}f}"
+        if all((float(text) >= limit) == (value >= limit) for limit in limits):
+            return text
+    return repr(value)
+
+
+def _knockdown_text(kd: float) -> str:
+    return _value_text(kd, 3, KD_USE_AS_IS, KD_SUBSTANTIATE, KD_REPAIR)
+
+
+def _fiber_break_text(radius_mm: float) -> str:
+    # Any radius above 0 is flagged, so it must not be printed as 0.00.
+    return _value_text(radius_mm, 2, math.ulp(0.0))
+
+
+def _damage_source(cfg: "AnalysisConfig") -> tuple[str, dict]:
+    """Where the damage of ``cfg`` comes from, as a sentence and a dict."""
+    ev = cfg.impact
+    if ev is None:
+        return (
+            "C-scan inspection: delaminations, dent depth and fiber-break radius as "
+            "supplied, not predicted by BVID-FE",
+            {"kind": "c_scan"},
+        )
+    loc, window = ev.location_xy_mm, cfg.impact_panel
+    if window is None:
+        panel = "panel"
+    else:
+        panel = f"{window.Lx_mm:g} × {window.Ly_mm:g} mm impact panel"
+    where = "the centre" if loc is None else f"({loc[0]:g}, {loc[1]:g}) mm from the corner"
+    return (
+        f"predicted by BVID-FE, not measured, from an impact of {ev.energy_J:g} J "
+        f"({ev.impactor.diameter_mm:g} mm {ev.impactor.shape} impactor, {ev.mass_kg:g} kg, "
+        f"at {where} of the {panel})",
+        {
+            "kind": "predicted_from_impact",
+            "impact_energy_J": ev.energy_J,
+            "impactor_diameter_mm": ev.impactor.diameter_mm,
+            "impactor_shape": ev.impactor.shape,
+            "impactor_mass_kg": ev.mass_kg,
+            "impact_location_mm": None if loc is None else list(loc),
+        },
+    )
+
 
 def _format_ply_thickness(t) -> str:
     if isinstance(t, (list, tuple)):
@@ -95,25 +163,28 @@ def recommend_disposition(
     -------
     dict
         ``recommended_path``, ``rationale``, ``criteria`` (list),
-        ``flags`` (list), ``knockdown`` and ``status``.
+        ``flags`` (list), ``knockdown``, ``dent_threshold_mm`` and
+        ``status``.
     """
     kd = float(result_dict["knockdown"])
     dent = float(result_dict["damage"]["dent_depth_mm"])
     fbr = float(result_dict["damage"]["fiber_break_radius_mm"])
     n_delam = len(result_dict["damage"]["delaminations"])
     dpa = float(result_dict["dpa_mm2"])
+    kd_txt = _knockdown_text(kd)
+    dent_limit = _limit_text(dent_threshold_mm, 3)
 
     flags: list[str] = []
     if dent >= dent_threshold_mm:
         flags.append(
-            f"Residual dent {dent:.3f} mm ≥ detectability threshold "
-            f"{dent_threshold_mm:.3f} mm — damage is visible (VID, not "
+            f"Residual dent {_value_text(dent, 3, dent_threshold_mm)} mm ≥ detectability "
+            f"threshold {dent_limit} mm — damage is visible (VID, not "
             "BVID); disposition under the visible-damage damage-tolerance "
             "branch."
         )
     if fbr > 0.0:
         flags.append(
-            f"Fiber breakage present (r ≈ {fbr:.2f} mm) — primary load "
+            f"Fiber breakage present (r ≈ {_fiber_break_text(fbr)} mm) — primary load "
             "path severed; Use-As-Is is not appropriate without structural "
             "substantiation."
         )
@@ -131,24 +202,32 @@ def recommend_disposition(
             "or a validated analysis before relying on it."
         )
 
+    uai, substantiate, repair = (
+        _limit_text(limit, 2) for limit in (KD_USE_AS_IS, KD_SUBSTANTIATE, KD_REPAIR)
+    )
     if fbr > 0.0:
         path = "Repair"
         band = "fiber breakage present"
     elif kd >= KD_USE_AS_IS and dent < dent_threshold_mm and n_delam == 0:
         path = "Use-As-Is (UAI)"
-        band = f"knockdown {kd:.3f} ≥ {KD_USE_AS_IS:.2f}, no delamination, sub-threshold dent"
+        band = f"knockdown {kd_txt} ≥ {uai}, no delamination, sub-threshold dent"
     elif kd >= KD_SUBSTANTIATE:
         path = "Use-As-Is (UAI) with engineering substantiation, or Repair"
-        band = f"{KD_SUBSTANTIATE:.2f} ≤ knockdown {kd:.3f} < {KD_USE_AS_IS:.2f}"
+        if kd >= KD_USE_AS_IS:
+            damage = [f"{n_delam} delamination(s)"] if n_delam else []
+            damage += ["a visible dent"] if dent >= dent_threshold_mm else []
+            band = f"knockdown {kd_txt} ≥ {uai}, but with {' and '.join(damage)}"
+        else:
+            band = f"{substantiate} ≤ knockdown {kd_txt} < {uai}"
     elif kd >= KD_REPAIR:
         path = "Repair"
-        band = f"{KD_REPAIR:.2f} ≤ knockdown {kd:.3f} < {KD_SUBSTANTIATE:.2f}"
+        band = f"{repair} ≤ knockdown {kd_txt} < {substantiate}"
     else:
         path = "Repair (structural) or Scrap"
-        band = f"knockdown {kd:.3f} < {KD_REPAIR:.2f}"
+        band = f"knockdown {kd_txt} < {repair}"
 
     rationale = (
-        f"Predicted residual strength retains {kd * 100:.1f}% of pristine "
+        f"Predicted residual strength retains {Decimal(kd_txt).scaleb(2)}% of pristine "
         f"({result_dict['residual_strength_MPa']:.1f} MPa vs "
         f"{result_dict['pristine_strength_MPa']:.1f} MPa) at projected "
         f"damage area {dpa:.0f} mm² (analysis tier: "
@@ -165,7 +244,7 @@ def recommend_disposition(
         "Damage-tolerance / no-growth substantiation per CMH-17 Vol. 3 "
         "guidance and the program structural substantiation document.",
         "BVID detectability basis (residual dent depth + NDI/tap-test) "
-        f"against the {dent_threshold_mm:.3f} mm design threshold.",
+        f"against the {dent_limit} mm design threshold.",
         "Approved Structural Repair Manual (SRM) limits if a Repair path "
         "is selected; engineering disposition required if outside SRM.",
         "Control of nonconforming output per AS9100 §8.7 and the site MRB procedure.",
@@ -177,6 +256,7 @@ def recommend_disposition(
         "criteria": criteria,
         "flags": flags,
         "knockdown": kd,
+        "dent_threshold_mm": float(dent_threshold_mm),
         "status": DISPOSITION_STATUS,
     }
 
@@ -199,7 +279,8 @@ def build_ncr(
         ``serial_lot``, ``work_order``, ``quantity``, ``station``,
         ``found_during``, ``nc_type``, ``dimensions`` and ``description``.
     cfg : AnalysisConfig
-        Material, layup, ply thickness and panel of the nonconforming part.
+        Material, layup, ply thickness and panel of the nonconforming part,
+        the load case, and the impact or C-scan damage that was analysed.
     result_dict : dict or None
         :meth:`AnalysisResults.to_dict` output, or ``None`` when no analysis
         is attached (the analysis section is then marked pending).
@@ -214,10 +295,12 @@ def build_ncr(
     layup_str = "[" + "/".join(f"{a:g}" for a in cfg.layup_deg) + "]"
 
     analysis: Optional[dict] = None
+    source_txt, source = _damage_source(cfg)
     if result_dict is not None:
         analysis = {
             "tool": "BVID-FE",
             "tier_used": result_dict["tier_used"],
+            "damage_source": source,
             "pristine_strength_MPa": result_dict["pristine_strength_MPa"],
             "residual_strength_MPa": result_dict["residual_strength_MPa"],
             "knockdown": result_dict["knockdown"],
@@ -301,6 +384,7 @@ def build_ncr(
     lines.append(f"- **Layup:** {layup_str} ({len(cfg.layup_deg)} plies)")
     lines.append(f"- **Ply thickness:** {_format_ply_thickness(cfg.ply_thickness_mm)}")
     lines.append(f"- **Panel:** {cfg.panel.Lx_mm:g} × {cfg.panel.Ly_mm:g} mm, {cfg.panel.boundary}")
+    lines.append(f"- **Load case:** {_LOAD_CASES[cfg.loading]}")
     if cfg.transverse_stress_ratio != 0:
         lines.append(
             f"- **Biaxial load:** σy/σx = {cfg.transverse_stress_ratio:+.2f} "
@@ -315,15 +399,21 @@ def build_ncr(
             "regenerate this NCR to attach residual-strength results._"
         )
     else:
+        # Against the threshold that the recommendation used, if there is one.
+        dent_limit = (rec or {}).get("dent_threshold_mm")
+        dent_limits = [] if dent_limit is None else [dent_limit]
+        dent_txt = _value_text(analysis["dent_depth_mm"], 3, *dent_limits)
         lines.append(f"- **Analysis tier:** {analysis['tier_used']}")
+        lines.append(f"- **Damage source:** {source_txt}")
         lines.append(f"- **Pristine strength:** {analysis['pristine_strength_MPa']:.1f} MPa")
         lines.append(f"- **Residual strength:** {analysis['residual_strength_MPa']:.1f} MPa")
-        lines.append(f"- **Knockdown:** {analysis['knockdown']:.3f}")
+        lines.append(f"- **Knockdown:** {_knockdown_text(analysis['knockdown'])}")
         lines.append(
             f"- **Projected damage area:** {analysis['projected_damage_area_mm2']:.0f} mm²"
         )
-        lines.append(f"- **Dent depth:** {analysis['dent_depth_mm']:.3f} mm")
-        lines.append(f"- **Fiber-break radius:** {analysis['fiber_break_radius_mm']:.2f} mm")
+        lines.append(f"- **Dent depth:** {dent_txt} mm")
+        fiber_break_txt = _fiber_break_text(analysis["fiber_break_radius_mm"])
+        lines.append(f"- **Fiber-break radius:** {fiber_break_txt} mm")
         lines.append(f"- **Delaminations modelled:** {analysis['n_delaminations']}")
         if analysis["biaxial_interaction_factor"] is not None:
             lines.append(
