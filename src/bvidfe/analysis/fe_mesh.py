@@ -6,14 +6,13 @@ approach (per-element factors inside delamination footprints) is a
 simplification of zero-thickness cohesive surfaces, used for the
 first-ply-failure solve. True cohesive surfaces are not implemented.
 
-Damage is represented by TWO per-element factors applied component-wise
-to the 6x6 elasticity matrix in the global Voigt frame
-[xx, yy, zz, yz, xz, xy] = indices [0, 1, 2, 3, 4, 5]:
+Damage is represented by TWO per-element factors on the ply's moduli. They
+divide the matching diagonal terms of the 6x6 ply-frame compliance and
+leave its Poisson terms alone (fe_tier._damaged_stiffness), so the damaged
+stiffness is positive definite for any factors in (0, 1]:
 
   - `damage_factors[e]`            — out-of-plane (OOP) factor in (0, 1].
-                                     Scales the OOP block (rows/cols 2,
-                                     3, 4) and the in-plane / OOP
-                                     Poisson cross-coupling. Reduced to
+                                     Scales E33, G23 and G13. Reduced to
                                      DAMAGE_OOP_FACTOR in the elements of
                                      the two plies bounding a delaminated
                                      interface (every element layer of
@@ -22,8 +21,8 @@ to the 6x6 elasticity matrix in the global Voigt frame
                                      in the fiber-break core.
 
   - `in_plane_damage_factors[e]`   — in-plane factor in (0, 1]. Scales
-                                     the in-plane sub-block on rows/cols
-                                     {0, 1, 5}. Reduced to the
+                                     E11, E22 and G12 in compression,
+                                     E22 and G12 in tension. Reduced to the
                                      material's fe3d_zone_inplane_factor
                                      (default DAMAGE_ZONE_INPLANE_FACTOR)
                                      through
@@ -50,13 +49,12 @@ to the 6x6 elasticity matrix in the global Voigt frame
                                      fibre-damage hole, not a softened
                                      core (fe_tier.tai_fibre_damage_hole;
                                      issue #164). Compression ignores
-                                     it: there the whole in-plane
-                                     sub-block takes the in-plane factor.
+                                     it: there E11 takes the in-plane
+                                     factor.
 
 The two factors separate the interlaminar and in-plane effects of impact
-damage. A delaminated interface loses its bond, so through-thickness
-coupling (E33, G13, G23, and the E1-E3 / E2-E3 Poisson terms) drops
-sharply there (O'Brien 1982; Pavier & Clarke 1995). The damage zone as a
+damage. A delaminated interface loses its bond, so the through-thickness
+stiffness (E33, G13, G23) drops sharply there (O'Brien 1982; Pavier & Clarke 1995). The damage zone as a
 whole also carries matrix cracks and fibre damage in every ply, which
 lowers its in-plane stiffness: it is modelled as a soft inclusion over
 the projected damage area (Soutis & Curtis 1996), the same footprint the
@@ -72,12 +70,12 @@ nothing, since the core's fibre damage is the hole; in compression the
 core then softens nothing beyond the zone.
 
 The zone's in-plane factor depends on the sign of the fibre load. In
-compression it scales every in-plane term: delaminated sublaminates
+compression it scales E11, E22 and G12: delaminated sublaminates
 buckle and matrix-cracked plies lose the lateral support that keeps the
 fibres from kinking, and the factor is fitted to measured CAI. In tension
 the fibres of the zone are intact and carry load as before, so only its
-matrix-dominated moduli E22 and G12 take the factor (applied to the ply
-compliance, Poisson terms kept) and E11 keeps its pristine value, as in
+matrix-dominated moduli E22 and G12 take the factor and E11 keeps its
+pristine value, as in
 continuum damage models that give fibre tension its own damage variable,
 set only by fibre failure (Matzenmiller, Lubliner & Taylor 1995; Maimi et
 al. 2007), and in ply-discount analysis (E11 kept, E22 and G12
@@ -87,8 +85,13 @@ The previous unified `DAMAGE_STIFFNESS_FACTOR = 0.30` (applied uniformly
 to every entry of `_C_global` in `fe_tier._build_elements`) over-penalised
 in-plane stiffness in delaminated zones — its docstring already noted
 that "the plies themselves are intact (so in-plane load-carrying is
-mostly preserved)", but the code did not honour that. The two-factor
-model below makes the model match the docstring intent.
+mostly preserved)", but the code did not honour that. The two factors
+were first applied as a mask on the stiffness terms, with the in-plane /
+through-thickness coupling scaled by the out-of-plane factor. In a zone
+ply that bounds no delamination that coupling stayed whole, and with the
+through-thickness strain free the ply's transverse stiffness was negative
+for four of the six presets (issue #205). Tension moved to the compliance
+first, compression with #205.
 """
 
 from __future__ import annotations
@@ -122,30 +125,24 @@ DAMAGE_FIBER_BREAK_INPLANE_FACTOR = 0.30
 # equivalence, see fe_tier._failure_stress_material). Under tension it
 # scales only the matrix-dominated terms: the fibre-direction stiffness,
 # and so the fibre tension strength, stay intact (fiber_tension_factors).
-# One factor was first fitted to three
-# measured CAI coupons with the delaminations kept inside the ASTM D7136
-# impact window: the first NCAMP AS4/8552 [45/0/-45/90]3s coupon, the first
-# Lovejoy & Scotti IM7/8552 [45/0/-45/90]4s coupon and their 40-ply hard
-# laminate. Error of the fe3d strength against the measured CAI (5 mm mesh):
-#   0.13: -26.7%, -6.8%, -7.9%     0.15: -20.6%, +1.2%, +0.3%
-#   0.17: -14.6%, +9.0%, +7.9%     0.20: -5.6%, +20.6%, +15.0%
-# 0.15 has the lowest mean error (7.4%; 13.8%, 10.5% and 13.7% at 0.13,
-# 0.17 and 0.20). First-ply failure sets all three up to 0.17; at 0.20 the
-# hard laminate is set by its delamination growth stress (270.9 MPa). With
-# the enclosing-rectangle sublaminate before #132 that stress was 227.5 MPa
-# and set the hard laminate from 0.15 up (-3.5% at 0.15 to 0.20, mean
-# errors 8.4%, 9.0%, 9.9%). No single factor fits both
-# families: NCAMP wants 0.219, Lovejoy & Scotti about 0.15 (0.147 and
-# 0.149). The Girona AS4/8552 coupons (gonzalez_as4_8552_cai, with their
-# C-scan areas) want about 0.21 too, and neither energy per thickness nor
-# the dent splits the two families, so the factor follows the material:
-# the AS4/8552 card takes 0.219, fitted to the NCAMP coupon alone (Girona
-# out of sample: 5.3% MAE with the C-scan areas, 19.6% at
-# 0.15). IM7/8552 keeps 0.15; its one source confounds material and lab.
-# The other presets take 0.15 uncalibrated. See validation/README.md (fe3d
-# damage-zone factor). With the old template (ply mismatch not wrapped
-# modulo 180 deg) 0.17 fitted all three within 5%.
-DAMAGE_ZONE_INPLANE_FACTOR = 0.15
+# Error of the fe3d strength against the measured CAI (5 mm mesh, the
+# delaminations kept inside the ASTM D7136 impact window) on three coupons:
+# the first NCAMP AS4/8552 [45/0/-45/90]3s one, the first Lovejoy & Scotti
+# IM7/8552 [45/0/-45/90]4s one and their first 40-ply hard laminate:
+#   0.11: -29.4%, -4.7%, -12.8%    0.13: -23.4%, +4.2%, -4.5%
+#   0.15: -17.4%, +12.8%, +3.7%    0.17: -11.5%, +20.3%, +11.6%
+# First-ply failure sets all three. No single factor fits both materials:
+# NCAMP wants 0.210, the Lovejoy & Scotti coupons 0.120 and 0.141. The
+# Girona AS4/8552 coupons (gonzalez_as4_8552_cai, with their C-scan areas)
+# want about 0.2 too, and neither energy per thickness nor the dent splits
+# the two families, so the factor follows the material: the AS4/8552 card
+# takes 0.21, fitted to the NCAMP coupon alone (Girona out of sample: 6.0%
+# MAE with the C-scan areas, 20.8% at 0.13). IM7/8552 takes this default;
+# its one source confounds material and lab. The other presets take it
+# uncalibrated. The values before issue #205 (0.219 and 0.15) were fitted to
+# a zone softer than its factor (see the module docstring). See
+# validation/README.md (fe3d damage-zone factor) for the history.
+DAMAGE_ZONE_INPLANE_FACTOR = 0.13
 
 # Sub-sampling grid (per side) for the fraction of an element's area inside
 # the damage zone. A binary centroid test moved whole elements in or out of

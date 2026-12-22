@@ -92,6 +92,8 @@ broken app.
 
 If you change a dependency, `pip-audit --skip-editable` runs the CI
 known-CVE scan (`.github/workflows/audit.yml`) on your environment.
+CI also passes `--ignore-vuln` for any CVE listed there that has no fixed
+release yet.
 
 ## Pull Requests
 

@@ -217,10 +217,10 @@ def coupon_sweep(request) -> tuple[str, dict[float, AnalysisResults]]:
 
 
 def test_coupon_knockdown_h_refines(coupon_sweep):
-    """At 5 / 2.5 / 1.25 / 1.0 mm the knockdown is 0.4255 / 0.3829 /
-    0.3882 / 0.3884 in compression (0.3742 at 1.67 mm) and 0.9556 / 0.9464
-    / 0.9503 / 0.9514 in tension; the E11 knockdown 0.8504 / 0.8393 /
-    0.8323 / 0.8307 in compression and 0.9952 at every size in tension."""
+    """At 5 / 2.5 / 1.25 / 1.0 mm the knockdown is 0.4079 / 0.3635 /
+    0.3705 / 0.3709 in compression (0.3552 at 1.67 mm) and 0.9550 / 0.9456
+    / 0.9496 / 0.9508 in tension; the E11 knockdown 0.8422 / 0.8302 /
+    0.8229 / 0.8213 in compression and 0.9951 at every size in tension."""
     loading, runs = coupon_sweep
     _check_h_refinement(runs, loading, resolved=[2.5, 1.25, 1.0])
     # The default 5 mm mesh under-resolves the zone (the averaging disk is
@@ -239,10 +239,10 @@ _PANEL_H = (5.0, 3.4, 2.5, 2.0)
 @pytest.mark.parametrize("loading", ["compression", "tension"])
 def test_reference_panel_knockdown_h_refines(loading):
     """At 5 / 3.33 / 2.5 / 2.0 mm (about 75 s per loading) the knockdown
-    is 0.2467 / 0.2487 / 0.2412 / 0.2391 in compression and 0.6511 /
-    0.6558 / 0.6570 / 0.6566 in tension; the E11 knockdown 0.7025 / 0.6951
-    / 0.6910 / 0.6896 in compression and 0.9813 at every size in tension.
-    The zone is resolved at 5 mm: the default mesh is within 3.2% of
+    is 0.2384 / 0.2402 / 0.2330 / 0.2366 in compression and 0.6495 /
+    0.6542 / 0.6554 / 0.6550 in tension; the E11 knockdown 0.6938 / 0.6863
+    / 0.6820 / 0.6807 in compression and 0.9809 at every size in tension.
+    The zone is resolved at 5 mm: the default mesh is within 1.5% of
     2.0 mm."""
     runs = {
         h: BvidAnalysis(

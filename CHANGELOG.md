@@ -113,6 +113,36 @@ All notable changes to BVID-FE are documented in this file.
     first-ply-failure stress and the growth channels) are extracted from
     the existing path, which now calls them.
 
+### Results change
+
+- **fe3d results move, in compression by up to about 7%, 12% on T700/2510**
+  (issue #205, see *Fixed*). The closed-form tiers do not change. fe3d
+  knockdowns at 5 mm, 150 x 100 mm IM7/8552 panels:
+
+  | Case | Before | Now |
+  |---|---|---|
+  | 8-ply QI, CAI, 5 / 15 / 30 J | 0.333 / 0.256 / 0.225 | 0.324 / 0.248 / 0.218 |
+  | 16-ply QI [0/45/-45/90]4, CAI, 5 / 15 / 30 J | 0.430 / 0.302 / 0.263 | 0.418 / 0.299 / 0.259 |
+  | 8-ply cross-ply, CAI, 5 / 15 / 30 J | 0.307 / 0.167 / 0.134 | 0.300 / 0.159 / 0.130 |
+  | 8-ply QI, TAI, 5 / 15 / 30 J | 0.834 / 0.714 / 0.629 | 0.832 / 0.712 / 0.627 |
+
+  On an 8-ply QI panel at 10 J, CAI: AS4/3501-6 0.323 -> 0.309, AS4/8552
+  0.345 -> 0.348, IM7/8552 0.277 -> 0.271, T700/2510 0.230 -> 0.257,
+  T800S/3900-2B 0.360 -> 0.349, T800/epoxy 0.251 -> 0.258.
+
+  Mean absolute error against measured CAI strength (5 mm mesh):
+
+  | Coupons | Before | Now |
+  |---|---|---|
+  | NCAMP #1-6 (out of sample) | 1.4% | 1.6% |
+  | Girona L02-L04 with C-scan areas, 12 (out of sample) | 5.3% | 6.0% |
+  | Girona, all 19, predicted damage (out of sample) | 11.5% | 11.5% |
+  | Lovejoy & Scotti, all 8 (two of them fitted) | 3.6% | 7.3% |
+
+  The corrected zone is a consistent material, not a better fit: the
+  Lovejoy & Scotti quasi-isotropic and hard laminates want 0.120 and 0.141,
+  where the faulty zone happened to put them at 0.147 and 0.149.
+
 ### Changed
 
 - Docs: the semi_analytical buckled film's lack of contact with the
@@ -132,6 +162,25 @@ All notable changes to BVID-FE are documented in this file.
 
 ### Fixed
 
+- **fe3d: the damage zone could have a negative stiffness in compression**
+  (issue #205).
+  - The bug: the zone factor scaled the ply's in-plane stiffness terms, and
+    the in-plane / through-thickness coupling took the out-of-plane factor,
+    1 in the zone plies that bound no delamination. With the
+    through-thickness strain free, their transverse stiffness was negative
+    for IM7/8552, T700/2510, T800S/3900-2B and T800/epoxy, and near zero
+    for the AS4 presets. More delaminations could then stiffen the panel.
+  - The fix: compression divides the ply compliance by the factors, as
+    tension already did (`fe_tier._damaged_stiffness`). The stiffness is
+    positive definite for any factors, and `E11`, `E22` and `G12` of every
+    zone ply are the pristine ones times the factor. The failure check uses
+    the matching effective stress.
+  - `OrthotropicMaterial.fe3d_zone_inplane_factor` is refitted on the same
+    coupons: AS4/8552 0.219 -> 0.21 (NCAMP #0, +0.1%), and the default,
+    which IM7/8552 takes, 0.15 -> 0.13 (Lovejoy & Scotti QI #0 +4.2% and
+    hard #4 -4.5%). A custom card that sets the factor should refit it.
+  - Also fixed: in tension, a delamination of under about 0.6 mm semi-axis
+    over an element centre cost 15% of the strength.
 - `docs/index.md` gave the Hasebe et al. semi-analytical MAE as 23.4%;
   it has been 21.5% (the empirical value) since the 2D-blister growth
   law.
