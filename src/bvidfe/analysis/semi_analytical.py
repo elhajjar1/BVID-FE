@@ -804,9 +804,18 @@ _NEWTON_MAX_ITER: int = 50
 _NEWTON_RTOL: float = 1e-9
 # Continuation steps in N - N_cr: the first to 5% above onset (from
 # Koiter's initial post-buckling amplitude), then at most this factor
-# (halved while Newton fails).
+# (halved while Newton fails or leaves the branch).
 _FIRST_STEP: float = 0.2
 _CONTINUATION_STEP: float = 3.0
+# Staying on the branch: a new state must be this close to its guess (bending
+# energy norm, relative). On one branch it is within 0.45 at the largest step
+# and closer at a shorter one; a state on another branch (another mode) is
+# 0.5 to 2 away however short the step. When a step of _MIN_STEP (of N_cr)
+# still leaves the branch, that is its end. From a good guess Newton needs
+# fewer iterations than _BRANCH_MAX_ITER.
+_BRANCH_TOL: float = 0.35
+_BRANCH_MAX_ITER: int = 12
+_MIN_STEP: float = 1e-4
 
 
 @dataclass(frozen=True)
@@ -918,7 +927,8 @@ class _PostbuckledFilm:
     solution (:func:`_clamped_ellipse_load_factor`) restricted to the
     parity of the lowest mode, so the buckling load is the same, and in-plane
     displacements ``(1 - xi^2 - eta^2) P_i P_j``. Newton's method follows
-    the branch from onset. The energy release rate of growth of one
+    the branch from onset; where it ends, the film snaps to the next energy
+    minimum (:meth:`_state`). The energy release rate of growth of one
     semi-axis with the elliptical shape kept (Chai & Babcock 1985) is
     ``G_a = -(dPi/da) / (pi b)`` (and ``G_b`` likewise), the change of the
     film's energy per unit of new delaminated area at fixed load, from the
@@ -976,6 +986,7 @@ class _PostbuckledFilm:
         self._nm = self._cx.shape[0]
         # Solved states on the branch, (N, coefficients), by increasing N.
         self._states: list[tuple[float, np.ndarray]] = [(self.N_cr, np.zeros_like(self._mode))]
+        self._snaps: set[float] = set()  # loads of the states it snapped to
         # Koiter's quartic coefficient of the mode: Pi = 1/2 xi^2 (N_cr - N)
         # + C4 xi^4 for w = xi * mode, which predicts the first state.
         *_, eps = self._membrane(self._mode)
@@ -1036,15 +1047,94 @@ class _PostbuckledFilm:
         eps = ew + np.stack([ux, vy, uy + vx])
         return wx, wy, ux, uy, vx, vy, eps
 
-    def _newton(self, N: float, c: np.ndarray) -> Optional[np.ndarray]:
-        """The post-buckled state at load ``N`` from the guess ``c``; ``None``
-        if Newton's method does not converge onto a buckled state."""
+    def _hessian(
+        self, K_N: np.ndarray, wx: np.ndarray, wy: np.ndarray, Nm: np.ndarray
+    ) -> np.ndarray:
+        """Second derivative of the energy at the slopes ``wx``, ``wy`` and
+        the membrane force ``Nm`` (times the weights): bending and prestress
+        ``K_N``, the membrane force's geometric stiffness, and the membrane
+        energy of the slope increments with the in-plane displacement
+        condensed out."""
         A, wa, fx, fy = self.A, self._wa, self._f["x"], self._f["y"]
         cx, cy = self._cx, self._cy
+        E = (fx * wx, fy * wy, fx * wy + fy * wx)
+        AE = [A[i, 0] * E[0] + A[i, 1] * E[1] + A[i, 2] * E[2] for i in range(3)]
+        L = np.concatenate(
+            [
+                cx @ (AE[0] * wa).T + cy @ (AE[2] * wa).T,
+                cy @ (AE[1] * wa).T + cx @ (AE[2] * wa).T,
+            ]
+        )
+        return np.asarray(
+            K_N
+            + (fx * Nm[0]) @ fx.T
+            + (fy * Nm[1]) @ fy.T
+            + (fx * Nm[2]) @ fy.T
+            + (fy * Nm[2]) @ fx.T
+            + sum((AE[i] * wa) @ E[i].T for i in range(3))
+            - L.T @ scipy.linalg.cho_solve(self._Km, L)
+        )
+
+    def _curvatures(self, N: float, c: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """The energy's curvatures at the state ``c`` under the load ``N``
+        (over the bending energy's, ascending: the lowest is 0 where the
+        branch ends), their directions and the energy's slopes along them."""
+        A, wa, fx, fy = self.A, self._wa, self._f["x"], self._f["y"]
+        K_N = self._K - N * self._G
+        wx, wy, *_, eps = self._membrane(c)
+        Nm = (A @ eps) * wa
+        grad = K_N @ c + fx @ (Nm[0] * wx + Nm[2] * wy) + fy @ (Nm[1] * wy + Nm[2] * wx)
+        k, v = scipy.linalg.eigh(self._hessian(K_N, wx, wy, Nm), self._K)
+        return k, v, v.T @ grad
+
+    def _snap(self, N: float, c: np.ndarray) -> Optional[np.ndarray]:
+        """The state the film snaps to at the load ``N`` just past the end
+        of its branch, from the last state ``c`` on it. There the lowest
+        curvature of the energy is zero, and the film moves that way,
+        downhill: a push of a tenth of the state to the lower side, then
+        steps that lower the energy (Newton's, with the curvatures' absolute
+        values) to the next minimum. ``None`` if none is found."""
+        K_N = self._K - N * self._G
+
+        def energy(c: np.ndarray) -> float:
+            *_, eps = self._membrane(c)
+            return float(0.5 * c @ K_N @ c + 0.5 * np.sum(eps * (self.A @ eps) * self._wa))
+
+        size = math.sqrt(float(c @ self._K @ c))
+        push = 0.1 * size * self._curvatures(N, c)[1][:, 0]
+        c = min((c + push, c - push), key=energy)
+        Pi = energy(c)
+        for _ in range(_NEWTON_MAX_ITER):
+            k, v, g = self._curvatures(N, c)
+            dc = -v @ (g / np.maximum(np.abs(k), 1e-3))
+            length = math.sqrt(float(dc @ self._K @ dc))
+            if length <= 1e-3 * size and k[0] > 0.0:
+                break
+            dc *= min(1.0, 0.25 * size / length)
+            while energy(c + dc) >= Pi and length > 1e-6 * size:
+                dc, length = 0.5 * dc, 0.5 * length
+            c = c + dc
+            Pi = energy(c)
+        return self._newton(N, c, stay=_BRANCH_TOL)
+
+    def _newton(
+        self, N: float, c: np.ndarray, stay: Optional[float] = None
+    ) -> Optional[np.ndarray]:
+        """The post-buckled state at load ``N`` from the guess ``c``; ``None``
+        if Newton's method does not converge onto a buckled state, or, with
+        ``stay``, onto one within that relative distance of the guess
+        (bending energy norm)."""
+        guess = c
+
+        def distance(c: np.ndarray) -> float:
+            d = c - guess
+            return math.sqrt(float(d @ self._K @ d) / float(c @ self._K @ c))
+
+        A, wa, fx, fy = self.A, self._wa, self._f["x"], self._f["y"]
         K_N = self._K - N * self._G
         lu: Optional[tuple[np.ndarray, np.ndarray]] = None
         norm_prev = math.inf
-        for it in range(_NEWTON_MAX_ITER):
+        for it in range(_NEWTON_MAX_ITER if stay is None else _BRANCH_MAX_ITER):
             wx, wy, *_, eps = self._membrane(c)
             Nm = (A @ eps) * wa  # membrane force resultant (tension +) x weight
             grad = K_N @ c + fx @ (Nm[0] * wx + Nm[2] * wy) + fy @ (Nm[1] * wy + Nm[2] * wx)
@@ -1057,75 +1147,78 @@ class _PostbuckledFilm:
             # fivefold per step (such a chord step costs a tenth of a Newton
             # step), and rebuilt otherwise.
             if lu is None or norm > 0.2 * norm_prev:
-                # Bending and prestress, the membrane force's geometric
-                # stiffness, and the membrane energy of the slope increments
-                # with the in-plane displacement condensed out.
-                E = (fx * wx, fy * wy, fx * wy + fy * wx)
-                AE = [A[i, 0] * E[0] + A[i, 1] * E[1] + A[i, 2] * E[2] for i in range(3)]
-                L = np.concatenate(
-                    [
-                        cx @ (AE[0] * wa).T + cy @ (AE[2] * wa).T,
-                        cy @ (AE[1] * wa).T + cx @ (AE[2] * wa).T,
-                    ]
-                )
-                H = (
-                    K_N
-                    + (fx * Nm[0]) @ fx.T
-                    + (fy * Nm[1]) @ fy.T
-                    + (fx * Nm[2]) @ fy.T
-                    + (fy * Nm[2]) @ fx.T
-                    + sum((AE[i] * wa) @ E[i].T for i in range(3))
-                    - L.T @ scipy.linalg.cho_solve(self._Km, L)
-                )
-                lu = scipy.linalg.lu_factor(H)
+                lu = scipy.linalg.lu_factor(self._hessian(K_N, wx, wy, Nm))
             norm_prev = norm
             dc = scipy.linalg.lu_solve(lu, -grad)
             c = c + dc
             if not np.all(np.isfinite(c)):
                 return None
+            if stay is not None and distance(c) > 3.0 * stay:
+                return None  # on its way to another branch
             if np.linalg.norm(dc) <= _NEWTON_RTOL * np.linalg.norm(c):
                 break
         else:
+            return None
+        if stay is not None and distance(c) > stay:
             return None
         # On the buckled branch the energy is below the flat film's.
         *_, eps = self._membrane(c)
         energy = 0.5 * c @ K_N @ c + 0.5 * np.sum(eps * (A @ eps) * wa)
         return c if energy < 0.0 else None
 
-    def _state(self, N: float) -> np.ndarray:
+    def _state(self, N: float, stop: Optional[Callable[[float], bool]] = None) -> np.ndarray:
         """Ritz coefficients of the post-buckled state at ``N > N_cr``,
         continued from the nearest solved state below it, multiplying
-        ``N - N_cr`` by at most ``_CONTINUATION_STEP`` per step (fewer if
-        Newton fails)."""
+        ``N - N_cr`` by at most ``_CONTINUATION_STEP`` per step, less where
+        Newton fails or leaves the branch (``_BRANCH_TOL``). So the states
+        are those a slowly rising load passes through, whatever the steps
+        (#222): the branch from onset up to its end, and past it the one
+        the film snaps to (:meth:`_snap`). ``stop`` ends the continuation at
+        the first new state whose load it is true for."""
         N_from, c_from = max((s for s in self._states if s[0] <= N), key=lambda s: s[0])
+        step, held = math.inf, False  # the step after a failure, kept once
+        k_from: Optional[float] = None  # lowest curvature at N_from, after a failure
         while N_from < N:
-            N_to = min(N, self.N_cr + _CONTINUATION_STEP * (N_from - self.N_cr))
-            if N_from <= self.N_cr:
-                N_to = min(N, (1.0 + _FIRST_STEP) * self.N_cr)
-            while True:
-                # Koiter's amplitude from onset; past it, its scaling with
-                # sqrt(N - N_cr).
-                if N_from <= self.N_cr:
-                    guess = math.sqrt((N_to - self.N_cr) / (4.0 * self._C4)) * self._mode
-                else:
-                    guess = c_from * math.sqrt((N_to - self.N_cr) / (N_from - self.N_cr))
-                c = self._newton(N_to, guess)
-                if c is not None:
-                    break
-                # Halve the step: in N - N_cr, geometrically from a buckled
-                # state, arithmetically from onset.
-                if N_from > self.N_cr:
-                    N_mid = self.N_cr + math.sqrt((N_from - self.N_cr) * (N_to - self.N_cr))
-                else:
-                    N_mid = self.N_cr + 0.5 * (N_to - self.N_cr)
-                if (N_mid - N_from) <= 1e-6 * self.N_cr:
+            onset = N_from <= self.N_cr
+            if onset:
+                N_to = (1.0 + _FIRST_STEP) * self.N_cr
+            else:
+                N_to = self.N_cr + _CONTINUATION_STEP * (N_from - self.N_cr)
+            N_to = min(N, N_to, N_from + step)
+            # Koiter's amplitude from onset; past it, its scaling with
+            # sqrt(N - N_cr).
+            if onset:
+                guess = math.sqrt((N_to - self.N_cr) / (4.0 * self._C4)) * self._mode
+            else:
+                guess = c_from * math.sqrt((N_to - self.N_cr) / (N_from - self.N_cr))
+            c = self._newton(N_to, guess, stay=_BRANCH_TOL)
+            if c is None:
+                if k_from is None and not onset:
+                    k_from = float(self._curvatures(N_from, c_from)[0][0])
+                step, held = 0.5 * (N_to - N_from), True
+                if N_to - N_from > _MIN_STEP * self.N_cr:
+                    continue
+                c = None if onset else self._snap(N_to, c_from)
+                if c is None:
                     raise _ContinuationError(
                         "post-buckling continuation of the delaminated sublaminate failed "
                         f"at {N_to / self.N_cr:.4g} times its buckling load"
                     )
-                N_to = N_mid
+                step, held, k_from = math.inf, False, None
+                self._snaps.add(N_to)
+            step, held = step if held else 2.0 * step, False
+            if k_from is not None:
+                # The square of the lowest curvature falls linearly to 0 at
+                # the end of the branch: go most of the way there.
+                k = float(self._curvatures(N_to, c)[0][0])
+                if 0.0 < k < k_from:
+                    end = (N_to - N_from) * k**2 / (k_from**2 - k**2)
+                    step = min(step, max(0.9 * end, _MIN_STEP * self.N_cr))
+                k_from = k
             self._states.append((N_to, c))
             N_from, c_from = N_to, c
+            if stop is not None and stop(N_to):
+                break
         return c_from
 
     def deflection(self, c: np.ndarray, xi: np.ndarray, eta: np.ndarray) -> np.ndarray:
@@ -1242,8 +1335,8 @@ class _PostbuckledFilm:
             return math.inf, 0
         r_cap = N_cap / self.N_cr
 
-        def f(r: float) -> tuple[float, int]:
-            G, axis = self.largest_release_rate(r * self.N_cr)
+        def f(N: float) -> tuple[float, int]:
+            G, axis = self.largest_release_rate(N)
             return math.sqrt(max(G, 0.0)) - math.sqrt(G_c), axis
 
         def strip_continuation(r_last: float, f_last: float, axis: int) -> tuple[float, int]:
@@ -1255,41 +1348,45 @@ class _PostbuckledFilm:
         lo, f_lo, axis_lo = 1.0, -math.sqrt(G_c), 0
         hi = min(1.0 + _FIRST_STEP, r_cap)
         while True:
+            lost = False
             try:
-                f_hi, axis = f(hi)
+                self._state(hi * self.N_cr, stop=lambda N: f(N)[0] >= 0.0)
             except _ContinuationError:
-                if lo <= 1.0:
-                    raise
-                return strip_continuation(lo, f_lo, axis_lo)
+                lost = True
+            # Every state solved on the way: G jumps where the film snaps, so
+            # it can reach G_c, or pass it and drop, between lo and hi.
+            f_hi, axis = f_lo, axis_lo
+            for N, _ in sorted(self._states, key=lambda state: state[0]):
+                if not lo * self.N_cr < N <= hi * self.N_cr:
+                    continue
+                f_hi, axis = f(N)
+                if f_hi >= 0.0:
+                    if N in self._snaps:
+                        return N, axis  # G passes G_c in the jump
+                    hi = N / self.N_cr
+                    break
+                lo, f_lo, axis_lo = N / self.N_cr, f_hi, axis
             if f_hi >= 0.0:
                 break
+            if lost:
+                if lo <= 1.0:
+                    raise _ContinuationError("post-buckling continuation failed at onset")
+                return strip_continuation(lo, f_lo, axis_lo)
             if hi >= r_cap:
                 return math.inf, axis
-            lo, f_lo, axis_lo = hi, f_hi, axis
             if hi >= _MAX_POSTBUCKLING_RATIO:
                 return strip_continuation(lo, f_lo, axis_lo)
             hi = min(_MAX_POSTBUCKLING_RATIO, r_cap, 1.0 + _CONTINUATION_STEP * (hi - 1.0))
         # Illinois regula falsi on sqrt(G) - sqrt(G_c), bracketed.
         side = 0
         for _ in range(100):
+            if hi - lo <= 1e-12 * hi:
+                break
             r = hi - f_hi * (hi - lo) / (f_hi - f_lo)
             try:
-                f_r, axis_r = f(r)
+                f_r, axis_r = f(r * self.N_cr)
             except _ContinuationError:
-                # The branch from lo folds below r: past the fold the film
-                # snaps to another mode (as the state at hi did). Unless G
-                # reaches G_c on the branch below the fold, the delamination
-                # grows at the snap, the last state solved below r. (Only
-                # met under a biaxial load so far.)
-                r_fold = max(N for N, _ in self._states if N < r * self.N_cr) / self.N_cr
-                f_fold, axis_fold = f(r_fold)
-                if f_fold < 0.0:
-                    return r_fold * self.N_cr, axis_fold
-                hi, f_hi, axis, side = r_fold, f_fold, axis_fold, 0
-                continue
-            if f_r == 0.0 or hi - lo <= 1e-12 * hi:
-                hi, axis = r, axis_r
-                break
+                break  # lost between two solved states: the upper one
             if f_r > 0.0:
                 hi, f_hi, axis = r, f_r, axis_r
                 if side == 1:
@@ -1567,12 +1664,8 @@ def _weakest_biaxial_growth(
     """:func:`weakest_sublaminate_growth` under a biaxial load: interfaces
     in order of :func:`_growth_stress_lower_bound`, skipped when it or their
     buckling onset is above the lowest growth stress found, and otherwise
-    solved in full. A capped solve is not used: under a mixed load the
-    post-buckled state can depend on the continuation path, and the jump
-    to the cap can land on another branch (8-ply QI, 20 J, beta = -1: a
-    0 deg surface film then "grew" at the cap, 305.06 MPa, against 305.95
-    followed from onset), so the result is exactly the minimum over the
-    interfaces of :func:`sublaminate_growth_stress`."""
+    solved in full, not only up to that stress, so the result is exactly
+    the minimum over the interfaces of :func:`sublaminate_growth_stress`."""
     G_c = mixed_mode_toughness(lam.material)
     terms = {
         i: _growth_terms(lam, largest[i], boundary, loading, transverse_stress_ratio)

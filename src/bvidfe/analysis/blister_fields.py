@@ -178,7 +178,8 @@ class BlisterFilm:
         :attr:`sigma_max_MPa`). States are followed from buckling onset, so
         call them by increasing stress for the cheapest path. Raises
         ``ValueError`` outside that range, and ``RuntimeError`` if the
-        continuation loses the branch (a biaxial film snapping)."""
+        continuation loses the film. Where the branch ends the film snaps to
+        another shape, and the states change at that stress."""
         s = float(sigma_MPa)
         if not (0.0 <= s <= self.sigma_max_MPa * (1.0 + 1e-12)):
             raise ValueError(

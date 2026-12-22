@@ -29,6 +29,7 @@ import pytest
 from scipy.integrate import solve_bvp
 from scipy.special import j1, jn_zeros
 
+from bvidfe.analysis import semi_analytical
 from bvidfe.analysis.semi_analytical import (
     _growth_stress_lower_bound,
     _growth_terms,
@@ -294,6 +295,54 @@ def test_growth_stress_is_above_onset_and_its_lower_bound(interface):
     terms = _growth_terms(lam, ellipse, "simply_supported")
     assert g.growth_stress_MPa >= _growth_stress_lower_bound(terms, mixed_mode_toughness(_M))
     assert g.growth_axis in ("major", "minor")
+
+
+@pytest.mark.parametrize(
+    "interface, major, minor, theta, beta",
+    [(2, 25.0, 8.0, 0.0, 0.0), (5, 27.0, 8.35, -45.0, 0.0), (1, 21.0, 10.0, 0.0, 1.0)],
+)
+def test_growth_does_not_depend_on_the_continuation_step(
+    interface, major, minor, theta, beta, monkeypatch
+):
+    """#222: these films change their buckle pattern on the way to growth.
+    Which branch the solver was on, and so the growth stress, used to depend
+    on the load steps (434.4, 406.2 and 406.2 MPa on the first film for steps
+    of 3, 1.5 and 1.1). It now follows the branch from onset to its end,
+    whatever the steps."""
+    lam = Laminate(_M, [0, 45, -45, 90, 90, -45, 45, 0], 0.152)
+    ellipse = DelaminationEllipse(interface, (0.0, 0.0), major, minor, theta)
+    stresses = []
+    for step in (3.0, 1.5, 1.1):
+        monkeypatch.setattr(semi_analytical, "_CONTINUATION_STEP", step)
+        g = sublaminate_growth_stress(lam, ellipse, transverse_stress_ratio=beta)
+        stresses.append(g.growth_stress_MPa)
+    assert stresses == pytest.approx([stresses[0]] * 3, rel=1e-4)
+
+
+def test_film_snaps_where_its_branch_ends():
+    """The [45/0] film at interface 5 of the 8-ply QI panel at 10 J, with the
+    lateral stress and shear of its strain, loses its one-lobe branch at
+    8.57 times its buckling load and snaps to a lower energy. The states just below and above differ, the energy falls, and
+    the states on either side are minima of the energy."""
+    lam = Laminate(_M, [0, 45, -45, 90, 90, -45, 45, 0], 0.152)
+    e = DelaminationEllipse(5, (0.0, 0.0), 27.1, 8.35, 45.0)
+    terms = _sublaminate_film(lam, e)
+    assert terms is not None
+    # 1 along x, 0.119 along y and 0.134 in shear, in axes at 45 deg.
+    film = _PostbuckledFilm(*terms[:4], 0.6935, 0.4255, -0.4405)
+    film._state(9.5 * film.N_cr)
+    (N_snap,) = film._snaps
+    states = sorted(film._states, key=lambda s: s[0])
+    i = [N for N, _ in states].index(N_snap)
+    (N_0, before), (N_1, after) = states[i - 1], states[i]
+    assert N_1 / N_0 - 1.0 < 1e-3
+    energies = [film._energy(c, N_1)[0] for c in (before, after)]
+    assert energies[1] < 1.01 * energies[0] < 0.0
+    # The lowest curvature falls to zero along the branch that ends there.
+    lowest = [film._curvatures(N, c)[0][0] for N, c in states[1:]]
+    assert all(k > 0.0 for k in lowest)
+    assert lowest[i - 2] < 0.05 * max(lowest)
+    assert lowest[i - 1] > 5.0 * lowest[i - 2]
 
 
 def test_growth_releases_exactly_the_mixed_mode_toughness():

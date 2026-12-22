@@ -627,7 +627,7 @@ def test_pinned_knockdowns(layup, energy, loading, beta, knockdown, governs):
 def test_growth_does_not_follow_the_pristine_strength_under_biaxial_compression():
     """On the 8-ply QI at 5 J the pristine strength along the ray rises by
     41% from beta = 0 to 1, the growth stress by at most 8% (365.6 MPa at 0,
-    395.1 at 0.5, 373.4 at 1): lateral compression destabilises the film,
+    392.8 at 0.5, 373.4 at 1): lateral compression destabilises the film,
     and the laminate's Poisson expansion takes axial compression off it. So
     growth governs at beta = 1 over the homothetic Soutis bound."""
     lam = Laminate(_IM7, QI8, 0.152)
@@ -636,5 +636,5 @@ def test_growth_does_not_follow_the_pristine_strength_under_biaxial_compression(
         weakest_sublaminate_growth(lam, damage, transverse_stress_ratio=b).growth_stress_MPa
         for b in (1e-12, 0.5, 1.0)
     ]
-    assert values == pytest.approx([365.6, 395.1, 373.4], abs=0.1)
+    assert values == pytest.approx([365.6, 392.8, 373.4], abs=0.1)
     assert np.isclose(values[0], weakest_sublaminate_growth(lam, damage).growth_stress_MPa)

@@ -559,7 +559,13 @@ mode, so the buckling stress is the onset one. The in-plane
 displacements are `(1 − (x'/a)² − (y'/b)²) P_i P_j`, at 1.5 times the
 bending basis's degree. Newton's method follows the branch from onset:
 the first step uses Koiter's initial post-buckling amplitude, and each
-later step at most triples `N − N_cr`.
+later step at most triples `N − N_cr`. A step that lands on another branch
+(another buckle pattern) is shortened, so the film is on the branch that a
+slowly rising load reaches, whatever the steps (issue #222; before, the
+growth stress of a film that changes pattern could move by several per
+cent with them). Where that branch ends, the film snaps to the next minimum
+of its energy, and the delamination grows there if `G` passes `G_c` in the
+jump.
 
 The delamination grows by one semi-axis with its elliptical shape kept
 (Chai & Babcock 1985). The energy released per unit of new delaminated
@@ -634,7 +640,7 @@ their lowest buckling mode has a lobe on the substrate's side:
   below the substrate by more than 2% of its peak at growth in 262. In
   84 the lowest mode is antisymmetric (the odd parity), with two equal
   and opposite lobes. On the 16- and 8-ply quasi-isotropic IM7/8552
-  panels (3–40 J, β from −1 to 1, compression and tension) 55 of 105
+  panels (3–40 J, β from −1 to 1, compression and tension) 54 of 105
   films dip, elongated ones whose mode has several lobes along the major
   axis.
 - **What contact would do.** It only raises the growth stress. A
@@ -706,7 +712,7 @@ axis of its 45° ellipse, off the short span that buckles.
   the measured coupons and three panels at 2–30 J) the 2D growth stress was
   at or above its bound, and the result was the full minimum.
 - A `semi_analytical` CAI run takes about 0.5–3 s, against tens of
-  milliseconds with the strip.
+  milliseconds with the strip. The slowest are films that snap.
 
 **Before the 2D blister**, `G` was the straight-sided (1D) strip's,
 
@@ -1392,7 +1398,7 @@ tension (8-ply QI, 5 J: 365.6 MPa at β = 0, 337.8 at −0.5, 308.5 at −1,
 where interface 6, a single 0° ply, takes over from interface 5). There
 the pristine strength falls more (to 411.6 MPa at β = −1), so the Soutis
 bound governs. Under biaxial compression the pristine strength rises
-(848.3 MPa at β = 1) while the growth stress hardly does (395.1 MPa at
+(848.3 MPa at β = 1) while the growth stress hardly does (392.8 MPa at
 0.5, 373.4 at 1), so at β = 1 growth governs and the knockdown falls.
 
 Knockdowns, 150 × 100 mm IM7/8552 panels (0.152 mm plies, 16 mm
@@ -1422,29 +1428,23 @@ growth stress was 1.0001 times the bound or more. (With the strip's
 uniaxial modulus instead of the strain energy it did not.) An interface is
 skipped when that bound or its buckling onset is above the lowest growth
 stress found. The others are solved in full, not stopped at the
-lowest stress found as at β = 0: under a mixed load the post-buckled
-state can depend on the continuation path, and the jump to such a cap
-can land on another branch (8-ply QI, 20 J, β = −1: a 0° surface film
-then "grew" at the cap, 305.06 MPa, against 305.95 followed from onset).
-So the result is the minimum over every interface exactly, checked on
+lowest stress found as at β = 0, so the result is the minimum over every interface exactly, checked on
 8-ply QI, [0/90]2s and 16-ply QI panels at 5, 10 and 20 J, both
 loadings, β = −1, −0.5, −0.05, 0.5 and 1
-(`tests/analysis/test_biaxial_semi_analytical.py`, slow). The biaxial growth search takes about twice as long as the
-uniaxial one on these panels (single-threaded), and a biaxial
-`semi_analytical` CAI run, which also solves the uniaxial growth for
-`biaxial_interaction_factor`, about three times: 1.0–1.8 s against
-0.3–0.6 s at β = 0. A TAI run with lateral compression takes 0.4–0.9 s
-(the uniaxial TAI has no growth search); under biaxial tension nothing
-is solved.
+(`tests/analysis/test_biaxial_semi_analytical.py`, slow). A biaxial `semi_analytical` CAI run, which also solves the uniaxial
+growth for `biaxial_interaction_factor`, takes about twice as long as a
+uniaxial one: 0.5–3.4 s at β = 1 against 0.1–2.0 s at β = 0 on 8- to 32-ply
+panels at 5–40 J (single-threaded). A TAI run with lateral compression takes
+0.1–2 s (the uniaxial TAI has no growth search); under biaxial tension
+nothing is solved.
 
-**Post-buckling fold.** Under a mixed load the post-buckled branch can
-fold (the film snaps to another mode) near the toughness: on the 8-ply
-QI panel at 10 J, interface 5, β = −0.05 at about 13.8 times onset. Where
-Newton's method cannot follow the branch past such a fold between a
-state below `G_c` and one above it, the growth stress is taken at the
-fold (the snap), or below it if `G` reaches `G_c` on the branch first.
-The growth stress then moves by 0.6% between β = −0.045 and −0.05. No
-uniaxial result changes: the fallback replaces what was an error.
+**Post-buckling fold.** The post-buckled branch can end at a fold, where
+the film snaps to another buckle pattern, at any load ratio: on the 8-ply
+QI panel at 10 J, β = 0, the film at interface 5 snaps at 8.6 times onset
+and grows at 13.5. The solver locates the fold to 10⁻⁴ of the buckling
+load, follows the energy downhill to the next minimum and continues from
+there. If `G` passes `G_c` in the jump, the growth stress is the load of
+the snap.
 
 <a id="biaxial-loading-fe3d"></a>
 **fe3d: two basis solves superposed.** Basis X is the uniaxial solve
