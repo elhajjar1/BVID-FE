@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import math
-import warnings
 from contextlib import nullcontext
 from copy import deepcopy
 from dataclasses import asdict, replace
 from typing import ContextManager, Union
 
+from bvidfe._diagnostics import record_warnings, reemit, warn
 from bvidfe._types import LoadingMode
 from bvidfe.analysis.config import AnalysisConfig
 from bvidfe.analysis.fe_tier import (
@@ -50,13 +50,6 @@ class DamageOutsidePanelWarning(UserWarning):
     the panel only) may not see it at all."""
 
 
-# Registry for re-emitting the warnings ``BvidAnalysis.run`` records, so the
-# caller's "default" (once per location) action deduplicates repeats within a
-# run (e.g. the damaged and undamaged fe3d solves). Python clears it whenever
-# the filters change, which ``catch_warnings`` does, so each run shows its own.
-_REEMIT_REGISTRY: dict = {}
-
-
 def _resolve_material(m: Union[str, OrthotropicMaterial]) -> OrthotropicMaterial:
     if isinstance(m, str):
         try:
@@ -81,7 +74,7 @@ def _warn_damage_outside_panel(damage: DamageState, Lx_mm: float, Ly_mm: float) 
         return
     listed = ", ".join(f"#{i} at ({x:g}, {y:g})" for i, (x, y) in outside[:5])
     more = f" and {len(outside) - 5} more" if len(outside) > 5 else ""
-    warnings.warn(
+    warn(
         f"{len(outside)} delamination(s) have a centroid outside the "
         f"{Lx_mm:g} x {Ly_mm:g} mm panel ({listed}{more}); centroids are in the panel "
         f"frame with the origin at a corner. The empirical and semi_analytical tiers "
@@ -330,7 +323,9 @@ class BvidAnalysis:
         ``DPACapClipWarning``, ``DamageOutsidePanelWarning``) is recorded as
         ``"<Category>: <message>"`` in ``AnalysisResults.warnings`` and then
         re-emitted with its original category and location, so the
-        caller's warning filters (and ``pytest.warns``) still see it.
+        caller's warning filters (and ``pytest.warns``) still see it. The
+        recording belongs to the calling thread: analyses can run in several
+        threads at once, each with its own ``warnings`` list.
 
         Raises
         ------
@@ -345,9 +340,8 @@ class BvidAnalysis:
         DamageOutsidePanelWarning
             When a delamination centroid lies outside the panel.
         """
-        with warnings.catch_warnings(record=True) as caught:
-            # Record everything; the caller's filters apply on re-emission.
-            warnings.simplefilter("always")
+        # Record everything; the caller's filters apply on re-emission.
+        with record_warnings() as caught:
             result = self._run()
         recorded: list[str] = []
         for w in caught:
@@ -356,15 +350,7 @@ class BvidAnalysis:
                 if text not in recorded:
                     recorded.append(text)
         result.warnings.extend(recorded)
-        for w in caught:
-            warnings.warn_explicit(
-                w.message,
-                w.category,
-                w.filename,
-                w.lineno,
-                registry=_REEMIT_REGISTRY,
-                source=w.source,
-            )
+        reemit(caught)
         return result
 
     def _run(self) -> AnalysisResults:

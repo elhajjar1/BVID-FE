@@ -39,7 +39,9 @@ Each returns a ``pandas.DataFrame`` with the swept input first
 ``n_delaminations = 0`` and ``tier_used = ""`` with NaN numbers. With
 ``csv_path`` the frame is also written as CSV (no index). Each impact
 warning category (``SmallMassQuasiStaticWarning``, ``DPACapClipWarning``) is
-shown at most once per sweep.
+shown at most once per sweep. The caller's warning filters apply to every
+warning, as in ``BvidAnalysis.run``; under an ``"error"`` filter a point that
+warns is a failed point.
 
 ``sweep_transverse_ratios`` (biaxial loading, experimental and not
 validated; issue #115) puts ``transverse_stress_ratio`` first and adds
@@ -59,13 +61,13 @@ import inspect
 import logging
 import math
 import warnings
-from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, Callable, Iterator, List, Optional, Sequence, Union
+from typing import Any, Callable, ContextManager, List, Optional, Sequence, Union
 
 import pandas as pd
 
+from bvidfe._diagnostics import once_per_category
 from bvidfe._types import _ON_ERROR_MODES, OnErrorMode
 from bvidfe._validation import require_choice
 from bvidfe.analysis import AnalysisConfig, AnalysisResults, BvidAnalysis
@@ -87,8 +89,7 @@ _ProgressCallback = Union[
 _DEDUP_WARNING_CATEGORIES = (SmallMassQuasiStaticWarning, DPACapClipWarning)
 
 
-@contextmanager
-def _dedupe_impact_warnings() -> Iterator[None]:
+def _dedupe_impact_warnings() -> ContextManager[None]:
     """Emit each impact-mapping diagnostic at most once for the whole sweep.
 
     ``impact_to_damage`` raises ``SmallMassQuasiStaticWarning`` /
@@ -97,25 +98,12 @@ def _dedupe_impact_warnings() -> Iterator[None]:
     embeds per-point values (the predicted DPA, the mass ratio), so the
     filter never recognises them as duplicates and the diagnostic floods
     stderr once per iteration. Dedupe by *category* explicitly instead.
-    Non-impact warnings (e.g. the ``on_error="warn"`` per-failure
-    ``UserWarning``) pass through unchanged.
+    Other warnings (e.g. the ``on_error="warn"`` per-failure
+    ``UserWarning``) pass through unchanged. The caller's warning filters
+    stay in force throughout: ``"ignore"`` shows nothing, and ``"error"``
+    raises at each point that warns, which ``on_error`` then handles.
     """
-    seen: set[type] = set()
-    with warnings.catch_warnings():
-        outer_show = warnings.showwarning
-        # See every warning so we can decide per category; the original
-        # showwarning is still used for the first of each / pass-through.
-        warnings.simplefilter("always")
-
-        def _show(message, category, filename, lineno, file=None, line=None):
-            if issubclass(category, _DEDUP_WARNING_CATEGORIES):
-                if category in seen:
-                    return
-                seen.add(category)
-            outer_show(message, category, filename, lineno, file, line)
-
-        warnings.showwarning = _show
-        yield
+    return once_per_category(*_DEDUP_WARNING_CATEGORIES)
 
 
 def _run_one(cfg: AnalysisConfig) -> dict:

@@ -69,11 +69,11 @@ References:
 from __future__ import annotations
 
 import math
-import warnings
 from functools import lru_cache
 
 import numpy as np
 
+from bvidfe._diagnostics import warn
 from bvidfe._types import BoundaryKind
 from bvidfe.core.geometry import ImpactorGeometry, PanelGeometry
 from bvidfe.core.laminate import Laminate
@@ -223,7 +223,7 @@ def _k_bending(
     k_ss = _k_bending_ssss(lam, pan, x0, y0, n_modes=n_modes)
     factor = _BOUNDARY_BENDING_FACTOR.get(pan.boundary, 1.0)
     if pan.boundary == "free":
-        warnings.warn(
+        warn(
             "PanelGeometry.boundary='free' — a fully unrestrained plate has no "
             "bending restoring force at a central point load. BVID-FE applies a "
             "0.4x SSSS-equivalent stiffness as a soft-support approximation; "

@@ -21,6 +21,7 @@ import warnings
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional, Tuple
 
+from bvidfe._diagnostics import warn
 from bvidfe._types import ImpactorShape
 from bvidfe._validation import (
     dataclass_kwargs,
@@ -273,7 +274,7 @@ def impact_to_damage(event: ImpactEvent, lam: Laminate, panel: PanelGeometry) ->
     # effects become significant and DPA is likely underpredicted regardless
     # of our mild DAF correction.
     if m_ratio < 1.0:
-        warnings.warn(
+        warn(
             f"Impactor mass ({event.mass_kg:.2f} kg) is comparable to or lighter "
             f"than the plate's effective mass (ratio = {m_ratio:.2f}); Olsson's "
             f"quasi-static threshold model may underpredict damage in this "
@@ -295,7 +296,7 @@ def impact_to_damage(event: ImpactEvent, lam: Laminate, panel: PanelGeometry) ->
     A_panel = panel.Lx_mm * panel.Ly_mm
     A_cap = 0.8 * A_panel
     if dpa_target > A_cap:
-        warnings.warn(
+        warn(
             f"Olsson-predicted DPA ({dpa_target:.0f} mm^2) exceeds 80% of panel "
             f"area ({A_cap:.0f} mm^2). Clipping to {A_cap:.0f} mm^2. The impact "
             f"energy may exceed the panel's capacity to contain damage without "

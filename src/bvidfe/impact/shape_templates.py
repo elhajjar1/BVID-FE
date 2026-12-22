@@ -53,12 +53,12 @@ Performance notes (issue #87):
 
 from __future__ import annotations
 
-import warnings
 from typing import List, Optional, Tuple
 
 import numpy as np
 from scipy.optimize import brentq
 
+from bvidfe._diagnostics import warn
 from bvidfe.damage.state import DamageState, DelaminationEllipse, ellipse_half_extents_mm
 
 
@@ -185,7 +185,7 @@ def distribute_damage(
         area_prev, area_hi = area_hi, _union_area(hi)
         if max_half_extent_mm is not None and area_hi <= area_prev * (1.0 + 1e-9):
             # Every ellipse is pinned to the window: the area cannot grow.
-            warnings.warn(
+            warn(
                 f"Target DPA ({target_dpa_mm2:.0f} mm^2) does not fit inside the "
                 f"impact window (half-extents {max_half_extent_mm[0]:.1f} x "
                 f"{max_half_extent_mm[1]:.1f} mm); using the largest footprint that "
