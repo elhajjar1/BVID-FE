@@ -1044,3 +1044,54 @@ def test_animate_tier_comparison_needs_impact_mode(_no_stats) -> None:
     at.radio(key="input_mode").set_value("C-scan inspection").run()
     at = _anim_scene(at, "Strength by tier, and the mechanism that sets it")
     assert not [b for b in at.button if b.label == "Preview stills"]
+
+
+# ---------------------------------------------------------------------------
+# C-scan mode: a scan that does not fit the layup (#214)
+# ---------------------------------------------------------------------------
+
+
+def _cscan(interface_index: int = 3) -> dict:
+    """A valid C-scan file: one 20 x 12 mm (semi-axes) delamination."""
+    from bvidfe.damage.io import damage_state_to_dict
+    from bvidfe.damage.state import DamageState, DelaminationEllipse
+
+    ellipse = DelaminationEllipse(interface_index, (75.0, 50.0), 20.0, 12.0, 45.0)
+    return damage_state_to_dict(DamageState([ellipse], dent_depth_mm=0.2))
+
+
+def _upload_cscan(at, scan: dict):
+    """Switch to C-scan mode (if it is not on) and upload ``scan``."""
+    from streamlit.testing.v1 import AppTest
+
+    if not hasattr(AppTest, "file_uploader"):
+        pytest.skip("this Streamlit's AppTest cannot upload a file")
+    if at.radio(key="input_mode").value != "C-scan inspection":
+        at.radio(key="input_mode").set_value("C-scan inspection").run()
+    content = json.dumps(scan).encode()
+    return at.file_uploader[0].set_value(("scan.json", content, "application/json")).run()
+
+
+def test_cscan_outside_the_layup_is_an_error_not_a_traceback(_no_stats) -> None:
+    """A valid scan of a thicker part, uploaded before the layup is edited,
+    used to turn the page into a ``ValueError`` traceback: the config was
+    built unguarded for the Export NCR tab, and Export NCR and Animate did
+    not render. It is a sidebar error, and the run is blocked."""
+    at = _upload_cscan(_app_test(), _cscan(interface_index=12))
+    _no_exception(at)
+    (err,) = [e.value for e in at.sidebar.error]
+    assert "interface_index 12 is outside the 8-ply layup" in err
+    # Every tab renders, Animate (the last one) too.
+    assert any(r.key == "anim_scene" for r in at.radio)
+    at = _run_analysis(at)
+    _no_exception(at)
+    assert at.session_state["last_result"] is None
+    assert any("Configuration is incomplete" in e.value for e in at.error)
+
+    # The same scan runs once the layup has that interface.
+    at.text_area(key="layup_text").set_value(", ".join(["0, 45, -45, 90, 90, -45, 45, 0"] * 2))
+    at = _run_analysis(at)
+    _no_exception(at)
+    assert not at.error, [e.value for e in at.error]
+    (delam,) = at.session_state["last_result"]["config"].damage.delaminations
+    assert delam.interface_index == 12

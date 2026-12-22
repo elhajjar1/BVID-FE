@@ -1305,6 +1305,7 @@ _sync_query_params()
 
 panel = None
 config_dict: dict | None = None
+live_config: AnalysisConfig | None = None  # config_dict as an AnalysisConfig
 config_valid = bool(layup_deg) and Lx_mm > 0 and Ly_mm > 0
 if input_mode == "C-scan inspection" and damage_state is None:
     config_valid = False
@@ -1325,6 +1326,14 @@ if config_valid:
         mesh_params=mesh_params,
         transverse_stress_ratio=float(transverse_stress_ratio),
     )
+    try:
+        live_config = _config_from_dict(config_dict)
+    except ValueError as exc:
+        # Inputs that are valid one by one but not together, such as a
+        # C-scan of a thicker part than the layup describes.
+        config_valid = False
+        config_dict = None
+        st.sidebar.error(f"Invalid configuration: {exc}")
 
 
 # Persistent result across reruns.
@@ -1926,11 +1935,8 @@ with tabs[7]:
     if ncr_payload is not None:
         ncr_cfg = ncr_payload["config"]
         ncr_result = ncr_payload["result_dict"]
-    elif config_dict is not None:
-        ncr_cfg = _config_from_dict(config_dict)
-        ncr_result = None
     else:
-        ncr_cfg = None
+        ncr_cfg = live_config
         ncr_result = None
 
     if ncr_cfg is None:
