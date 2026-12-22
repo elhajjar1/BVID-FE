@@ -14,11 +14,15 @@ from __future__ import annotations
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import LinearOperator, eigsh, splu
+from scipy.linalg import eigh
+from scipy.sparse.linalg import ArpackError, LinearOperator, eigsh, splu
 
 # A mu below this fraction of the largest |mu| is round-off of a zero
 # eigenvalue of Kg (a mode without load), not a buckling mode.
 _MU_ZERO_TOL = 1e-12
+
+# The largest system solved dense when ARPACK fails (0.4 GB of matrices).
+_MAX_DENSE_DOF = 5000
 
 
 def linear_buckling(
@@ -55,36 +59,49 @@ def linear_buckling(
     if Kg_csc.count_nonzero() == 0:
         return np.empty(0), np.empty((n, 0))  # ARPACK cannot start on Kg = 0
 
-    # For small systems, ARPACK can be slow/unstable. Fall back to the dense
-    # solver if n is small.
+    # For small systems, ARPACK can be slow/unstable, so they are solved dense.
+    # So is a load with few distinct eigenvalues (one prestressed corner of
+    # the structure): it can leave ARPACK without a new search direction,
+    # which older SciPy reports as an error.
     if n < 50:
-        from scipy.linalg import eigh
-
-        mu, modes = eigh(Kg_csc.toarray(), K_csc.toarray())
-        mu_max = float(np.abs(mu).max())
+        mu, modes = _dense_modes(K_csc, Kg_csc)
     else:
-        # A deterministic v0 keeps ARPACK reproducible across runs. Without it,
-        # scipy seeds from numpy's global random state, so test ordering (or any
-        # upstream consumer of np.random) can flip ARPACK's convergence path on
-        # problems with nearly-degenerate buckling modes.
-        rng = np.random.default_rng(0)
-        v0 = rng.standard_normal(n)
-        K_inv = LinearOperator((n, n), matvec=splu(K_csc).solve, dtype=float)
-        mu, modes = eigsh(Kg_csc, k=n_modes, M=K_csc, Minv=K_inv, which="LA", v0=v0)
-        mu_max = abs(
-            float(
-                eigsh(
-                    Kg_csc,
-                    k=1,
-                    M=K_csc,
-                    Minv=K_inv,
-                    which="LM",
-                    v0=v0,
-                    return_eigenvectors=False,
-                )[0]
-            )
-        )
+        try:
+            return _largest_modes(*_sparse_modes(K_csc, Kg_csc, n_modes), n_modes)
+        except ArpackError:
+            if n > _MAX_DENSE_DOF:
+                raise
+            mu, modes = _dense_modes(K_csc, Kg_csc)
+    return _largest_modes(mu, modes, float(np.abs(mu).max()), n_modes)
 
+
+def _dense_modes(K: sp.csc_matrix, Kg: sp.csc_matrix) -> tuple[np.ndarray, np.ndarray]:
+    """Every ``mu`` and mode of ``Kg phi = mu K phi``."""
+    return eigh(Kg.toarray(), K.toarray())
+
+
+def _sparse_modes(
+    K: sp.csc_matrix, Kg: sp.csc_matrix, n_modes: int
+) -> tuple[np.ndarray, np.ndarray, float]:
+    """The ``n_modes`` largest ``mu`` of ``Kg phi = mu K phi``, their modes
+    and the largest ``|mu|``."""
+    # A deterministic v0 keeps ARPACK reproducible across runs. Without it,
+    # scipy seeds from numpy's global random state, so test ordering (or any
+    # upstream consumer of np.random) can flip ARPACK's convergence path on
+    # problems with nearly-degenerate buckling modes.
+    n = K.shape[0]
+    v0 = np.random.default_rng(0).standard_normal(n)
+    K_inv = LinearOperator((n, n), matvec=splu(K).solve, dtype=float)
+    mu, modes = eigsh(Kg, k=n_modes, M=K, Minv=K_inv, which="LA", v0=v0)
+    ends = eigsh(Kg, k=1, M=K, Minv=K_inv, which="LM", v0=v0, return_eigenvectors=False)
+    return mu, modes, abs(float(ends[0]))
+
+
+def _largest_modes(
+    mu: np.ndarray, modes: np.ndarray, mu_max: float, n_modes: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """``1 / mu`` and the modes of the up to ``n_modes`` largest positive
+    ``mu``, scaled to ``phi' Kg phi = 1``."""
     order = np.argsort(-mu)[:n_modes]
     order = order[mu[order] > _MU_ZERO_TOL * mu_max]
     # eigh and eigsh scale the modes to phi' K phi = 1, so phi' Kg phi = mu.

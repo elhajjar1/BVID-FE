@@ -1,7 +1,9 @@
 import numpy as np
 import pytest
 import scipy.sparse as sp
+from scipy.sparse.linalg import ArpackError
 
+from bvidfe.solver import buckling
 from bvidfe.solver.buckling import linear_buckling
 
 
@@ -72,6 +74,26 @@ def test_full_matrices_with_exact_eigenvalues(n):
     np.testing.assert_allclose(eigs, 1.0 / mu[[-1, -2]], rtol=1e-9)
     np.testing.assert_allclose(K @ modes, Kg @ modes * eigs, atol=1e-7)
     np.testing.assert_allclose(modes.T @ Kg @ modes, np.eye(2), atol=1e-9)
+
+
+@_BOTH_PATHS
+def test_an_arpack_failure_is_solved_dense(monkeypatch, n):
+    """SciPy 1.14's ARPACK stops on a load with few distinct eigenvalues."""
+
+    def _fails(*_a, **_kw):
+        raise ArpackError(-9999)
+
+    monkeypatch.setattr(buckling, "eigsh", _fails)
+    load = np.zeros(n)
+    load[3], load[4], load[5] = 0.5, -100.0, 0.25
+    K, Kg = sp.identity(n, format="csc"), sp.diags(load).tocsc()
+    eigs, modes = linear_buckling(K, Kg, n_modes=3)
+    np.testing.assert_allclose(eigs, [2.0, 4.0], rtol=1e-12)
+    np.testing.assert_allclose(modes.T @ Kg @ modes, np.eye(2), atol=1e-12)
+    if n >= 50:
+        monkeypatch.setattr(buckling, "_MAX_DENSE_DOF", n - 1)
+        with pytest.raises(ArpackError):
+            linear_buckling(K, Kg, n_modes=3)
 
 
 @_BOTH_PATHS
