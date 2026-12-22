@@ -1299,9 +1299,11 @@ with st.sidebar:
             disabled=not override_fb,
             help=(
                 "Replaces the file's fiber-break core radius (0 included) "
-                "when *Override file value* is ticked. Softens the fe3d mesh "
-                "around the delamination centroids; the closed-form tiers "
-                "ignore it."
+                "when *Override file value* is ticked. In tension it is the "
+                "smallest radius of the equivalent hole, in every tier. In "
+                "compression the closed-form tiers ignore it. fe3d also softens "
+                "its mesh in the core, in both: around the delamination "
+                "centroids, or at the panel centre without a delamination."
             ),
         )
         if uploaded is not None:

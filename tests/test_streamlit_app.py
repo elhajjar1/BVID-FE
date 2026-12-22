@@ -1491,3 +1491,35 @@ def test_display_mesh_params(monkeypatch) -> None:
         for given in (None, fine):
             fe3d = replace(cfg, tier="fe3d", mesh=given)
             assert app_module._display_mesh_params(fe3d) == (given or MeshParams())
+
+
+def test_fibre_break_help_says_what_the_closed_form_tiers_do(_no_stats) -> None:
+    """It said that they ignore the core. They do in compression; in tension
+    it is the smallest equivalent hole, with or without a delamination (#206)."""
+    from bvidfe.analysis import AnalysisConfig, BvidAnalysis
+    from bvidfe.core.geometry import PanelGeometry
+    from bvidfe.damage.state import DamageState
+
+    def knockdown(tier: str, loading: str) -> float:
+        cfg = AnalysisConfig(
+            material="IM7/8552",
+            layup_deg=_QI8,
+            ply_thickness_mm=0.152,
+            panel=PanelGeometry(150.0, 100.0),
+            loading=loading,
+            tier=tier,
+            damage=DamageState([], fiber_break_radius_mm=6.0),
+        )
+        return BvidAnalysis(cfg).run().knockdown
+
+    for tier in ("empirical", "semi_analytical"):
+        assert knockdown(tier, "tension") < 0.6
+        assert knockdown(tier, "compression") == 1.0
+
+    at = _app_test()
+    at.radio(key="input_mode").set_value("C-scan inspection").run()
+    (radius,) = [n for n in at.number_input if n.label == "Fiber-break radius [mm]"]
+    text = " ".join(radius.help.split())
+    assert "In tension it is the smallest radius of the equivalent hole, in every tier" in text
+    assert "In compression the closed-form tiers ignore it" in text
+    assert "at the panel centre without a delamination" in text
