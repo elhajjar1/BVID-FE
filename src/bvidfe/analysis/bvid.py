@@ -134,7 +134,7 @@ def _tai_note(
     transverse_stress_ratio: float = 0.0,
 ) -> str:
     """``AnalysisResults.notes`` entry for a closed-form TAI run: the
-    equivalent hole and how little the TAI model is validated; on a biaxial
+    equivalent hole and how the TAI model does against tests; on a biaxial
     run also the point-stress factor ``F(beta)``."""
     mat = lam.material
     width = transverse_damage_width_mm(damage, panel_width_mm)
@@ -144,9 +144,11 @@ def _tai_note(
         f"{mat.tai_notch_fraction:g} x {width:.1f} mm footprint width across the load), "
         f"Whitney-Nuismer point stress at d0 = {mat.wn_d0_mm:g} mm, Kt_inf = "
         f"{lekhnitskii_kt_infinity(lam):.2f}, finite-width corrected for a "
-        f"{panel_width_mm:g} mm wide panel. The TAI model is not validated: "
-        f"tai_notch_fraction is fitted in-sample to one measured condition "
-        f"(Korbelin et al. 2020, M21/T800S quasi-isotropic, 25 J)."
+        f"{panel_width_mm:g} mm wide panel. The TAI model over-predicts the "
+        f"only test data at several energies and thicknesses (Portanova 1995, "
+        f"AS4/3501-6): by 13-30% at barely visible damage and by 80-185% above it. "
+        f"tai_notch_fraction is fitted to one other condition (Korbelin et al. 2020, "
+        f"M21/T800S quasi-isotropic, 25 J)."
     )
     if transverse_stress_ratio != 0 and R > 0:
         F = biaxial_point_stress_factor(lam, R, mat.wn_d0_mm, transverse_stress_ratio)

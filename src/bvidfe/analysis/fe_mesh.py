@@ -143,11 +143,12 @@ DAMAGE_FIBER_BREAK_INPLANE_FACTOR = 0.30
 # NCAMP wants 0.210, the Lovejoy & Scotti coupons 0.120 and 0.141. The
 # Girona AS4/8552 coupons (gonzalez_as4_8552_cai, with their C-scan areas)
 # want about 0.2 too, and neither energy per thickness nor the dent splits
-# the two families, so the factor follows the material: the AS4/8552 card
-# takes 0.21, fitted to the NCAMP coupon alone (Girona out of sample: 6.0%
-# MAE with the C-scan areas, 20.8% at 0.13). IM7/8552 takes this default;
-# its one source confounds material and lab. The other presets take it
-# uncalibrated. The values before issue #205 (0.219 and 0.15) were fitted to
+# the two families, so the factor was made a material constant: the AS4/8552
+# card takes 0.21, fitted to the NCAMP coupon alone (Girona out of sample: 6.0%
+# MAE with the C-scan areas, 20.8% at 0.13), and IM7/8552 this default. A
+# second IM7/8552 laboratory (Sun & Hallett) wants 0.20-0.25 on its unblocked
+# laminate, so it does not follow the material after all (issue #235). The
+# other presets take the default uncalibrated. The values before issue #205 (0.219 and 0.15) were fitted to
 # a zone softer than its factor (see the module docstring). See
 # validation/README.md (fe3d damage-zone factor) for the history.
 DAMAGE_ZONE_INPLANE_FACTOR = 0.13

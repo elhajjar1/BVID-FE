@@ -7,10 +7,10 @@ validation target):
 
 * residual strength, closed-form tiers (``empirical``; ``semi_analytical``
   is identical on every measured coupon, since the Soutis bound governs);
-* residual strength, ``fe3d`` (``--fe3d``; slow, about 15 min);
+* residual strength, ``fe3d`` (``--fe3d``; slow, about 30 min);
 * knockdown (residual over pristine strength), where the pristine strength
-  was measured on the same coupons (Hasebe et al., Körbelin et al.) or is
-  NCAMP's unnotched strength (NCAMP, Lovejoy & Scotti);
+  was measured on the same coupons or laminate, or is NCAMP's unnotched
+  strength (AS4/8552 and IM7/8552);
 * projected damage area against the C-scan area;
 * dent depth;
 * unnotched (pristine) laminate strength against NCAMP's twelve values.
@@ -28,6 +28,7 @@ by an earlier run.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -48,18 +49,33 @@ from bvidfe.core.material import MATERIAL_LIBRARY  # noqa: E402
 from bvidfe.failure.laminate_strength import unnotched_strength  # noqa: E402
 
 # The light-surface tokens and the categorical slots live in bvidfe.viz.style,
-# shared with the animations. These five slots are validated all-pairs for
-# five series (CVD ΔE 6.9), so every series also has its own marker shape.
+# shared with the animations. The colour is the material, the marker the
+# dataset. The four slots are among five validated all-pairs (CVD ΔE 6.9).
 from bvidfe.viz.style import BAND, CATEGORICAL, GRID, SURFACE, TEXT, TEXT_2  # noqa: E402
 
+_AS4_8552, _IM7_8552 = CATEGORICAL[0], CATEGORICAL[7]
+_AS4_3501, _T800S = CATEGORICAL[3], CATEGORICAL[2]
 STYLE = {
     # dataset: (label, colour, marker)
-    "ncamp_as4_8552_cai": ("NCAMP AS4/8552", CATEGORICAL[0], "o"),
-    "lovejoy_scotti_im7_8552_cai": ("Lovejoy & Scotti IM7/8552", CATEGORICAL[7], "s"),
-    "hasebe_t800s_3900_2b_cai": ("Hasebe et al. T800S/3900-2B (not gated)", CATEGORICAL[2], "^"),
-    "gonzalez_as4_8552_cai": ("González AS4/8552 (not gated)", CATEGORICAL[5], "D"),
-    "korbelin_m21_t800s_tai": ("Körbelin et al. M21/T800S, TAI (not gated)", CATEGORICAL[3], "v"),
+    "ncamp_as4_8552_cai": ("NCAMP AS4/8552 (gated)", _AS4_8552, "o"),
+    "gonzalez_as4_8552_cai": ("González AS4/8552", _AS4_8552, "D"),
+    "rhead_as4_8552_cai": ("Rhead et al. AS4/8552", _AS4_8552, "p"),
+    "lovejoy_scotti_im7_8552_cai": ("Lovejoy & Scotti IM7/8552 (gated)", _IM7_8552, "s"),
+    "sun_hallett_im7_8552_cai": ("Sun & Hallett IM7/8552", _IM7_8552, "P"),
+    "poe_as4_3501_6_cai": ("Poe et al. AS4/3501-6", _AS4_3501, "X"),
+    "demuts_as4_3501_6_cai": ("Demuts et al. AS4/3501-6", _AS4_3501, "h"),
+    "portanova_as4_3501_6_cai": ("Portanova AS4/3501-6", _AS4_3501, "<"),
+    "portanova_as4_3501_6_tai": ("Portanova AS4/3501-6, TAI", _AS4_3501, "*"),
+    "hasebe_t800s_3900_2b_cai": ("Hasebe et al. T800S/3900-2B", _T800S, "^"),
+    "korbelin_m21_t800s_tai": ("Körbelin et al. M21/T800S, TAI", _T800S, "v"),
 }
+# fe3d at 5 mm: not Hasebe et al. (343 coupons), nor Poe et al. and Demuts et
+# al., whose 48 to 96 plies on 254 mm coupons are over the mesh cap.
+FE3D_DATASETS = tuple(
+    n
+    for n in STYLE
+    if n not in ("hasebe_t800s_3900_2b_cai", "poe_as4_3501_6_cai", "demuts_as4_3501_6_cai")
+)
 BAND_PCT = 15.0
 
 # NCAMP RTD normalized mean unnotched strengths, ksi (tension, compression);
@@ -168,8 +184,9 @@ def _frame(ax, lo: float, hi: float, log: bool) -> None:
         ax.set_xscale("log")
         ax.set_yscale("log")
         plain = FuncFormatter(lambda val, _: f"{val:g}")
+        subs = (1.0, 2.0, 5.0) if hi / lo < 1000.0 else (1.0, 3.0)  # room for the labels
         for axis in (ax.xaxis, ax.yaxis):
-            axis.set_major_locator(LogLocator(base=10, subs=(1.0, 2.0, 5.0)))
+            axis.set_major_locator(LogLocator(base=10, subs=subs))
             axis.set_major_formatter(plain)
             axis.set_minor_formatter(NullFormatter())
     ax.set_xlim(lo, hi)
@@ -196,7 +213,7 @@ def _scatter(ax, df: pd.DataFrame, xcol: str, ycol: str, label_extra: str = "") 
         h = ax.scatter(
             sub[xcol],
             sub[ycol],
-            s=16 if dense else 34,
+            s=16 if dense else 80 if marker == "*" else 34,
             marker=marker,
             color=colour,
             alpha=0.55 if dense else 0.95,
@@ -209,15 +226,22 @@ def _scatter(ax, df: pd.DataFrame, xcol: str, ycol: str, label_extra: str = "") 
     return handles
 
 
-def _finish(ax, title: str, xlabel: str, ylabel: str, handles: list, loc="upper left") -> None:
+def _finish(ax, title: str, xlabel: str, ylabel: str, handles: list) -> None:
+    """Titles, and the legend below the axes: inside, it would hide points."""
     ax.set_title(title, fontsize=10, color=TEXT, loc="left")
     ax.set_xlabel(xlabel, fontsize=9, color=TEXT_2)
     ax.set_ylabel(ylabel, fontsize=9, color=TEXT_2)
     if len(handles) >= 2:
         leg = ax.legend(
-            handles=handles, fontsize=6.5, loc=loc, frameon=True, framealpha=0.92, borderpad=0.4
+            handles=handles,
+            fontsize=6.5,
+            loc="upper center",
+            bbox_to_anchor=(0.5, -0.13),
+            ncol=2,
+            frameon=False,
+            handletextpad=0.3,
+            columnspacing=1.0,
         )
-        leg.get_frame().set_edgecolor(GRID)
         for t in leg.get_texts():
             t.set_color(TEXT)
 
@@ -247,7 +271,7 @@ def panel_knockdown(ax, df: pd.DataFrame) -> None:
     ax.text(
         0.98,
         0.03,
-        "pristine: same-coupon (Hasebe, Körbelin)\nor NCAMP unnotched (NCAMP, L&S)",
+        "pristine: measured on the same coupons or\nlaminate, or NCAMP unnotched",
         transform=ax.transAxes,
         ha="right",
         va="bottom",
@@ -332,7 +356,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--out", type=Path, default=Path("docs/validation_plots"))
     ap.add_argument("--cache", type=Path, default=None)
-    ap.add_argument("--fe3d", action="store_true", help="also run fe3d (about 15 min)")
+    ap.add_argument("--fe3d", action="store_true", help="also run fe3d (about 30 min)")
     args = ap.parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
     plt.rcParams.update({"figure.facecolor": SURFACE, "axes.facecolor": SURFACE})
@@ -341,15 +365,12 @@ def main(argv: list[str] | None = None) -> int:
     frames = [emp]
     fe = None
     if args.fe3d:
+        # Portanova's 48-ply tension coupons are 1% over the default cap.
+        os.environ.setdefault("BVIDFE_FE3D_MAX_DOF", "160000")
         fe = run_tier(
             "fe3d",
             args.cache,
-            [
-                "ncamp_as4_8552_cai",
-                "lovejoy_scotti_im7_8552_cai",
-                "gonzalez_as4_8552_cai",
-                "korbelin_m21_t800s_tai",
-            ],
+            list(FE3D_DATASETS),
         )
         frames.append(fe)
     un = ncamp_unnotched()
@@ -367,7 +388,7 @@ def main(argv: list[str] | None = None) -> int:
         panels.insert(1, ("strength_fe3d", lambda ax: panel_strength(ax, fe, "fe3d (5 mm mesh)")))
 
     for key, draw in panels:
-        fig, ax = plt.subplots(figsize=(5.2, 5.2), dpi=150)
+        fig, ax = plt.subplots(figsize=(5.2, 6.1), dpi=150)
         draw(ax)
         fig.tight_layout()
         fig.savefig(args.out / f"{key}.png")
@@ -375,7 +396,7 @@ def main(argv: list[str] | None = None) -> int:
 
     ncols = 3
     nrows = int(np.ceil(len(panels) / ncols))
-    fig, axes = plt.subplots(nrows, ncols, figsize=(5.0 * ncols, 5.0 * nrows), dpi=150)
+    fig, axes = plt.subplots(nrows, ncols, figsize=(5.0 * ncols, 5.4 * nrows), dpi=150)
     for ax in axes.flat[len(panels) :]:
         ax.set_visible(False)
     for ax, (_, draw) in zip(axes.flat, panels):

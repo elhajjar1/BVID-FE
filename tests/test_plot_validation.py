@@ -74,3 +74,25 @@ def test_main_writes_every_panel(pv, tmp_path, monkeypatch):
         "empirical_korbelin_m21_t800s_tai.csv",
         "empirical_ncamp_as4_8552_cai.csv",
     ]
+
+
+def test_every_measured_dataset_has_its_own_style(pv):
+    names = {p.stem for p in pv.v._select_datasets(None, kind="measured")}
+    assert set(pv.STYLE) == names  # none is left out of the plots
+    looks = [(colour, marker) for _, colour, marker in pv.STYLE.values()]
+    assert len(set(looks)) == len(looks)
+    assert set(pv.FE3D_DATASETS) < names
+
+
+@pytest.mark.filterwarnings("ignore:Target DPA")  # 85 J fills the window
+def test_the_legend_covers_no_point(pv):
+    """Inside the axes it hid the worst predictions (the TAI ones)."""
+    import matplotlib.pyplot as plt
+
+    df = pv.run_tier("empirical", None, ["portanova_as4_3501_6_tai", "korbelin_m21_t800s_tai"])
+    fig, ax = plt.subplots(figsize=(5.2, 6.1), dpi=150)
+    pv.panel_strength(ax, df, "x")
+    fig.canvas.draw()
+    legend = ax.get_legend().get_window_extent()
+    assert legend.y1 < ax.get_window_extent().y0
+    plt.close(fig)

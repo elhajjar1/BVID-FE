@@ -348,8 +348,8 @@ def _assert_inside_caveat_band(boxes):
 
 
 def test_one_caveat_keeps_the_full_type():
-    texts, boxes, sizes = _drawn_caveats(["TAI: not validated (one measured condition)"])
-    assert texts == ["TAI: not validated (one measured condition)"]
+    texts, boxes, sizes = _drawn_caveats(["TAI: over-predicted against test data"])
+    assert texts == ["TAI: over-predicted against test data"]
     assert sizes == [pytest.approx(fr.pt(18))]
     _assert_inside_caveat_band(boxes)
 
@@ -359,7 +359,7 @@ def test_the_longest_scene_caveats_fit_one_row():
     it is set smaller, but stays on one row at 13 px or more."""
     notes = [
         "Biaxial load σy/σx = -0.5: experimental, not validated",
-        "TAI: not validated (one measured condition)",
+        "TAI: over-predicted against test data",
         "fe3d: qualitative; linear elastic to first-ply failure, no progressive damage",
     ]
     texts, boxes, sizes = _drawn_caveats(notes)

@@ -60,7 +60,8 @@ def test_datasets_and_their_errors_are_the_validation_run_s(av, tl):
     # The rounded MAEs of validation/README.md.
     maes = {d.name: round(d.mae, 1) for d in tl.datasets}
     assert maes["ncamp_as4_8552_cai"] == 1.5 and maes["hasebe_t800s_3900_2b_cai"] == 21.5
-    assert tl.n_coupons == 382
+    assert maes["portanova_as4_3501_6_tai"] == 92.4
+    assert tl.n_coupons == 424
 
 
 def test_datasets_fill_in_one_by_one(tl):
@@ -85,7 +86,7 @@ def test_final_frame_numbers(tl):
     fig = fr.new_figure()
     tl.draw(fig, 1.0)
     texts = _texts(fig)
-    assert "382 of 382 coupons" in texts
+    assert "424 of 424 cases" in texts
     for d in tl.datasets:
         assert f"{d.mae:.1f}%" in texts
         if d.mae_fe3d is not None:

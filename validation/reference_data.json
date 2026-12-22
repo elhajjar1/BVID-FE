@@ -36,6 +36,48 @@
       "gated": false
     },
     {
+      "name": "sun_hallett_im7_8552_cai",
+      "reference": "Sun & Hallett 2017, Int J Impact Eng 109, 178-195, and 2018, Compos Part A 104, 41-59 (accepted manuscripts), Figs. 2, 3, 7",
+      "target_mae_pct": 15,
+      "measured": true,
+      "gated": false
+    },
+    {
+      "name": "rhead_as4_8552_cai",
+      "reference": "Rhead, Butler & Baker 2011, Appl Compos Mater 18, 85-100 (author manuscript), Tables 1 and 4",
+      "target_mae_pct": 15,
+      "measured": true,
+      "gated": false
+    },
+    {
+      "name": "poe_as4_3501_6_cai",
+      "reference": "Poe et al. 1991, NTRS 19930021659, Table I",
+      "target_mae_pct": 15,
+      "measured": true,
+      "gated": false
+    },
+    {
+      "name": "demuts_as4_3501_6_cai",
+      "reference": "Demuts, Sandhu & Daniels 1992, NTRS 19950022064, Table I",
+      "target_mae_pct": 15,
+      "measured": true,
+      "gated": false
+    },
+    {
+      "name": "portanova_as4_3501_6_cai",
+      "reference": "Portanova 1995, NASA CR-198265, NTRS 19960012496, Tables 3, 4, A1 and A3",
+      "target_mae_pct": 15,
+      "measured": true,
+      "gated": false
+    },
+    {
+      "name": "portanova_as4_3501_6_tai",
+      "reference": "Portanova 1995, NASA CR-198265, NTRS 19960012496, Tables 3, 4 and A1-A3",
+      "target_mae_pct": 15,
+      "measured": true,
+      "gated": false
+    },
+    {
       "name": "synthetic_selfcheck",
       "reference": "generated from the empirical tier",
       "target_mae_pct": 1,

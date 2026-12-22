@@ -12,6 +12,12 @@ composite-after-impact test data.
 | `hasebe_t800s_3900_2b_cai` (not gated) | T800S/3900-2B | CAI | 343 | 15% | 21.5% | 21.5% | Areas in-sample (T800S `olsson_alpha`, impactor shape and diameter factors); strengths not fitted |
 | `korbelin_m21_t800s_tai` (not gated) | M21/T800S (T800S/3900-2B card) | TAI | 5 | 15% | 3.5% | 3.5% | In-sample for `tai_notch_fraction` (the only TAI fit) |
 | `gonzalez_as4_8552_cai` (reported, not gated) | AS4/8552 | CAI | 19 | 15% | 14.3% | 14.3% | Out of sample: nothing is fitted to it |
+| `sun_hallett_im7_8552_cai` (not gated) | IM7/8552 | CAI | 12 | 15% | 11.9% | 11.9% | Out of sample |
+| `rhead_as4_8552_cai` (not gated) | AS4/8552 | CAI | 4 | 15% | 9.5% | 9.5% | Out of sample |
+| `poe_as4_3501_6_cai` (not gated) | AS4/3501-6 | CAI | 7 | 15% | 27.9% | 27.9% | Out of sample |
+| `demuts_as4_3501_6_cai` (not gated) | AS4/3501-6 | CAI | 3 means | 15% | 35.1% | 35.1% | Out of sample |
+| `portanova_as4_3501_6_cai` (not gated) | AS4/3501-6 | CAI | 4 means | 15% | 3.6% | 3.6% | Out of sample |
+| `portanova_as4_3501_6_tai` (not gated) | AS4/3501-6 | TAI | 12 means | 15% | 92.4% | 92.4% | Out of sample |
 | `synthetic_selfcheck` | IM7/8552 | CAI + TAI | 12 | 1% | 0.0% (by construction) | 0.0% (not gated) | Tautological (empirical-tier output) |
 
 These are the MAEs `validate_bvid_public.py` prints (rounded). Three
@@ -44,12 +50,13 @@ things the gate does not show:
   clamped-ellipse sublaminate of #132 the growth stresses were 205–206,
   182 and 227–228 MPa, and growth governed 256 Hasebe coupons: 25.6%
   against 23.0%, 17.2% on the other 87.)
-- **TAI is not validated.** The only measured tension data are one
-  impact condition (`korbelin_m21_t800s_tai`, five coupons), and
-  `tai_notch_fraction` is fitted to it; nothing out of sample tests the
-  closed-form TAI model. fe3d scores 3.6% there (`--tier=fe3d`, not run
-  in CI), also partly in-sample: its fibre-damage hole is the closed-form
-  one.
+- **TAI fails its only out-of-sample test.** `tai_notch_fraction` is
+  fitted to one impact condition (`korbelin_m21_t800s_tai`, five coupons),
+  and `portanova_as4_3501_6_tai` (three damage levels, four thicknesses) is
+  over-predicted by 13–30% at barely visible damage and by 80–185% above it
+  (issue #229). fe3d scores 3.6% on the first (`--tier=fe3d`, not run
+  in CI), also partly in-sample, and 75.3% on the second: its fibre-damage
+  hole is the closed-form one.
 
 The Lovejoy & Scotti strength MAE also rests on a cancellation between
 the knockdown and the pristine strength. Against the measured pristine
@@ -284,10 +291,37 @@ fe3d at 5 mm on NCAMP #0 is linear in the factor: 175.3, 177.9 and
 - **NCAMP's other six coupons** (same lab and laminate, out of sample for
   fe3d): 1.6% MAE at 0.21, against 22.7% at 0.13.
 
-Lovejoy & Scotti is the only IM7/8552 CAI source, so for IM7/8552 the
-material and the lab are confounded. A second IM7/8552 CAI dataset would
-settle which of the two the factor follows. fe3d strengths remain
-qualitative: each material rests on one or two coupons from one lab.
+**The IM7/8552 value does not carry over to a second laboratory** (issue
+#235). Lovejoy & Scotti was the only IM7/8552 CAI source when the factor was
+fitted, so the material and the lab were confounded. Sun & Hallett's twelve
+IM7/8552 coupons (`sun_hallett_im7_8552_cai`, 4 mm, 6–20 J; fe3d at 5 mm
+with the predicted damage) want the AS4/8552 value:
+
+| Laminate | E (J) | C-scan / predicted (mm²) | Measured (MPa) | fe3d at 0.13 | fe3d at 0.21 | f\* |
+|---|---|---|---|---|---|---|
+| unblocked | 10 | 1,187 / 624 | 282.8 | 235.0 (−16.9%) | 275.8 (−2.5%) | 0.224 |
+| unblocked | 12 | 1,533 / 837 | 270.1 | 219.6 (−18.7%) | 263.1 (−2.6%) | 0.223 |
+| unblocked | 14 | 1,673 / 1,051 | 258.8 | 209.4 (−19.1%) | 250.6 (−3.2%) | 0.226 |
+| unblocked | 16 | 1,709 / 1,264 | 254.2 | 190.3 (−25.2%) | 234.3 (−7.8%) | 0.246 |
+| unblocked | 18 | 2,054 / 1,477 | 234.2 | 180.7 (−22.9%) | 227.5 (−2.9%) | 0.221 |
+| unblocked | 20 | 2,153 / 1,691 | 220.4 | 179.2 (−18.7%) | 227.2 (+3.1%) | 0.199 |
+| paired plies | 6 | 814 / 194 | 311.1 | 273.8 (−12.0%) | 313.3 (+0.7%) | 0.206 |
+| paired plies | 8 | 904 / 407 | 283.9 | 254.1 (−10.5%) | 292.8 (+3.1%) | 0.192 |
+| paired plies | 10 | 1,242 / 621 | 265.8 | 249.6 (−6.1%) | 290.0 (+9.1%) | 0.162 |
+| paired plies | 12 | 1,350 / 834 | 252.3 | 237.0 (−6.0%) | 280.8 (+11.3%) | 0.158 |
+| paired plies | 14 | 1,345 / 1,047 | 231.3 | 212.0 (−8.4%) | 255.4 (+10.4%) | 0.166 |
+| paired plies | 16 | 2,760 / 1,261 | 185.0 | 202.9 (+9.7%) | 246.9 (+33.5%) | 0.097 |
+
+- **Unblocked laminate:** MAE 20.2% at 0.13, 3.7% at 0.21. f\*, the factor
+  that matches a coupon, is 0.199–0.246, as on NCAMP and Girona.
+- **Paired plies:** 8.8% at 0.13, 11.4% at 0.21. The predicted damage area is
+  half the measured one, so these mix two errors.
+- **All twelve:** 14.5% at 0.13, 7.5% at 0.21.
+
+So the factor does not follow the material: Lovejoy & Scotti's coupons are
+the odd ones out, and nothing tested so far explains why. IM7/8552 keeps
+0.13 until that is settled. fe3d strengths remain qualitative: each value
+rests on one or two coupons from one lab.
 
 **The Girona AS4/8552 energy series** (`gonzalez_as4_8552_cai`; not run in
 CI):
@@ -546,9 +580,9 @@ cross-dataset:
 - `k_s` fitted on NCAMP alone (4.8) predicts Lovejoy & Scotti at 8.8% MAE.
 - `k_s` fitted on Lovejoy & Scotti alone (5.2) predicts NCAMP at 5.0%.
 
-Expect errors of about 5–9% on a new material or layup tested to ASTM
-D7136/D7137, and more on a matrix other than 8552: both datasets share
-it. `olsson_alpha` was fitted on Lovejoy & Scotti's areas, so only the
+That is the best case for a new material or layup tested to ASTM
+D7136/D7137: the [sets added since](#out-of-sample-sets-added-in-december-2026)
+score 4–35%, and both of these datasets share the 8552 matrix. `olsson_alpha` was fitted on Lovejoy & Scotti's areas, so only the
 NCAMP damage area is out of sample, and NCAMP reports no area to check
 it against.
 
@@ -710,13 +744,16 @@ too and failed as if its fibres were cut: 0.335 (MAE 62.2%). See
 `docs/physics_models.md`, *Limitations*.
 
 Other TAI sources looked at and not used: NASA TP-2981 (Nettles 1990)
-tests eight-ply coupons punctured over a 10.3 mm hole with a 4.2 mm tup,
-reports its results only as plots and uses no preset material; Lovejoy &
+tests eight-ply coupons over a 10.3 mm hole with a 4.2 mm tup, a puncture
+test, and reports its results only as plots (one of its
+materials is AS4/3501, [0/90]2s: no loss of strength up to 0.8 J, a quarter
+lost from 1.5 J, where fibres break); Lovejoy &
 Scotti 2019 has no TAI tests; Kötter's 2021 TUHH thesis has fatigue after
 impact at one energy only; Itakura et al. 2022 (JSME) is gas-gun
 penetration; Poe's NASA reports cover thick filament-wound rocket motor cases;
-Körbelin's 2022 TUHH thesis ("Damage tolerance of high-performance
-composites", Band 41) was not located online.
+Körbelin's 2022 TUHH thesis
+([hdl.handle.net/11420/12183](https://hdl.handle.net/11420/12183)) has no
+TAI test at another energy, layup or thickness.
 
 **`gonzalez_as4_8552_cai`** is measured data, reported but not gated
 (`"gate": false`) until the maintainer decides: E.V. González's PhD
@@ -875,6 +912,118 @@ exercises the harness end-to-end and gates regressions in the empirical
 pipeline. Regenerate it when the empirical tier changes on purpose; there
 is no generator script, so rerun each case through the empirical tier and
 write the predicted residual strength into `measured_strength_MPa`.
+
+### Out-of-sample sets added in December 2026
+
+Six sets, 42 cases from five sources, that nothing is fitted to. Every value
+was read from the source's own tables, or from its figures where said, and
+checked against them. None is gated. Four of them, from three sources, are
+the first data on the AS4/3501-6 card.
+
+| Dataset | What it tests | MAE (bias) |
+|---|---|---|
+| `sun_hallett_im7_8552_cai` | A second IM7/8552 laboratory; ply blocking | 11.9% (+11.7%) |
+| `rhead_as4_8552_cai` | A third AS4/8552 laboratory; stacking sequence | 9.5% (−2.5%) |
+| `poe_as4_3501_6_cai` | Onset energy; 7 mm laminate, 6.8–61 J | 27.9% (+27.9%) |
+| `demuts_as4_3501_6_cai` | Thickness, 6–13 mm, 124–136 J | 35.1% (−35.1%) |
+| `portanova_as4_3501_6_cai` | 4.6 and 6.8 mm, barely visible and visible damage | 3.6% (+0.2%) |
+| `portanova_as4_3501_6_tai` | TAI against energy and thickness | 92.4% (+92.4%) |
+
+The two closed-form tiers are identical on all of them. What they show:
+
+- **Quasi-isotropic laminates without blocked plies are predicted within
+  4–17% on average above the onset**: 3.7% on Sun & Hallett's
+  sublaminate-scaled laminate, 3.6% on Portanova's, 12% on Rhead's control,
+  17% on Poe's six coupons above the onset.
+- **The model does not follow the stacking order.** Rhead's three laminates
+  hold the same plies and were struck at the same 8 J. Their measured
+  strengths run from 244 to 349 MPa, the predicted ones only from 269 to
+  273 MPa: 12% too strong on the control, 22% too weak with ±45° plies
+  outermost, within 2% with 90° plies outermost.
+- **Sun & Hallett's laminate with plies in pairs is predicted 20% too
+  strong**, and its damage area is about half the measured one (two thirds
+  on their unblocked laminate), as on González's clustered laminates.
+- **Portanova's CAI strengths agree better than the knockdowns**: against
+  the report's undamaged strength the knockdowns are 22–32% too low. That
+  strength (361 MPa, derived from printed percentages) is low for the
+  laminate, where the card gives 501 MPa, and its coupon is not described.
+- **Near the onset the model can miss the damage altogether** (issue
+  #232): Poe's 6.78 J coupon lost half its strength, and the predicted
+  onset is 6.85 J.
+- **Demuts' thick laminates with visible damage are predicted too weak**, by
+  27% at 48 plies to 48% at 96, as on González's 48-ply coupons.
+- **TAI fails** (issue #229): 13–30% too strong at barely visible damage,
+  80–185% at a 1 to 2.5 mm dent. The predicted area is right at the first
+  level (82–87% of the measured one) and CAI on the same plates is within
+  1%, so the fault is in the TAI model: its hole is a fixed 5% of the damage
+  width, and these data need 8–18% at barely visible damage and over 30%
+  above it.
+- **fe3d is too weak in compression on all three sets it was run on, and as
+  wrong in tension** (5 mm mesh): MAE 14.5% (bias −12.9%) on Sun & Hallett's coupons, 20.1%
+  (−20.1%) on Rhead's, 19.7% (−19.7%) on Portanova's CAI cases and 75.3%
+  (+75.3%) on their TAI cases. Its damage-zone factor does not carry over
+  from Lovejoy & Scotti to a second IM7/8552 laboratory (issue #235, and
+  [One factor per material](#fe3d-damage-zone-factor)). Poe's and Demuts'
+  coupons are over the mesh cap.
+
+**`sun_hallett_im7_8552_cai`**: X.C. Sun & S.R. Hallett, *Int J Impact Eng*
+109 (2017) 178–195 and *Composites Part A* 104 (2018) 41–59 (Bristol,
+accepted manuscripts). IM7/8552, 32 plies of 0.125 mm, plies blocked in
+pairs [45₂/0₂/90₂/−45₂]2s ("Ps", 6–16 J) or not [45/0/90/−45]4s ("Ss",
+10–20 J), 150 × 100 mm on the ASTM D7136 window, 16 mm tup, 6.35 kg. The
+strengths are read from two figures that agree within 0.7 MPa. The CAI
+paper does not print each coupon's energy: it follows from matching the
+damage area to the impact paper, which prints it per energy (8 of 12) or
+plots the diameter (4 of 12). The tup shape (hemispherical) is assumed.
+
+**`rhead_as4_8552_cai`**: A.T. Rhead, R. Butler & N. Baker, *Appl Compos
+Mater* 18 (2011) 85–100 (Bath, author manuscript), Tables 1 and 4: four
+single coupons of three 32-ply laminates at 8 J, strengths and thicknesses
+printed. The impactor mass (5.5 kg) is assumed; the damage is given only as
+an enclosing circle, so no area is entered. The text swaps the loads of the
+two 90-outer replicates against the table.
+
+**`poe_as4_3501_6_cai`**: C.C. Poe et al., First NASA ACT Conference, 1991
+(NTRS 19930021659), Table I: [45/0/−45/90]6s, 7.0 mm, struck by 4.63 kg on a
+clamped 127 × 127 mm opening, seven coupons, each with its peak force, C-scan
+area and strength. The report's static-indentation coupons of the same
+laminate bracket the first delamination at 7.1–7.5 kN; the model's threshold
+load is 13.4 kN (10.0 kN with NASA's `G_IIc`, issue #231).
+
+**`demuts_as4_3501_6_cai`**: E. Demuts, R.S. Sandhu & J.A. Daniels (Wright
+Laboratory), Ninth DoD/NASA/FAA Conference, 1992 (NTRS 19950022064), Table
+I: means of 5 to 8 coupons of 48-, 74- and 96-ply laminates of about
+12.5/75/12.5, scored on knockdown with the undamaged strength of the same
+coupon and fixture. The impactor mass (from energy and velocity), the ply
+thickness (from the 9-ply laminate) and the stress (from N per ply) are
+derived. The 9- and 26-ply laminates are left out: their undamaged coupons
+buckle.
+
+**`portanova_as4_3501_6_tai`** and **`portanova_as4_3501_6_cai`**: M.A.
+Portanova, NASA CR-198265, 1995 (NTRS 19960012496), Tables 3, 4 and A1–A3,
+the unstitched uniweave laminates [45/0/−45/90]ns of 16 to 48 plies at three
+damage levels (nominal dents of 0.13, 1.0 and 2.5 mm). Each case is the mean
+of two coupons. The material is AS4 with a light glass fill yarn, resin
+transfer moulded with 3501-6, not prepreg tape. The undamaged tension
+strength is not printed: the printed percentages give 122.4 ksi (844 MPa) in
+all twelve cases, and the TAI cases are scored on knockdown with it. The
+tension coupon's width (4 in) is assumed. The 16- and 24-ply CAI coupons are
+left out, because the report calls their strengths suspect (buckling).
+
+**Looked at and not added**, from the same search:
+- *Usable, with a stand-in card or a conflict to settle first:* Symons
+  (Oxford thesis, 1998, Table 5.4), TAI of T300/914 at four energies, over-
+  predicted by 68% at a 0.09 mm dent and by 199–333% above it; Falcó et al.,
+  *Compos Struct* 287 (2022) 115278, AS4/8552, 19 CAI coupons plotted, one
+  laminate of which differs by about 20% from another paper of the same
+  campaign, and which prints C-scan areas (Fig. 5) typically 1.6 times those
+  it plots (Fig. 6); Komus (Manitoba thesis, 2011), CAI of an unnamed T800/epoxy;
+  Körbelin's thesis (TUHH, 2022), CAI of M21/T800S at 8–21 J.
+- *Withdrawn:* NCAMP's 2008 IM7/8552 CAI values. The impact carriage braked,
+  which gave too little damage (CAM-RP-2013-020; removed in CAM-RP-2009-015
+  Rev B). Older copies still quote them.
+- *Too weak:* DOT/FAA/AR-01/24 (AS4/3501-6): coupons that fail by gross
+  buckling, no replicate count, two undamaged strengths that disagree.
 
 ### Dent depth
 
@@ -1189,7 +1338,7 @@ dataset.
 
 ```bash
 python validation/plot_validation.py          # closed-form panels, about 30 s
-python validation/plot_validation.py --fe3d   # also fe3d residual strength, about 25 min
+python validation/plot_validation.py --fe3d   # also fe3d residual strength, about 30 min
 ```
 
 The script plots each model output against its measured value, one point
@@ -1205,19 +1354,20 @@ The figures and a CSV of every point go to `docs/validation_plots/`, and
 cannot be drawn on the logarithmic damage-area and dent panels, so those
 coupons are left off them. That is 17 of Hasebe et al.'s 343 coupons for
 the area (14 with no measured C-scan area, 3 with none predicted) and 38
-for the dent (35 with no measured dent, 3 with none predicted).
+for the dent (35 with no measured dent, 3 with none predicted), and Poe et
+al.'s coupon at 6.78 J, which is predicted undamaged, for the area.
 
 ![Predicted against measured](../docs/validation_plots/validation_overview.png)
 
 ### Animation for talks
 
 ```bash
-python validation/animate_validation.py               # validation.mp4, 1920 x 1080, 12 s
+python validation/animate_validation.py               # validation.mp4, 1920 x 1080, 14 s
 python validation/animate_validation.py --preview     # three stills
 ```
 
 The clip draws the residual-strength panel above one dataset at a time.
-A table beside it fills in with each dataset's coupon count and MAE, and
+A table beside it fills in with each dataset's number of cases and MAE, and
 the fe3d points come last. It reads the CSV that `plot_validation.py`
 writes, so its numbers are those above. Every frame carries the
 citation of BVID-FE. A preview is on the

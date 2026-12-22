@@ -1641,12 +1641,13 @@ rows equal the runs one by one with four solves for five ratios.
   `src/bvidfe/core/material.py`; IM7/8552 cites NCAMP for Xt only and
   calls the rest generic values. AS4/3501-6, T700/2510 and T800/epoxy
   have no cited source.
-- Validation covers CAI, apart from one TAI condition, and fe3d is not
-  run on the measured datasets in CI. Its AS4/8552 damage-zone factor is
+- Validation covers CAI, and TAI on two materials (M21/T800S at one
+  condition, and AS4/3501-6), and fe3d is not run on the measured datasets
+  in CI. Its AS4/8552 damage-zone factor is
   fitted to the first NCAMP coupon (177.9 against the measured
   177.7 MPa) and predicts the Girona AS4/8552 coupons out of sample at
   6.0% MAE with their C-scan areas, `validation/README.md`. On
-  the measured TAI dataset it is 3.6% off, partly in-sample; see the
+  the TAI dataset it is partly fitted to it is 3.6% off; see the
   fe3d TAI item below.
 - **The buckled film has no contact with the substrate.** Many governing
   films buckle with a lobe into it, and contact would raise their growth
@@ -1667,13 +1668,16 @@ rows equal the runs one by one with four solves for five ratios.
   when every ply has cracked under biaxial tension (equibiaxial QI8:
   580.8 MPa against about 1,120 MPa for the fibres). See
   [Biaxial loading](#biaxial-loading).
-- **The TAI model is not validated.** Its one constant,
+- **The TAI model over-predicts, on the unsafe side** (issue #229). On
+  the only data at several energies and thicknesses (Portanova 1995,
+  AS4/3501-6, `portanova_as4_3501_6_tai`) it is 13–30% too strong at barely
+  visible damage and 80–185% above it. Its one constant,
   `tai_notch_fraction` (0.05), is fitted in-sample to a single measured
   condition: five M21/T800S quasi-isotropic coupons at 25 J (Körbelin et
   al. 2020), run with the T800S/3900-2B card, whose footprint fills the
-  impact window. Nothing tests its energy, layup or thickness
-  dependence, or the cross-ply result that a higher `K_T∞` keeps more
-  strength. The hole stands for fibre damage that BVID-FE does not
+  impact window. Portanova's coupons need 8–18% of the
+  footprint width at barely visible damage and over 30% above it. Nothing
+  tests the cross-ply result that a higher `K_T∞` keeps more strength. The hole stands for fibre damage that BVID-FE does not
   predict: a fixed fraction of the footprint width cannot follow the
   fibre failure that impacts at elevated temperature, sharper impactors
   or energies near penetration cause (Körbelin et al.'s coupons impacted
@@ -1710,15 +1714,19 @@ rows equal the runs one by one with four solves for five ratios.
     19 with the predicted damage at 11.5% (23.1%).
   - **IM7/8552 and the default, 0.13:** it puts the first Lovejoy & Scotti
     quasi-isotropic coupon 4.2% high and their first 40-ply hard laminate
-    4.5% low (7.3% MAE over all eight coupons). Lovejoy & Scotti is the
-    only IM7/8552 source, so material and lab are confounded.
+    4.5% low (7.3% MAE over all eight coupons). It does not carry
+    over to a second IM7/8552 laboratory: Sun & Hallett's unblocked
+    coupons are 20% too weak on average at 0.13, with an MAE of 3.7% at
+    0.21 (issue #235).
+    So the factor does not follow the material, and the value stands only
+    for want of a better rule.
   - **The other presets** take the default, uncalibrated.
   - **Why one per material:** a single factor fitted the three
     calibration coupons only to a mean error of 10.7% (0.13: NCAMP 23.4%
     low; 0.11 / 0.15 / 0.17 give 15.6% / 11.3% / 14.5%). NCAMP wants 0.21
     and Lovejoy & Scotti 0.12 (quasi-isotropic) and 0.14 (hard). Girona's energy series rules out a
     severity law (energy per thickness, dent) strong enough to reconcile
-    them, so the factor follows the material, or the lab.
+    them, so the factor was made a material constant.
   - **What governs:** first-ply failure, on all three coupons at these
     factors. The hard laminate's delamination growth stress is
     270.9 MPa, against 225.2 MPa for first-ply failure at 0.13.
@@ -1799,8 +1807,8 @@ rows equal the runs one by one with four solves for five ratios.
     0.898 / 0.864 at 5 mm, 0.852 / 0.737 at 2.5 mm; ×0.30: 0.907 / 0.882
     and 0.881 / 0.807). As a notch on the elements under it, where the
     resolved field is smooth, it converges (see the mesh item below). On
-    the one measured TAI dataset (`korbelin_m21_t800s_tai`, M21/T800S at
-    25 J) fe3d gives 0.868 against the measured 0.889, an MAE of 3.6%
+    `korbelin_m21_t800s_tai` (M21/T800S at 25 J) fe3d gives 0.868 against
+    the measured 0.889, an MAE of 3.6%
     (closed-form tiers 3.5%; 0.965 and 9.0% with the zone only, 0.335
     and 62.2% with the zone cut in tension). This is partly in-sample:
     the hole size uses `tai_notch_fraction`, fitted to the same coupons,
@@ -1933,7 +1941,7 @@ rows equal the runs one by one with four solves for five ratios.
 - `fe3d` CAI ignores whole-panel buckling (CAI fixtures carry anti-buckling
   guides). A slender panel without guides can buckle well below the
   reported residual.
-- **Calibration range.** `soutis_k_s` and the default `olsson_alpha` are calibrated on two CAI datasets (AS4/8552 and IM7/8552, 24- to 40-ply laminates impacted at 30–68 J): `soutis_k_s` on their strengths, `olsson_alpha` on Lovejoy & Scotti's C-scan areas. The predicted damage area is within 14% of every Lovejoy & Scotti C-scan (in-sample) and at a median 1.03× of Hasebe et al.'s, but on Hasebe et al.'s coupons the knockdown still misses the effect of layup. The AS4/3501-6, T700/2510 and T800/epoxy presets have no measured residual-strength comparison; candidate datasets are listed in [`validation/README.md`](https://github.com/elhajjar1/BVID-FE/blob/main/validation/README.md).
+- **Calibration range.** `soutis_k_s` and the default `olsson_alpha` are calibrated on two CAI datasets (AS4/8552 and IM7/8552, 24- to 40-ply laminates impacted at 30–68 J): `soutis_k_s` on their strengths, `olsson_alpha` on Lovejoy & Scotti's C-scan areas. The predicted damage area is within 14% of every Lovejoy & Scotti C-scan (in-sample) and at a median 1.03× of Hasebe et al.'s, but on Hasebe et al.'s coupons the knockdown still misses the effect of layup. The sets nothing is fitted to (Sun & Hallett, Rhead et al., Poe et al., Demuts et al., Portanova) score 4–17% on quasi-isotropic coupons of ASTM size or larger above the damage onset, and 20–50% on blocked plies and on 6–13 mm laminates. The AS4/3501-6 preset is uncalibrated and its toughness is 2–3 times NASA's measured values (issue #231); T700/2510 and T800/epoxy have no measured residual-strength comparison. Sources and candidate datasets are in [`validation/README.md`](https://github.com/elhajjar1/BVID-FE/blob/main/validation/README.md).
 - **The onset energy uses a single-term large-deflection plate law**, `P = k_b w + k_m w³`: one assumed mode per edge condition, the membrane coefficient for a central impact used at every impact point, and edges free to slide in-plane on a simply supported panel (held on a clamped one). It is 0.8 J on an 8-ply, 3.3 J on a 16-ply and 5.7 J on a 24-ply 150 × 100 mm IM7/8552 panel, and 1.2 J on an 8-ply 300 × 200 mm one (29 J with the linear plate). The threshold load is checked against measured threshold loads only on 4–6 mm quasi-isotropic laminates, and no measured onset energy is checked (see [Impact-to-damage mapping](#impact-to-damage-mapping)).
 
 <!-- Damage severity heatmap: moved from README.md (issue #175). -->

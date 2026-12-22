@@ -30,7 +30,8 @@ source of its damage: predicted from an impact, or a C-scan inspection.
 A biaxial analysis (``AnalysisConfig.transverse_stress_ratio`` != 0,
 experimental and not validated, issue #115) is recorded as such: the NCR
 gives the ratio and the sigma_y at failure, and the recommendation carries
-a flag that its knockdown is not validated.
+a flag that its knockdown is not validated. A tension analysis carries one
+that the TAI model over-predicts the measured strength (issue #229).
 """
 
 from __future__ import annotations
@@ -192,6 +193,13 @@ def recommend_disposition(
         flags.append(
             f"{n_delam} delamination(s) modelled — assess sublaminate "
             "stability and growth under spectrum/limit load."
+        )
+    if result_dict.get("config_snapshot", {}).get("loading") == "tension":
+        flags.append(
+            "Tension after impact — NOT CONSERVATIVE: on the only test data at "
+            "several energies (AS4/3501-6) BVID-FE over-predicts the residual "
+            "tension strength by 13–30% at barely visible damage and by 80–185% "
+            "above it. Substantiate this knockdown by test before relying on it."
         )
     if result_dict.get("biaxial_interaction_factor") is not None:
         ratio = result_dict.get("config_snapshot", {}).get("transverse_stress_ratio")

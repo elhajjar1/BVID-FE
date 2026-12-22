@@ -444,5 +444,5 @@ def honesty_notes(cfg: "AnalysisConfig") -> list[str]:
             f"Biaxial load σy/σx = {cfg.transverse_stress_ratio:g}: " "experimental, not validated"
         )
     if cfg.loading == "tension":
-        notes.append("TAI: not validated (one measured condition)")
+        notes.append("TAI: over-predicted against test data")
     return notes

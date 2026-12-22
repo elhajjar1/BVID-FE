@@ -265,7 +265,7 @@ def test_frame_labels_the_caveats_and_scales(ramp):
 @pytest.mark.parametrize(
     "kw, caveat",
     [
-        ({"loading": "tension"}, "TAI: not validated"),
+        ({"loading": "tension"}, "TAI: over-predicted"),
         ({"transverse_stress_ratio": 0.5}, "experimental, not validated"),
     ],
 )
