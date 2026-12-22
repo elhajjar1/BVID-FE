@@ -47,6 +47,7 @@ def test_sweep_keyframes_are_bvid_analysis_outputs(sweep_timeline):
         r = BvidAnalysis(replace(cfg, impact=replace(cfg.impact, energy_J=kf.energy_J))).run()
         assert kf.dpa_mm2 == r.dpa_mm2
         assert kf.dent_mm == r.damage.dent_depth_mm
+        assert kf.dent_basis == r.dent_basis
         assert kf.knockdown == r.knockdown
         assert kf.residual_MPa == r.residual_strength_MPa
         assert kf.pristine_MPa == r.pristine_strength_MPa
@@ -208,6 +209,53 @@ def test_frame_is_1080p_rgba_with_citation(scene, t, request):
     assert frame_credit() in texts
     credit = frame_credit()
     assert "please cite" in credit and "Elhajjar" in credit and "github.com" in credit
+
+
+def test_sweep_says_when_the_dent_is_a_lower_bound(sweep_timeline):
+    """Issue #237: past IM7/8552's dent knee (4.9 J on these 1.2 mm) the
+    depth is a floor, so a dent under 0.30 mm is not shown as below the
+    detectability threshold."""
+    tl = sweep_timeline
+    thr = tl.dent_threshold_mm
+    floors = [k for k in tl.keyframes if k.dent_basis == "lower_bound" and k.dent_mm < thr]
+    below = [k for k in tl.keyframes if k.dent_basis == "matrix"]
+    assert floors and below
+    span = float(tl.energies[-1] - tl.energies[0])
+
+    def texts_at(kf):
+        t0, t1 = tl.schedule.bounds("sweep")
+        # ease_in_out is monotonic: bisect the clip time for this energy.
+        lo, hi = t0, t1
+        for _ in range(40):
+            mid = 0.5 * (lo + hi)
+            lo, hi = (mid, hi) if tl.energy_at(mid) < kf.energy_J else (lo, mid)
+        assert abs(tl.energy_at(hi) - kf.energy_J) < 1e-6 * span
+        return _render(tl, hi)[1]
+
+    kf = floors[0]
+    texts = texts_at(kf)
+    assert "a lower bound: the dent may be visible" in texts
+    assert f"\u2265 {kf.dent_mm:.2f} mm" in texts
+    assert not any("below the" in s and "detectability threshold" in s for s in texts)
+    kf = below[-1]
+    texts = texts_at(kf)
+    assert f"below the {thr:.2f} mm detectability threshold" in texts
+    assert f"{kf.dent_mm:.2f} mm" in texts and "a lower bound: the dent may be visible" not in texts
+
+
+def test_stack_key_marks_a_lower_bound_dent(stack_timeline):
+    tl = stack_timeline  # 20 J on 1.2 mm IM7/8552: severity 14.9
+    assert tl.dent_basis == "lower_bound"
+    _, texts = _render(tl, 1.0)
+    assert "dent depth (a lower bound)" in texts
+    assert f"≥ {tl.damage.dent_depth_mm:.2f} mm" in texts
+    below = damage_stack.build_timeline(small_config(impact=ImpactEvent(energy_J=3.0)))
+    assert below.dent_basis == "matrix"
+    _, texts = _render(below, 1.0)
+    assert "dent depth" in texts and f"{below.damage.dent_depth_mm:.2f} mm" in texts
+    cscan = damage_stack.build_timeline(tl.damage)
+    assert cscan.dent_basis is None
+    assert "dent depth" in _render(cscan, 1.0)[1]
 
 
 def test_sweep_frame_labels(sweep_timeline):

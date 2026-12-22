@@ -49,6 +49,7 @@ Optional (leave as `None` for transverse-isotropic fallback):
 - `S13` — 1-3 plane shear (falls back to `S12`)
 
 Optional calibration fields (`olsson_alpha`, `dent_beta`, `dent_gamma`,
+`dent_knee_severity`, `dent_fibre_coeff_mm`,
 `fiber_break_eta`, `fiber_break_E_threshold`, `soutis_k_s`, `soutis_m`,
 `wn_d0_mm`, `tai_notch_fraction`, `tai_hole_slope_mm`, `tai_energy_threshold`,
 `tai_dent_hole_mm`, `tai_dent_exponent`, `puck_p_nt_plus`, `puck_p_nt_minus`) keep their defaults

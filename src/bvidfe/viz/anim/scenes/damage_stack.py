@@ -86,6 +86,10 @@ class DamageStackTimeline(Timeline):
     config: Optional[AnalysisConfig] = None
     source: str = "impact model"
     schedule: Schedule = INTRO_SCHEDULE
+    #: ``AnalysisResults.dent_basis`` of a dent predicted from an impact
+    #: (``None`` for a supplied damage state): with ``"lower_bound"`` the
+    #: key shows the depth as a floor.
+    dent_basis: Optional[str] = None
 
     @property
     def intro(self) -> bool:
@@ -133,7 +137,9 @@ def build_timeline(
             raise ValueError("layup_deg, ply_thickness_mm and panel come from the config")
         cfg = source
         lam = Laminate(_resolve_material(cfg.material), cfg.layup_deg, cfg.ply_thickness_mm)
-        damage = BvidAnalysis(cfg)._resolve_damage(lam)
+        analysis = BvidAnalysis(cfg)
+        damage = analysis._resolve_damage(lam)
+        dent = analysis._dent_estimate(lam, damage)
         onset = None
         point = shared_centre(damage)
         if cfg.impact is not None:
@@ -151,6 +157,7 @@ def build_timeline(
             config=cfg,
             source="impact model" if cfg.impact is not None else "supplied damage state",
             schedule=schedule,
+            dent_basis=None if dent is None else dent.basis,
         )
     if not isinstance(source, DamageState):
         raise ValueError(
@@ -567,7 +574,10 @@ def _key(fig: Figure, tl: DamageStackTimeline, t: float) -> None:
     fr.text_px(fig, x, 186, "Damage", fr.PANEL_PX, TEXT, weight="bold", ha="left")
     rows = [
         ("damage area", f"{d.projected_damage_area_mm2:,.0f} mm²"),
-        ("dent depth", f"{d.dent_depth_mm:.2f} mm"),
+        (
+            "dent depth (a lower bound)" if tl.dent_basis == "lower_bound" else "dent depth",
+            f"{'≥ ' if tl.dent_basis == 'lower_bound' else ''}{d.dent_depth_mm:.2f} mm",
+        ),
         ("delaminated interfaces", f"{len({e.interface_index for e in d.delaminations})}"),
     ]
     if tl.onset_J is not None:

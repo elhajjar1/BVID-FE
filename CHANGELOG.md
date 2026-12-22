@@ -148,6 +148,27 @@ All notable changes to BVID-FE are documented in this file.
   `tai_dent_hole_mm` and `tai_dent_exponent` (issue #229, see *Fixed*), in
   the `AnalysisConfig` JSON schema too. A slope and a dent coefficient of 0
   give the TAI model of before.
+- `AnalysisResults.dent_basis` (issue #237, see *Fixed*): what the
+  predicted dent rests on. `"none"`, `"matrix"` (below the fibre-failure
+  knee), `"fibre"` (past it, with the material's second regime) or
+  `"lower_bound"` (past it without one: the dent is at least this deep);
+  `None` for a supplied damage state. In `to_dict()`, the results JSON
+  schema, `summary()` and, as a `dent_basis` column after `dent_mm`, every
+  sweep's table. The nonconformance report's JSON carries it too
+  (`engineering_analysis.dent_basis`).
+- `OrthotropicMaterial.dent_knee_severity` and `dent_fibre_coeff_mm`
+  (issue #237), in the `AnalysisConfig` JSON schema too: the impact
+  severity `E / h^1.5` (J/mm^1.5) at which the dent's second regime
+  starts, and its coefficient (mm). Defaults 1.0 and 0; a coefficient of 0
+  gives the dent law of before and marks the dent past the knee as a lower
+  bound.
+- `bvidfe.impact.dent_model.dent_estimate` and `DentEstimate` (depth,
+  basis, severity, whether the `h / 2` cap binds), `impact_severity`, and
+  `bvidfe.impact.mapping.impact_dent_estimate` for an impact event.
+- `validation/dents/falco_as4_8552_dents.json`: 40 measured dents on five
+  AS4/8552 laminates (Falcó et al. 2022, Fig. 2(a)), the data the dent's
+  second regime is fitted to. Not a validation dataset: the paper reports
+  no residual strength.
 - Nonconformance report: the Markdown always gives the load case (CAI or
   TAI), and the Markdown and the JSON (`engineering_analysis.damage_source`)
   say whether the damage was predicted, and from what impact, or comes from
@@ -156,6 +177,23 @@ All notable changes to BVID-FE are documented in this file.
 
 ### Results change
 
+- **Predicted dents rise for AS4/8552 and AS4/3501-6 past their
+  fibre-failure knee** (issue #237, see *Fixed*): past an impact severity
+  `E / h^1.5` of 2.0 and 1.0 J/mm^1.5. No strength changes: no tier uses a
+  predicted dent. Dents of the other presets are unchanged, but past
+  their knee they are now marked as lower bounds. 24 plies of 0.184 mm
+  (4.4 mm) on the 125 x 75 mm window, 12.7 mm impactor:
+
+  | Material | 10 J | 20 J | 30 J | 45 J |
+  |---|---|---|---|---|
+  | AS4/8552, before | 0.12 | 0.21 | 0.28 | 0.36 |
+  | AS4/8552, now | 0.12 | 0.22 | 0.69 | 2.21 (the `h / 2` cap) |
+  | AS4/3501-6, before | 0.10 | 0.20 | 0.27 | 0.36 |
+  | AS4/3501-6, now | 0.11 | 0.56 | 1.62 | 2.21 (the cap) |
+  | IM7/8552 | 0.12 | 0.21 | 0.28 | 0.36, now a lower bound |
+
+  The sweeps' tables gain a `dent_basis` column, and a run past the knee
+  one note.
 - **TAI results fall wherever the impact breaks fibres, in every tier**
   (issue #229, see *Fixed*). CAI does not change. Knockdowns at 5 / 10 /
   20 / 30 J, 150 x 100 mm IM7/8552 panels of 0.152 mm plies:
@@ -317,9 +355,50 @@ All notable changes to BVID-FE are documented in this file.
   `G_b`; the blister clip draws it (#208).
 - Animations, `tier-comparison`: five keyframes are added just above the
   onset, where growth now governs in a range that a 1 J step can miss.
+- **A dent that is only a lower bound is no longer shown as barely
+  visible** (issue #237):
+  - Nonconformance report: such a dent below the detectability threshold
+    gets a *LOWER BOUND* flag, is printed as "at least", and rules out
+    plain Use-As-Is (the recommendation becomes Use-As-Is with
+    substantiation, or Repair).
+  - Animations: `energy-sweep` shows "≥ 0.24 mm" and "a lower bound: the
+    dent may be visible" where it showed "below the 0.30 mm detectability
+    threshold"; `damage-stack` labels the depth a lower bound;
+    `tier-comparison` ends its barely visible band where the dent becomes
+    a lower bound (`TierComparisonTimeline.dent_floor_J`) and says so. A
+    band too narrow for its name is named in the label of its end.
+  - The three previews in `docs/animations/` are re-rendered: their
+    IM7/8552 panels are past the knee over most of the sweep.
 
 ### Fixed
 
+- **Predicted dents were 2.4 to 18 times too shallow once fibres fail
+  under the impactor, so visible damage was reported as barely visible**
+  (issue #237).
+  - The cause: the dent law is fitted to dents below a knee of the impact
+    severity `E / h^1.5`. Past it the peak load stops rising and the dent
+    deepens several-fold within a few joules, which the law did not have.
+  - The fix: a second regime, `+ dent_fibre_coeff_mm (E / h^1.5 -
+    dent_knee_severity)^2` for a hemispherical impactor, fitted to 40
+    dents on five AS4/8552 laminates (Falcó et al. 2022): knee 2.0,
+    coefficient 0.27 mm. Typical error on them 2.7x -> 1.5x; 1.3-1.7x on
+    a laminate left out of the fit.
+  - AS4/3501-6 takes the same coefficient with a knee of 1.0, fitted to
+    the nominal dents of Portanova's panels: 3.6x -> 1.3x.
+  - Over the eight sources of hemispherical dents checked, dents of
+    0.30 mm or more predicted under 0.30 mm: 27 of 47 -> 4 of 47. Dents
+    under 0.30 mm predicted over it: 1 of 249, as before.
+  - **Other materials are not fitted, and say so.** IM7/8552 and
+    T800S/3900-2B have no measured dent past a knee (theirs reach
+    severities of 3.6 on the old law, which fits them), so their dents are
+    unchanged and become lower bounds past 3.65 and 3.6. T700/2510,
+    T800/epoxy and custom cards have no dent data: lower bounds past 1.0,
+    the earliest knee measured. So does a conical or flat-ended impactor
+    on any material.
+  - Not captured: clustered plies dent earlier (González et al.: three
+    dents of 0.5-0.75 mm still predicted under 0.30 mm), a support wider
+    than the 125 x 75 mm window dents less (the note says when), and the
+    impactor diameter and mass are not in the second regime.
 - **TAI was 13-185% too strong against the only tests at several energies
   and thicknesses** (issue #229; Portanova, NASA CR-198265, AS4/3501-6,
   twelve cases), on the unsafe side.
@@ -340,8 +419,8 @@ All notable changes to BVID-FE are documented in this file.
     coupons allow; the other presets take 0.85, an assumption on the
     cautious side that the notes state. Calibrate `tai_energy_threshold`
     before design use.
-  - Not fixed: BVID-FE's predicted dents are too small above about 1 mm
-    (issue #237), so they are not used to size the hole.
+  - Predicted dents were too small above about 1 mm (issue #237, fixed
+    above for two materials), so they are not used to size the hole.
 - fe3d TAI: a fibre-damage hole as wide as the panel (a zero closed-form
   knockdown, from a large fibre-break core or `tai_notch_fraction` = 1, and
   now from a grown hole) divided by zero. It gives zero strength.

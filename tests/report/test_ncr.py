@@ -102,6 +102,46 @@ def test_dent_at_or_above_threshold_is_flagged_visible(dent, flagged) -> None:
     assert rec["recommended_path"] == (SUBSTANTIATE if flagged else UAI)
 
 
+def test_a_lower_bound_dent_is_not_taken_as_barely_visible() -> None:
+    """Issue #237: past the fibre-failure knee of a material with no second
+    dent regime the predicted dent is a floor. Below the threshold it gets
+    its own flag and rules out plain Use-As-Is."""
+    plain = recommend_disposition(_result(kd=0.99, dent=0.2))
+    assert plain["recommended_path"] == UAI
+    assert not any("LOWER BOUND" in f for f in plain["flags"])
+    for basis in ("none", "matrix", "fibre", None):
+        same = recommend_disposition({**_result(kd=0.99, dent=0.2), "dent_basis": basis})
+        assert (same["recommended_path"], same["flags"]) == (UAI, plain["flags"])
+    rec = recommend_disposition({**_result(kd=0.99, dent=0.2), "dent_basis": "lower_bound"})
+    assert rec["recommended_path"] == SUBSTANTIATE
+    (flag,) = [f for f in rec["flags"] if "LOWER BOUND" in f]
+    assert flag.startswith("Residual dent 0.200 mm is a LOWER BOUND")
+    assert "may be visible (≥ 0.300 mm)" in flag and "measure the dent" in flag
+    assert "but with a dent that may be visible" in rec["rationale"]
+    # At or above the threshold it is visible whatever it rests on.
+    over = recommend_disposition({**_result(kd=0.99, dent=0.4), "dent_basis": "lower_bound"})
+    assert any("damage is visible" in f for f in over["flags"])
+    assert not any("LOWER BOUND" in f for f in over["flags"])
+
+
+def test_ncr_prints_a_lower_bound_dent_as_one() -> None:
+    cfg = replace(_cfg(), impact=ImpactEvent(8.0))  # 8 J on 1.2 mm: severity 6.0
+    result = BvidAnalysis(cfg).run().to_dict()
+    assert result["dent_basis"] == "lower_bound"
+    assert result["damage"]["dent_depth_mm"] < BVID_DENT_THRESHOLD_MM
+    rec = recommend_disposition(result)
+    md, d = build_ncr(FORM, cfg, result, rec)
+    dent = result["damage"]["dent_depth_mm"]
+    assert (
+        f"- **Dent depth:** at least {dent:.3f} mm (a lower bound: the damage may be visible)" in md
+    )
+    assert d["engineering_analysis"]["dent_basis"] == "lower_bound"
+    assert any("LOWER BOUND" in f for f in rec["flags"])
+    below = BvidAnalysis(replace(cfg, impact=ImpactEvent(3.0))).run().to_dict()
+    md, d = build_ncr(FORM, cfg, below, recommend_disposition(below))
+    assert below["dent_basis"] == "matrix" and "a lower bound" not in md
+
+
 def test_dent_threshold_is_a_parameter() -> None:
     rec = recommend_disposition(_result(kd=0.99, dent=0.4), dent_threshold_mm=0.5)
     assert not any("VID, not BVID" in f for f in rec["flags"])

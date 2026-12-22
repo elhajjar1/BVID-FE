@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from bvidfe._types import TierName
+from bvidfe._types import DentBasis, TierName
 from bvidfe.damage.io import damage_state_to_dict
 from bvidfe.damage.state import DamageState
 
@@ -182,6 +182,14 @@ class AnalysisResults:
         ``residual_strength_MPa(beta) / residual_strength_MPa(0)`` (1 = the
         lateral stress has no effect, below 1 = it costs strength).
         ``None`` at ``beta == 0``.
+    dent_basis : str, optional
+        What the predicted dent ``damage.dent_depth_mm`` rests on:
+        ``"none"``, ``"matrix"``, ``"fibre"`` or ``"lower_bound"`` (see
+        :func:`bvidfe.impact.dent_model.dent_estimate`). With
+        ``"lower_bound"`` the impact is past the material's fibre-failure
+        knee and the card has no second regime: the dent is at least this
+        deep and the damage may be visible. ``None`` when the damage state
+        was supplied rather than predicted from an impact.
 
     With ``beta != 0`` the strength fields are ``|sigma_x|`` at failure
     along the proportional load ray ``(sigma_x, sigma_y) = lambda * (s, s *
@@ -238,6 +246,14 @@ class AnalysisResults:
     #: ``residual_strength_MPa`` over the same run's uniaxial residual
     #: strength; ``None`` unless ``transverse_stress_ratio != 0``.
     biaxial_interaction_factor: Optional[float] = None
+    #: What the predicted dent rests on (``bvidfe._types.DentBasis``):
+    #: ``"none"`` (no dent), ``"matrix"`` (the law below the fibre-failure
+    #: knee), ``"fibre"`` (past the knee, with the material's second regime)
+    #: or ``"lower_bound"`` (past the knee without one: the dent is at least
+    #: ``damage.dent_depth_mm`` and may be several times deeper, so the
+    #: damage may be visible). ``None`` for a damage state that was supplied
+    #: (a C-scan), whose dent is an input.
+    dent_basis: Optional[DentBasis] = None
 
     def __repr__(self) -> str:
         return (
@@ -260,7 +276,8 @@ class AnalysisResults:
             f"  residual_strength_MPa  : {self.residual_strength_MPa:.1f}",
             f"  knockdown              : {self.knockdown:.3f}",
             f"  dpa_mm2                : {self.dpa_mm2:.1f}",
-            f"  dent_depth_mm          : {self.damage.dent_depth_mm:.3f}",
+            f"  dent_depth_mm          : {self.damage.dent_depth_mm:.3f}"
+            + ("  (lower bound)" if self.dent_basis == "lower_bound" else ""),
             f"  n_delaminations        : {len(self.damage.delaminations)}",
         ]
         for name in ("E11", "E22", "G12"):
@@ -306,8 +323,9 @@ class AnalysisResults:
         fields (``pristine_E11_MPa``, ``residual_E11_MPa``,
         ``E11_knockdown`` and the same for ``E22`` and ``G12``) and the three
         biaxial fields (``pristine_transverse_stress_MPa``,
-        ``residual_transverse_stress_MPa``, ``biaxial_interaction_factor``),
-        ``None`` as ``null``. ``field_results`` is left out. ``damage`` is
+        ``residual_transverse_stress_MPa``, ``biaxial_interaction_factor``)
+        and ``dent_basis``, ``None`` as ``null``. ``field_results`` is left
+        out. ``damage`` is
         :func:`~bvidfe.damage.io.damage_state_to_dict`, the schema-v1.0
         C-scan layout with ``schema_version``, so it can be saved and read
         back with ``load_cscan_json`` (or the CLI's ``--cscan``) for an
@@ -335,6 +353,7 @@ class AnalysisResults:
             "pristine_transverse_stress_MPa",
             "residual_transverse_stress_MPa",
             "biaxial_interaction_factor",
+            "dent_basis",
         ):
             out[key] = getattr(self, key)
         return out

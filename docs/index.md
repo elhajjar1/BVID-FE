@@ -134,6 +134,16 @@ independent T300/914 cross-ply series is still 69% too strong. See
 [`validation/README.md`](https://github.com/elhajjar1/BVID-FE/blob/main/validation/README.md)
 for the data sources and the calibration.
 
+**The predicted dent is a lower bound for most materials once the impact
+is severe.** Past a knee of the impact severity, fibre failure under the
+impactor deepens the dent several-fold. That regime is fitted to one
+AS4/8552 study (within 1.5× typically; the earlier law was 2.7× off and
+called 15 of its 23 visible dents barely visible) and carried to
+AS4/3501-6. For the other presets and for custom materials the dent past
+the knee is reported as a lower bound
+([issue #237](https://github.com/elhajjar1/BVID-FE/issues/237)): it is not
+proof that damage is barely visible. No strength uses a predicted dent.
+
 Every measured coupon, predicted against measured, with the 1:1 line and a
 ±15% band (`python validation/plot_validation.py --fe3d`):
 

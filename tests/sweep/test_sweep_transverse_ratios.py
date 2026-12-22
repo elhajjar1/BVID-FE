@@ -27,6 +27,7 @@ _STANDARD_COLS = [
     "pristine_MPa",
     "dpa_mm2",
     "dent_mm",
+    "dent_basis",
     "n_delaminations",
     "tier_used",
     "error",
@@ -82,6 +83,7 @@ def test_rows_equal_looping_bvid_analysis(loading):
         assert row["pristine_MPa"] == r.pristine_strength_MPa
         assert row["dpa_mm2"] == r.dpa_mm2
         assert row["dent_mm"] == r.damage.dent_depth_mm
+        assert row["dent_basis"] == r.dent_basis
         assert row["n_delaminations"] == len(r.damage.delaminations)
         assert row["tier_used"] == r.tier_used
         if beta == 0:
