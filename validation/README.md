@@ -206,6 +206,9 @@ faulty zone: over all eight of their coupons the error rises from 3.6% to
 7.3%, and no single factor lowers it by much, since the quasi-isotropic
 coupons are high and the hard ones low. First-ply failure governs all
 three coupons at these factors.
+The split does not depend on how the damage is written: scaling the
+stiffness by `D C D` (coupling terms × the root of the two factors, also
+positive definite) gives +3.8% and −5.3% at 0.13.
 
 **Why fe3d's knockdown does not fall with damage area.** fe3d's CAI
 knockdown is set by the strain concentration at the soft zone's flank,
@@ -418,8 +421,8 @@ better fit.
   is 0.199–0.215.
 
 The factor is fitted at the default 5 mm mesh. At 2.5 mm the knockdowns
-with the C-scan areas are 6.5% (L02-S01) and 5.9% (L02-S05) lower, and
-their ratio holds (1.292 against 1.284 at 5 mm; measured 1.430).
+with the C-scan areas are 6.3% (L02-S01) and 6.7% (L02-S05) lower, and
+their ratio holds (1.288 against 1.294 at 5 mm; measured 1.430).
 
 ### Calibration of `soutis_k_s`
 
