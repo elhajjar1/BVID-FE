@@ -278,14 +278,14 @@ bvidfe-animate tier-comparison --material IM7/8552 \
 
 The preview above is that MP4, re-encoded smaller for the web with
 `ffmpeg -i tier_comparison.mp4 -c:v libx264 -crf 26 -preset veryslow -tune animation -pix_fmt yuv420p -movflags +faststart -an docs/animations/tier_comparison.mp4`.
-The model part takes about 17 s for the closed-form tiers on this 8-ply
-panel (10 s on the 16-ply one), plus about 4 s per fe3d point at 5 mm
+The model part takes about 20 s for the closed-form tiers on this 8-ply
+panel (11 s on the 16-ply one), plus about 4 s per fe3d point at 5 mm
 (9 s on the 16-ply panel).
 
 The three tiers bound the residual strength by different mechanisms:
 
 - `empirical`: the Soutis bound on the projected damage area (in
-  tension, the fibre-damage hole);
+  tension, the fibre-damage hole, from the damage width across the load);
 - `semi_analytical`: the lower of that bound and the stress at which the
   weakest delamination grows (the buckled film reaching `G_c`, see
   [Delamination blister](#delamination-blister));
@@ -295,10 +295,11 @@ The three tiers bound the residual strength by different mechanisms:
 The clip draws them against the impact energy in that order: the
 empirical bound, the growth stress, the fe3d points (with
 `--fe3d-points N`, at the energies `energy-max × k / N`), then the
-`semi_analytical` tier as the lower of the first two. On this panel
-delamination growth governs just above the onset and the Soutis bound
-from 4.0 J on. On the 16-ply `[0/45/-45/90]4` the Soutis bound governs at
-every energy, so `semi_analytical` equals `empirical` there.
+`semi_analytical` tier as the lower of the first two. On this panel the
+Soutis bound governs just above the onset (0.84 J), delamination growth
+from 1.18 J, and the Soutis bound again from 4.0 J on. On the 16-ply
+`[0/45/-45/90]4` the Soutis bound governs at every energy, so
+`semi_analytical` equals `empirical` there.
 
 What the frame shows:
 
@@ -317,12 +318,16 @@ The keyframes are one `empirical` run and one growth solve per energy:
 `--n-energies` (default 32) from half the onset energy to `--energy-max`
 (default `--energy`; when that is not more than 5% above the onset, there
 is little damage to compare, so 4 × the onset energy, and the command
-says so), plus the onset. fe3d points that would all fall at or below the
-onset are refused with an error, not left out silently. `semi_analytical` is exactly the
-lower of the two, as `run()` computes it. The crossovers and the energy at
-which the dent reaches the threshold are refined by bisection, so every
-number printed is a model output. A C-scan has no energy to sweep; the
-fe3d mesh options apply to the fe3d points.
+says so), plus the onset and the energies solved to find each crossover.
+fe3d points that would all fall at or below the onset are refused with an
+error, not left out silently. `semi_analytical` is exactly the lower of
+the two, as `run()` computes it. The crossovers and the energy at which
+the dent reaches the threshold are refined by bisection, so every number
+printed is a model output. A crossover is looked for between neighbouring
+energies (from the onset on) that different mechanisms govern, so two
+crossovers inside one step are missed: on this panel, `--energy-max 6`
+also finds the Soutis bound governing from 1.63 to 1.68 J. A C-scan has
+no energy to sweep; the fe3d mesh options apply to the fe3d points.
 
 ## Biaxial envelope
 

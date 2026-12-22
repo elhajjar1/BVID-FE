@@ -31,6 +31,7 @@ import numpy as np
 from matplotlib.axes import Axes
 from numpy.typing import ArrayLike
 from matplotlib.figure import Figure
+from matplotlib.patheffects import withStroke
 
 from bvidfe.analysis.bvid import BvidAnalysis, _resolve_material
 from bvidfe.analysis.config import AnalysisConfig, MeshParams
@@ -54,6 +55,7 @@ from bvidfe.viz.style import (
 SCENE = "tier-comparison"
 DEFAULT_N_ENERGIES = 32
 START_FRACTION = 0.5  # the sweep starts at half the onset energy
+ABOVE_ONSET = 1.001  # x the onset: where the search for the first crossover starts
 MAX_FE3D_POINTS = 8
 _BISECT_STEPS = 10
 
@@ -109,7 +111,8 @@ class TierComparisonTimeline(Timeline):
 
     ``crossovers`` are the energies (J) at which the semi_analytical
     tier's governing mechanism changes (bisected to ``_BISECT_STEPS``
-    halvings of a keyframe step); ``visible_J`` the energy at which the
+    halvings of a keyframe step, from just above the onset in the step that
+    holds it), each of them a keyframe; ``visible_J`` the energy at which the
     dent reaches ``dent_threshold_mm`` (``None`` when it does not in the
     sweep); ``fe3d`` the optional fe3d points.
     """
@@ -326,8 +329,8 @@ def build_timeline(
     read) and return its timeline.
 
     One empirical run and one growth solve per keyframe energy
-    (:func:`energy_grid`), the crossovers and the visibility energy by
-    bisection, and up to ``fe3d_points`` fe3d runs (0 to
+    (:func:`energy_grid` and the energies solved for the crossovers), the
+    crossovers and the visibility energy by bisection, and up to ``fe3d_points`` fe3d runs (0 to
     ``MAX_FE3D_POINTS``, each two fe3d solves on ``cfg.mesh`` or the 5 mm
     default; the fe3d size cap applies) at :func:`fe3d_energies`.
     """
@@ -344,12 +347,25 @@ def build_timeline(
     with _dedupe_impact_warnings():
         keys = [model.at(float(e)) for e in grid]
         crossovers = []
+        solved: List[TierKeyframe] = []
         for a, b in zip(keys, keys[1:]):
-            if a.governing != b.governing and "pristine" not in (a.governing, b.governing):
-                gov = a.governing
-                crossovers.append(
-                    _bisect(a.energy_J, b.energy_J, lambda e, g=gov: model.at(e).governing == g)
-                )
+            first = a.governing == "pristine" != b.governing
+            if first and ABOVE_ONSET * onset < b.energy_J:
+                # Damage starts at the onset, not at the next keyframe.
+                a = model.at(ABOVE_ONSET * onset)
+            if a.governing == b.governing or a.governing == "pristine":
+                continue
+            seen = {a.energy_J: a, b.energy_J: b}
+
+            def same(e: float, gov: Governing = a.governing, seen: dict = seen) -> bool:
+                seen[e] = model.at(e)
+                return seen[e].governing == gov
+
+            crossovers.append(_bisect(a.energy_J, b.energy_J, same))
+            solved += seen.values()
+        # The energies solved for the crossovers are keyframes too, so the
+        # curves cross, and the ribbon changes, where the model says.
+        keys = [k for _, k in sorted({k.energy_J: k for k in keys + solved}.items())]
         thr = BVID_DENT_THRESHOLD_MM
         visible: Optional[float] = None
         for a, b in zip(keys, keys[1:]):
@@ -402,6 +418,21 @@ def _load_word(cfg: AnalysisConfig) -> str:
 
 def _empirical_name(cfg: AnalysisConfig) -> str:
     return "Soutis bound" if cfg.loading == "compression" else "fibre-damage hole"
+
+
+def _empirical_input(cfg: AnalysisConfig) -> str:
+    """What the empirical bound is computed from."""
+    return "damage area" if cfg.loading == "compression" else "damage width"
+
+
+def _crossover_labels(tl: TierComparisonTimeline) -> List[str]:
+    """The crossover energies, to 0.1 J or as finely as tells them apart."""
+    labels: List[str] = []
+    for decimals in (1, 2, 3):
+        labels = [f"{x:.{decimals}f} J" for x in tl.crossovers]
+        if len(set(labels)) == len(labels):
+            break
+    return labels
 
 
 def _visible_upto(e: np.ndarray, v: np.ndarray, energy: float) -> Tuple[np.ndarray, np.ndarray]:
@@ -488,6 +519,7 @@ def _plot_axes(fig: Figure, tl: TierComparisonTimeline) -> Axes:
         color=TEXT_2,
         ha="left",
         va="bottom",
+        path_effects=[withStroke(linewidth=fr.lw(5.0), foreground=BAND)],
     )
     return ax
 
@@ -552,13 +584,18 @@ def _curves(ax: Axes, tl: TierComparisonTimeline, t: float, cursor: float) -> No
         ax.plot(xs, ys, color=_C_SEMI, linewidth=fr.lw(6.0), alpha=0.22, zorder=3)
         ax.plot(xs, ys, color=_C_SEMI, linewidth=fr.lw(1.6), zorder=5)
         pristine = tl.keyframes[0].pristine_MPa
-        for x in tl.crossovers:
+        px_J = (ax.get_xlim()[1] - ax.get_xlim()[0]) / _PLOT[2]  # J per px
+        ends: List[float] = []  # where the last label of each row ends, J
+        for x, label in zip(tl.crossovers, _crossover_labels(tl)):
+            # A label that would run into the one before goes a row higher.
+            row = next((r for r, end in enumerate(ends) if x > end), len(ends))
+            ends[row : row + 1] = [x + 0.65 * fr.CAPTION_PX * (len(label) + 1) * px_J]
             if x <= upto:
                 ax.axvline(x, color=TEXT, linewidth=fr.lw(1.4), linestyle=(0, (4, 3)), zorder=2)
                 ax.text(
                     x,
-                    pristine * 0.14,
-                    f" {x:.1f} J",
+                    pristine * (0.14 + 0.05 * row),
+                    f" {label}",
                     fontsize=fr.pt(fr.CAPTION_PX),
                     color=TEXT,
                     weight="bold",
@@ -569,7 +606,7 @@ def _curves(ax: Axes, tl: TierComparisonTimeline, t: float, cursor: float) -> No
 
 def _ribbon(fig: Figure, tl: TierComparisonTimeline, t: float, cursor: float) -> None:
     """Below the plot: what sets the semi_analytical strength, energy by
-    energy (keyframe intervals, split at the bisected crossovers)."""
+    energy, split at the onset and at the bisected crossovers."""
     left, _, width, _ = _PLOT
     fr.text_px(
         fig,
@@ -591,18 +628,21 @@ def _ribbon(fig: Figure, tl: TierComparisonTimeline, t: float, cursor: float) ->
         return
     upto = cursor if p < 1.0 else float(e[-1])
     colours = {"pristine": BASELINE, "empirical": _C_EMP, "growth": _C_GROWTH}
+    emp = _empirical_name(tl.config)
+    # The name of each mechanism, and a short one for a narrow segment.
     names = {
-        "pristine": "no damage",
-        "empirical": _empirical_name(tl.config),
-        "growth": "delamination growth",
+        "pristine": ("no damage",),
+        "empirical": (emp, "Soutis" if emp == "Soutis bound" else "hole"),
+        "growth": ("delamination growth", "growth"),
     }
     # Segments: governing mechanism between consecutive edges.
     edges = [float(e[0])]
     govs = [tl.keyframes[0].governing]
     for a, b in zip(tl.keyframes, tl.keyframes[1:]):
         if b.governing != a.governing:
-            cross = [x for x in tl.crossovers if a.energy_J <= x <= b.energy_J]
-            edges.append(cross[0] if cross else b.energy_J)
+            # Damage starts at the onset; a crossover is itself a keyframe.
+            first = a.governing == "pristine"
+            edges.append(max(tl.onset_J, a.energy_J) if first else b.energy_J)
             govs.append(b.governing)
     edges.append(float(e[-1]))
     for (x0, x1), g in zip(zip(edges, edges[1:]), govs):
@@ -610,11 +650,13 @@ def _ribbon(fig: Figure, tl: TierComparisonTimeline, t: float, cursor: float) ->
         if x1d <= x0:
             continue
         ax.axvspan(x0, x1d, color=colours[g], alpha=0.85, linewidth=0)
-        if x1d - x0 > 0.09 * float(e[-1]):
+        px = (x1d - x0) / (1.02 * float(e[-1])) * width
+        name = next((v for v in names[g] if 0.65 * fr.CAPTION_PX * len(v) + 8 < px), None)
+        if name is not None:
             ax.text(
                 0.5 * (x0 + x1d),
                 0.5,
-                names[g],
+                name,
                 fontsize=fr.pt(fr.CAPTION_PX),
                 color=SURFACE if g != "pristine" else TEXT,
                 weight="bold",
@@ -666,14 +708,16 @@ def _panel(fig: Figure, tl: TierComparisonTimeline, t: float, cursor: float) -> 
         _row(
             fig,
             y,
-            _empirical_name(tl.config) + " (damage area)",
+            f"{_empirical_name(tl.config)} ({_empirical_input(tl.config)})",
             strength(kf.empirical_MPa),
             _C_EMP,
         )
         y += 34
     if tl.revealed(t, "growth") > 0:
         if math.isfinite(kf.growth_MPa):
-            value = f"{strength(kf.growth_MPa)}"
+            # Just above the onset the delaminations are tiny.
+            huge = kf.growth_MPa > 10.0 * pristine
+            value = "over 10 × pristine" if huge else strength(kf.growth_MPa)
             label = f"delamination growth, interface {kf.growth_interface}"
         else:
             value, label = "none grows", "delamination growth"
@@ -730,9 +774,12 @@ def _panel(fig: Figure, tl: TierComparisonTimeline, t: float, cursor: float) -> 
 def _event(tl: TierComparisonTimeline, t: float) -> str:
     name, _ = tl.phase_at(t)
     emp = _empirical_name(tl.config)
+    source = "projected damage area"
+    if tl.config.loading != "compression":
+        source = "damage width across the load"
     return {
         "hold_start": "The residual strength against the impact energy, mechanism by mechanism",
-        "empirical": f"empirical: the {emp}, from the projected damage area",
+        "empirical": f"empirical: the {emp}, from the {source}",
         "growth": "The stress at which the weakest delamination grows: the buckled film "
         "reaches G_c",
         "fe3d": "fe3d: first-ply failure in the 3D model of the damaged panel, or growth",
@@ -751,7 +798,8 @@ def _summary(tl: TierComparisonTimeline) -> str:
         return f"The {emp} governs at every energy: semi_analytical equals empirical"
     if govs == {"growth"}:
         return "Delamination growth governs at every energy: semi_analytical is below empirical"
-    xs = ", ".join(f"{x:.1f} J" for x in tl.crossovers)
+    *first, last = _crossover_labels(tl)
+    xs = f"{', '.join(first)} and {last}" if first else last
     return f"The governing mechanism changes at {xs}"
 
 
