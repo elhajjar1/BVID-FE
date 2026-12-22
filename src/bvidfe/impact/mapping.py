@@ -28,6 +28,7 @@ from bvidfe._validation import (
     require_non_negative,
     require_positive,
     require_xy,
+    store_builtin_numbers,
 )
 from bvidfe.core.geometry import ImpactorGeometry, PanelGeometry
 from bvidfe.core.laminate import Laminate
@@ -177,6 +178,7 @@ class ImpactEvent:
     def __post_init__(self) -> None:
         require_non_negative(self.energy_J, "ImpactEvent.energy_J")
         require_positive(self.mass_kg, "ImpactEvent.mass_kg")
+        store_builtin_numbers(self, "energy_J", "mass_kg")
         if not isinstance(self.impactor, ImpactorGeometry):
             raise ValueError(
                 f"ImpactEvent.impactor must be an ImpactorGeometry "

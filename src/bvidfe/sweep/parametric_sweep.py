@@ -13,8 +13,10 @@ parameters:
     to ``"skip"`` but additionally emits a ``UserWarning`` per failure.
     A point whose config fails validation (e.g. a per-ply thickness list
     that does not match a swept layup, or a negative energy) is a failed
-    point like any other. An unknown ``on_error`` raises ``ValueError``
-    before any point runs, even for an empty sweep.
+    point like any other, and so is a swept value that is not a number
+    (``None``, ``"abc"``), whose own column is then NaN (for a layup, its
+    ``repr``). An unknown ``on_error`` raises ``ValueError`` before any
+    point runs, even for an empty sweep.
 
   * ``progress_callback`` — optional callable invoked once per iteration
     to report progress. Two signatures are accepted (introspected at
@@ -254,6 +256,30 @@ def _emit_progress(
         logger.debug("progress_callback raised; ignoring", exc_info=True)
 
 
+def _swept_number(value: Any) -> tuple[float, str]:
+    """A swept value as a float for its column and as text for messages. One
+    that cannot be converted is NaN and its ``repr``: the point's own
+    ``float(value)``, under ``on_error``, reports the error."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return math.nan, repr(value)
+    return number, f"{number:g}"
+
+
+def _swept_layup(value: Any) -> tuple[Any, str]:
+    """A swept layup as a list and as ``"0/45/-45/90"``. What is not a list
+    of angles comes back as given, with its ``repr``, for
+    ``AnalysisConfig`` to reject under ``on_error``."""
+    layup = value
+    try:
+        if not isinstance(value, (str, bytes)):
+            layup = list(value)
+        return layup, "/".join(f"{a:g}" for a in layup)
+    except (TypeError, ValueError):
+        return layup, repr(layup)
+
+
 def sweep_energies(
     base_cfg: AnalysisConfig,
     energies_J: Sequence[float],
@@ -289,13 +315,13 @@ def sweep_energies(
     # are constant, so build_fe_mesh reuses the cached mesh skeleton across
     # iterations and only re-derives the per-element damage factors (#23).
     with _dedupe_impact_warnings():
-        for i, E in enumerate(energies_J):
-            E = float(E)
+        for i, E_in in enumerate(energies_J):
+            E, label = _swept_number(E_in)
 
-            def _build(E: float = E) -> AnalysisConfig:
-                return replace(base_cfg, impact=replace(impact, energy_J=E))
+            def _build(E_in: Any = E_in) -> AnalysisConfig:
+                return replace(base_cfg, impact=replace(impact, energy_J=float(E_in)))
 
-            row = _try_run_one(_build, on_error, f"energy_J={E:g}")
+            row = _try_run_one(_build, on_error, f"energy_J={label}")
             row["energy_J"] = E
             rows.append(row)
             _emit_progress(progress_callback, i + 1, n, {"energy_J": E})
@@ -326,10 +352,9 @@ def sweep_layups(
     n = len(layups)
     with _dedupe_impact_warnings():
         for i, layup_in in enumerate(layups):
-            layup = list(layup_in)
-            layup_str = "/".join(f"{a:g}" for a in layup)
+            layup, layup_str = _swept_layup(layup_in)
 
-            def _build(layup: List[float] = layup) -> AnalysisConfig:
+            def _build(layup: Any = layup) -> AnalysisConfig:
                 return replace(base_cfg, layup_deg=layup)
 
             row = _try_run_one(_build, on_error, f"layup={layup_str}")
@@ -360,13 +385,13 @@ def sweep_thicknesses(
     rows: List[dict] = []
     n = len(ply_thicknesses_mm)
     with _dedupe_impact_warnings():
-        for i, t in enumerate(ply_thicknesses_mm):
-            t = float(t)
+        for i, t_in in enumerate(ply_thicknesses_mm):
+            t, label = _swept_number(t_in)
 
-            def _build(t: float = t) -> AnalysisConfig:
-                return replace(base_cfg, ply_thickness_mm=t)
+            def _build(t_in: Any = t_in) -> AnalysisConfig:
+                return replace(base_cfg, ply_thickness_mm=float(t_in))
 
-            row = _try_run_one(_build, on_error, f"ply_thickness_mm={t:g}")
+            row = _try_run_one(_build, on_error, f"ply_thickness_mm={label}")
             row["ply_thickness_mm"] = t
             rows.append(row)
             _emit_progress(progress_callback, i + 1, n, {"ply_thickness_mm": t})
@@ -468,15 +493,15 @@ def sweep_transverse_ratios(
     n = len(ratios)
     with _dedupe_impact_warnings():
         for i, beta_in in enumerate(ratios):
-            beta = float(beta_in)
+            beta, label = _swept_number(beta_in)
 
-            def _build(beta: float = beta) -> AnalysisConfig:
-                return replace(base_cfg, transverse_stress_ratio=beta)
+            def _build(beta_in: Any = beta_in) -> AnalysisConfig:
+                return replace(base_cfg, transverse_stress_ratio=float(beta_in))
 
             row = _try_run_one(
                 _build,
                 on_error,
-                f"transverse_stress_ratio={beta:g}",
+                f"transverse_stress_ratio={label}",
                 run=run,
                 nan_row=_nan_row_ratio,
             )

@@ -32,7 +32,8 @@ from typing import Sequence
 
 import numpy as np
 
-from bvidfe._types import LoadingMode
+from bvidfe._types import _LOADING_MODES, LoadingMode
+from bvidfe._validation import require_choice, require_finite
 from bvidfe.core.laminate import Laminate, _reduced_stiffness, _transform_reduced_stiffness
 
 #: Fraction of E22 and G12 a ply keeps once its matrix has failed.
@@ -97,6 +98,9 @@ def unnotched_strength(
     model as it has always been. See the module docstring for the model and
     :func:`unnotched_strength_along` for a general direction.
 
+    Raises ``ValueError`` for an unknown ``loading`` or a
+    ``transverse_stress_ratio`` that is not a finite number.
+
     >>> from bvidfe import MATERIAL_LIBRARY
     >>> from bvidfe.core.laminate import Laminate
     >>> qi = Laminate(MATERIAL_LIBRARY["IM7/8552"], [0, 45, -45, 90, 90, -45, 45, 0], 0.152)
@@ -105,6 +109,8 @@ def unnotched_strength(
     >>> round(unnotched_strength(qi, "compression", 1.0), 1)  # equibiaxial
     848.3
     """
+    require_choice(loading, _LOADING_MODES, "loading")
+    require_finite(transverse_stress_ratio, "transverse_stress_ratio")
     sign = 1.0 if loading == "tension" else -1.0
     if transverse_stress_ratio == 0:
         direction = np.array([sign, 0.0, 0.0])

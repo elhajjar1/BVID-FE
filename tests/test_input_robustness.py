@@ -9,7 +9,7 @@ attached a stderr log handler.
 from __future__ import annotations
 
 import argparse
-from dataclasses import replace
+from dataclasses import asdict, replace
 import errno
 import json
 import logging
@@ -18,6 +18,7 @@ import subprocess
 import sys
 import warnings
 
+import numpy as np
 import pytest
 
 from bvidfe._types import _TIER_NAMES
@@ -190,6 +191,8 @@ def test_material_puck_parameters_accept_zero(field_name):
         "soutis_k_s",
         "soutis_m",
         "wn_d0_mm",
+        "fiber_break_eta",
+        "fiber_break_E_threshold",
         "tai_notch_fraction",
         "fe3d_zone_inplane_factor",
     ],
@@ -221,6 +224,25 @@ def test_material_keeps_its_range_checks(kw, match):
 def test_material_error_names_the_field():
     with pytest.raises(ValueError, match=r"^OrthotropicMaterial\.E11 must be > 0"):
         replace(MATERIAL_LIBRARY["IM7/8552"], E11=-1.0)
+
+
+@pytest.mark.parametrize(
+    "field_name", ["olsson_alpha", "dent_beta", "soutis_k_s", "fiber_break_eta"]
+)
+def test_material_rejects_negative_calibration_constants(field_name):
+    """soutis_k_s = -4.8 used to give a knockdown of -1.27, and a negative
+    olsson_alpha no damage at any energy (#212)."""
+    base = MATERIAL_LIBRARY["IM7/8552"]
+    with pytest.raises(ValueError, match=rf"{field_name} must be >= 0"):
+        replace(base, **{field_name: -0.1})
+    replace(base, **{field_name: 0})  # switches the term off
+
+
+@pytest.mark.parametrize("field_name", ["soutis_m", "dent_gamma", "wn_d0_mm"])
+@pytest.mark.parametrize("bad", [0.0, -0.5])
+def test_material_rejects_non_positive_calibration_constants(field_name, bad):
+    with pytest.raises(ValueError, match=rf"{field_name} must be > 0"):
+        replace(MATERIAL_LIBRARY["IM7/8552"], **{field_name: bad})
 
 
 @pytest.mark.parametrize("name", sorted(MATERIAL_LIBRARY))
@@ -340,6 +362,69 @@ def test_delamination_inside_panel_does_not_warn(centroid):
         warnings.simplefilter("error", DamageOutsidePanelWarning)
         r = BvidAnalysis(_damage_cfg(centroid)).run()
     assert r.warnings == []
+
+
+# ------------------------------------------- one-shot iterators, NumPy values
+
+
+def test_damage_state_keeps_the_delaminations_of_an_iterator():
+    """Validation used up a filter() and left the panel undamaged (#212)."""
+    ellipses = [DelaminationEllipse(i, (75.0, 50.0), 20.0, 8.0, 0.0) for i in range(4)]
+    want = DamageState(ellipses[1:], 0.1)
+    got = DamageState(filter(lambda e: e.interface_index > 0, ellipses), 0.1)
+    assert got == want
+    kd = [BvidAnalysis(_cfg(impact=None, damage=d)).run().knockdown for d in (got, want)]
+    assert kd[0] == kd[1] < 1.0
+
+
+def _numpy_cfg(**kw):
+    """``_cfg()`` with every number a NumPy scalar, as from a DataFrame."""
+    f, i = np.float32, np.int64
+    base = MATERIAL_LIBRARY["IM7/8552"]
+    card = {k: np.float64(v) for k, v in asdict(base).items() if isinstance(v, float)}
+    defaults = dict(
+        material=replace(base, **card),
+        layup_deg=np.array([0, 45, -45, 90, 90, -45, 45, 0]),
+        ply_thickness_mm=[f(0.125)] * 8,
+        panel=PanelGeometry(i(150), i(100)),
+        impact=ImpactEvent(i(20), ImpactorGeometry(i(16)), f(5.5), (i(70), f(50.0))),
+        mesh=MeshParams(in_plane_size_mm=i(5), cohesive_zone_factor=f(1.0)),
+    )
+    return _cfg(**{**defaults, **kw})
+
+
+def _types_in(value):
+    if isinstance(value, dict):
+        return set().union(*(_types_in(v) for v in value.values()))
+    if isinstance(value, (list, tuple)):
+        return set().union(set(), *(_types_in(v) for v in value))
+    return {type(value)}
+
+
+@pytest.mark.parametrize("kind", ["impact", "damage"])
+def test_numpy_values_run_and_serialise(kind):
+    kw = {}
+    if kind == "damage":
+        e = DelaminationEllipse(
+            np.int64(3), np.array([75, 50]), np.int64(20), np.float32(8.0), np.int64(45)
+        )
+        kw = dict(impact=None, damage=DamageState([e], np.float32(0.25), np.int64(0)))
+    cfg = _numpy_cfg(**kw)
+    r = BvidAnalysis(cfg).run()
+    assert _types_in(r.config_snapshot) <= {int, float, str, type(None)}
+    again = AnalysisConfig.from_dict(json.loads(json.dumps(r.to_dict()))["config_snapshot"])
+    assert again == cfg
+    assert BvidAnalysis(again).run().knockdown == r.knockdown < 1.0
+
+
+def test_builtin_values_are_stored_as_given():
+    """The conversion leaves the snapshot, the JSON and the repr of ordinary
+    input as they were: an int stays an int, a tuple a tuple."""
+    layup = (0, 45, -45, 90, 90, -45, 45, 0)
+    cfg = _cfg(layup_deg=layup, ply_thickness_mm=(0.15,) * 8, panel=PanelGeometry(150, 100))
+    assert cfg.layup_deg == layup and cfg.ply_thickness_mm == (0.15,) * 8
+    assert repr(cfg.panel).startswith("PanelGeometry(Lx_mm=150, Ly_mm=100,")
+    assert type(ImpactEvent(20).energy_J) is int
 
 
 # --------------------------------------------------- results.warnings capture

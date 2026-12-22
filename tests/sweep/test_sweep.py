@@ -14,6 +14,7 @@ from bvidfe.sweep.parametric_sweep import (
     sweep_energies,
     sweep_layups,
     sweep_thicknesses,
+    sweep_transverse_ratios,
 )
 
 
@@ -391,3 +392,41 @@ def test_sweep_energies_fine_grid_across_onset_has_no_failed_rows():
     assert (df.loc[at_or_below, "dpa_mm2"] == 0.0).all()
     assert (df["dpa_mm2"].diff().dropna() >= 0.0).all()
     assert (df["knockdown"] <= 1.0).all()
+
+
+# --- A swept value that is not a number is a failed point too (#212) -------
+
+
+@pytest.mark.parametrize("bad", [None, "abc", [5.0]])
+def test_sweep_value_that_is_not_a_number_becomes_failed_row(bad):
+    import math
+
+    cfg = _base_impact_cfg()
+    for sweep, good, col in (
+        (sweep_energies, 5, "energy_J"),
+        (sweep_thicknesses, 0.2, "ply_thickness_mm"),
+        (sweep_transverse_ratios, 0.5, "transverse_stress_ratio"),
+    ):
+        seen = []
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            df = sweep(
+                cfg, [good, bad], on_error="warn", progress_callback=lambda *a: seen.append(a[:2])
+            )
+        assert df["error"].isna().tolist() == [True, False]
+        assert df[col].iloc[0] == good and math.isnan(df[col].iloc[1])
+        assert any(f"{col}={bad!r} failed" in str(w.message) for w in caught)
+        assert seen == [(1, 2), (2, 2)]
+        with pytest.raises((TypeError, ValueError)):
+            sweep(cfg, [good, bad])
+
+
+@pytest.mark.parametrize("bad", [None, 5, "0/90", [0, None], [0, "x"]])
+def test_sweep_layups_value_that_is_not_a_layup_becomes_failed_row(bad):
+    cfg = _base_impact_cfg()
+    df = sweep_layups(cfg, [iter([0, 90, 90, 0]), bad], on_error="skip")
+    assert df["layup"].tolist() == ["0/90/90/0", repr(bad)]  # an iterator layup runs
+    _assert_good_rows(df.iloc[[0]])
+    _assert_failed_row(df.iloc[1], "layup_deg")
+    with pytest.raises(ValueError, match="layup_deg"):
+        sweep_layups(cfg, [bad])

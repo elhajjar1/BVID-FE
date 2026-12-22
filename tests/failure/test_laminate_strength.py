@@ -119,3 +119,16 @@ def test_bvid_analysis_uses_the_unnotched_strength_as_pristine():
     lam = Laminate(_M, _QI, 0.188)
     r = BvidAnalysis(cfg).run()
     assert r.pristine_strength_MPa == pytest.approx(unnotched_strength(lam, "compression"))
+
+
+@pytest.mark.parametrize("loading", ["tensile", "Tension", None])
+def test_unknown_loading_is_rejected(loading):
+    """``"tensile"`` used to return the compression strength (#212)."""
+    with pytest.raises(ValueError, match="loading must be one of"):
+        unnotched_strength(Laminate(_M, [0, 90], 0.152), loading)
+
+
+@pytest.mark.parametrize("ratio", [float("nan"), float("inf"), "0.5", None])
+def test_transverse_stress_ratio_must_be_finite(ratio):
+    with pytest.raises(ValueError, match="transverse_stress_ratio must be"):
+        unnotched_strength(Laminate(_M, [0, 90], 0.152), "tension", ratio)

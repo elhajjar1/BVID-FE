@@ -6,7 +6,12 @@ from dataclasses import dataclass
 from typing import Any, Mapping
 
 from bvidfe._types import _BOUNDARY_KINDS, _IMPACTOR_SHAPES, BoundaryKind, ImpactorShape
-from bvidfe._validation import dataclass_kwargs, require_choice, require_positive
+from bvidfe._validation import (
+    dataclass_kwargs,
+    require_choice,
+    require_positive,
+    store_builtin_numbers,
+)
 
 # The Literal aliases live in bvidfe._types; re-exported here, where they
 # have always been importable from.
@@ -43,6 +48,7 @@ class PanelGeometry:
     def __post_init__(self) -> None:
         require_positive(self.Lx_mm, "Lx_mm")
         require_positive(self.Ly_mm, "Ly_mm")
+        store_builtin_numbers(self, "Lx_mm", "Ly_mm")
         require_choice(self.boundary, _BOUNDARY_KINDS, "PanelGeometry.boundary")
 
     @classmethod
@@ -75,6 +81,7 @@ class ImpactorGeometry:
 
     def __post_init__(self) -> None:
         require_positive(self.diameter_mm, "diameter_mm")
+        store_builtin_numbers(self, "diameter_mm")
         require_choice(self.shape, _IMPACTOR_SHAPES, "ImpactorGeometry.shape")
 
     @classmethod
