@@ -133,6 +133,13 @@ MAX_PLIES = 400
 MAX_SWEEP_POINTS = 25
 DPA_SATURATION_PCT = 79.0
 
+# Element budget of the mesh drawn for a closed-form run (#216), about the
+# largest mesh FE3D_MAX_DOF lets fe3d solve. Peak memory of the app, measured
+# on a 1000 x 1000 mm, 24-ply panel: 0.34 GB for one run and 0.49 GB with the
+# result cache full, against 0.28 GB for a run on the default panel. At
+# 100,000 elements the full cache takes 0.74 GB, too close to the 1 GB host.
+DISPLAY_MAX_ELEMENTS = 40_000
+
 # MRB / NCR disposition support -------------------------------------------
 # The BVID dent-detectability threshold (``BVID_DENT_THRESHOLD_MM``, the
 # default of a UI input each program must override) and the disposition
@@ -623,6 +630,43 @@ _SWEEP_TIER_HELP = (
 )
 
 
+def _display_mesh_params(cfg: AnalysisConfig) -> MeshParams:
+    """The mesh the 3D Damage and Damage Severity tabs draw: an fe3d run's
+    own, else the default one, its in-plane size raised in 1 mm steps until
+    it has at most ``DISPLAY_MAX_ELEMENTS`` elements."""
+    if cfg.mesh is not None:
+        return cfg.mesh
+    mesh = MeshParams()
+    # Ends: MAX_PLIES is below the budget, and a large enough size leaves
+    # one element per ply.
+    while estimate_fe_mesh_size(replace(cfg, mesh=mesh))["n_elements"] > DISPLAY_MAX_ELEMENTS:
+        mesh = replace(mesh, in_plane_size_mm=mesh.in_plane_size_mm + 1.0)
+    return mesh
+
+
+def _coarse_display_note(payload: dict) -> str | None:
+    """What to say in the tabs that draw a mesh ``_display_mesh_params``
+    coarsened; ``None`` when it did not."""
+    cfg, size = payload["config"], payload["mesh_config"].mesh.in_plane_size_mm
+    default = MeshParams()
+    if cfg.mesh is not None or size == default.in_plane_size_mm:
+        return None
+    n_default = estimate_fe_mesh_size(replace(cfg, mesh=default))["n_elements"]
+    note = (
+        f"Drawn on a coarsened mesh: {size:g} mm elements in-plane, because "
+        f"{default.in_plane_size_mm:g} mm ones would take {n_default:,} and the display is "
+        f"capped at {DISPLAY_MAX_ELEMENTS:,}. This affects the view only: the {cfg.tier} "
+        "strengths use no mesh."
+    )
+    if not payload["damage"].delaminations:
+        return note
+    if (payload["mesh"].damage_factors == 1.0).all():
+        note += " The delaminations are too small to show on it"
+    else:
+        note += " Delaminations smaller than an element can be missing from it"
+    return note + "; the **Damage Map** tab draws them all."
+
+
 @st.cache_data(show_spinner=False, max_entries=8)
 def _run_analysis_cached(config_dict: dict) -> dict:
     """Run BvidAnalysis from a JSON-safe config dict and return a dict.
@@ -636,7 +680,7 @@ def _run_analysis_cached(config_dict: dict) -> dict:
     """
     cfg = _config_from_dict(config_dict)
     result = BvidAnalysis(cfg).run()
-    cfg_mesh = cfg if cfg.mesh is not None else replace(cfg, mesh=MeshParams())
+    cfg_mesh = replace(cfg, mesh=_display_mesh_params(cfg))
     try:
         mesh = build_fe_mesh(cfg_mesh, result.damage)
     except Exception:
@@ -1792,6 +1836,9 @@ with tabs[3]:
         if mesh is None:
             st.warning("The display mesh could not be built for this configuration.")
         else:
+            coarse_note = _coarse_display_note(payload)
+            if coarse_note:
+                st.info(coarse_note)
             try:
                 st.plotly_chart(
                     mesh_damage_figure(mesh, title="Out-of-plane stiffness loss (0 = pristine)"),
@@ -1861,6 +1908,9 @@ with tabs[5]:
         if mesh is None:
             st.warning("The display mesh could not be built for this configuration.")
         else:
+            coarse_note = _coarse_display_note(payload)
+            if coarse_note:
+                st.info(coarse_note)
             try:
                 cfg_mesh = payload["mesh_config"]
                 grid = element_grid_shape(cfg_mesh)

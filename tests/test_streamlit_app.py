@@ -1397,3 +1397,97 @@ def test_a_link_from_before_the_new_parameters_opens_the_same_analysis(_no_stats
     assert at.radio(key="input_mode").value == "Impact event"
     assert (at.query_params["ms"], at.query_params["ep"]) in (("5", "1"), (["5"], ["1"]))
     assert at.number_input(key="in_plane_size_mm").value == 5.0
+
+
+# ---------------------------------------------------------------------------
+# The display mesh of the closed-form tiers is capped (#216)
+# ---------------------------------------------------------------------------
+
+
+def _coarse_notes(at) -> list[str]:
+    return [i.value for i in at.info if i.value.startswith("Drawn on a coarsened mesh")]
+
+
+def _large_panel_query(side_mm: int, energy_J: float) -> dict:
+    layup = ", ".join(["45, 0, -45, 90"] * 3 + ["90, -45, 0, 45"] * 3)
+    return {"lx": str(side_mm), "ly": str(side_mm), "lay": layup, "E": str(energy_J)}
+
+
+def test_large_panel_is_drawn_on_a_capped_mesh_and_the_tabs_say_so(_no_stats) -> None:
+    """A closed-form run built the 5 mm display mesh whatever the panel:
+    153,600 elements here, and 2.5 GB on a 1000 x 1000 mm panel."""
+    from bvidfe.analysis import BvidAnalysis
+
+    at = _run_analysis(_app_test(_large_panel_query(400, 25)))
+    _no_exception(at)
+    payload = at.session_state["last_result"]
+    assert 20_000 < payload["mesh"].n_elements <= 40_000
+    assert (payload["mesh"].damage_factors < 1.0).any()  # the damage still shows
+    size = payload["mesh_config"].mesh.in_plane_size_mm
+    notes = _coarse_notes(at)
+    assert len(notes) == 2  # 3D Damage and Damage Severity
+    for note in notes:
+        assert f"{size:g} mm elements in-plane" in note and "153,600" in note
+        assert "can be missing" in note
+    # Only the drawing changes.
+    assert _knockdown(at) == BvidAnalysis(payload["config"]).run().knockdown
+
+
+def test_a_coarse_mesh_that_shows_no_delamination_says_so(_no_stats) -> None:
+    at = _run_analysis(_upload_cscan(_app_test(_large_panel_query(2000, 25)), _cscan()))
+    _no_exception(at)
+    payload = at.session_state["last_result"]
+    assert payload["damage"].delaminations
+    assert (payload["mesh"].damage_factors == 1.0).all()
+    notes = _coarse_notes(at)
+    assert len(notes) == 2 and all("too small to show" in note for note in notes)
+
+
+def test_default_panel_display_mesh_is_unchanged(_no_stats) -> None:
+    import dataclasses
+
+    import numpy as np
+
+    from bvidfe.analysis import MeshParams
+    from bvidfe.analysis.fe_mesh import build_fe_mesh
+
+    at = _run_analysis(_app_test())
+    _no_exception(at)
+    payload = at.session_state["last_result"]
+    assert payload["mesh_config"].mesh == MeshParams()
+    expected = build_fe_mesh(
+        dataclasses.replace(payload["config"], mesh=MeshParams()), payload["damage"]
+    )
+    assert expected.n_elements == 4800
+    for name in ("node_coords", "element_connectivity", "damage_factors"):
+        np.testing.assert_array_equal(getattr(payload["mesh"], name), getattr(expected, name))
+    assert not _coarse_notes(at)
+
+
+def test_display_mesh_params(monkeypatch) -> None:
+    """The cap holds at the largest inputs the page takes, and an fe3d run
+    is drawn on the mesh it was solved on, whatever its size."""
+    from dataclasses import replace
+
+    from bvidfe.analysis import AnalysisConfig, MeshParams
+    from bvidfe.analysis.fe_mesh import estimate_fe_mesh_size
+    from bvidfe.core.geometry import PanelGeometry
+    from bvidfe.impact.mapping import ImpactEvent
+
+    app_module = _import_app(monkeypatch)
+    cap = app_module.DISPLAY_MAX_ELEMENTS
+    assert cap == 40_000 and app_module.MAX_PLIES < cap
+    for n_plies in (1, 24, app_module.MAX_PLIES):
+        cfg = AnalysisConfig(
+            material="IM7/8552",
+            layup_deg=[0.0] * n_plies,
+            ply_thickness_mm=0.152,
+            panel=PanelGeometry(2000.0, 2000.0),
+            impact=ImpactEvent(20.0),
+        )
+        mesh = app_module._display_mesh_params(cfg)
+        assert estimate_fe_mesh_size(replace(cfg, mesh=mesh))["n_elements"] <= cap
+        fine = MeshParams(elements_per_ply=2, in_plane_size_mm=2.0)
+        for given in (None, fine):
+            fe3d = replace(cfg, tier="fe3d", mesh=given)
+            assert app_module._display_mesh_params(fe3d) == (given or MeshParams())
