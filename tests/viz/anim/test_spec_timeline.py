@@ -146,6 +146,9 @@ def test_bracket_and_nearest():
     assert bracket(keys, 9.0) == (2, 2, 0.0)
     assert nearest(keys, 2.1) == 2 and nearest(keys, 1.9) == 1
     assert lerp(2.0, 4.0, 0.25) == 2.5
+    # Exact at both ends, where a + (b - a) rounds off b.
+    for a, b in ((104.986, 240.28), (105.787, 433.353)):
+        assert a + (b - a) != b and (lerp(a, b, 0.0), lerp(a, b, 1.0)) == (a, b)
     with pytest.raises(ValueError):
         bracket([], 1.0)
 

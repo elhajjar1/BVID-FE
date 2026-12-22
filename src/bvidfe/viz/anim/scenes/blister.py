@@ -166,7 +166,7 @@ def stress_keys(film: BlisterFilm, n_buckled: int = N_BUCKLED, n_flat: int = N_F
     s_cr, s_end = film.sigma_cr_MPa, film.sigma_max_MPa
     flat = np.linspace(0.0, s_cr, n_flat, endpoint=False)
     u = np.array([ease_in_out(k / (n_buckled - 1)) for k in range(n_buckled)])
-    return np.concatenate([flat, s_cr + (s_end - s_cr) * u])
+    return np.concatenate([flat, [lerp(s_cr, s_end, w) for w in u]])
 
 
 #: Neighbouring states whose shapes overlap less than this (1 for the same

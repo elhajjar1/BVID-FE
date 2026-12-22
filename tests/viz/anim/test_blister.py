@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -88,6 +89,15 @@ def test_keyframes_are_the_film_s_states(tl):
         assert k.w_max_mm == float(np.max(sign * w)) > 0
         assert k.surface.flags.writeable is False
     np.testing.assert_array_equal(tl.keyframes[-1].surface, sign * end)
+
+
+@pytest.mark.parametrize("s_cr, s_end", [(104.986, 240.28), (105.787, 433.353)])
+def test_last_keyframe_is_exactly_at_the_end_stress(s_cr, s_end):
+    """s_cr + (s_end - s_cr) rounds below s_end for the first pair (the clip
+    then said that the branch ends before growth) and above it for the second."""
+    assert s_cr + (s_end - s_cr) != s_end
+    keys = blister.stress_keys(SimpleNamespace(sigma_cr_MPa=s_cr, sigma_max_MPa=s_end), N)
+    assert keys[-1] == s_end and np.all(np.diff(keys) > 0)
 
 
 def test_schedule_maps_frames_onto_keyframes(tl):

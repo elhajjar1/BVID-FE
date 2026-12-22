@@ -349,6 +349,9 @@ All notable changes to BVID-FE are documented in this file.
   when the solver went from one of the two equivalent solutions, `+w`, to the
   other, `-w`. The film is now followed from state to state, so it never
   flips and stays in sight in every state (#223).
+- Animations, `blister`: the last keyframe is exactly at the growth stress.
+  Round-off could leave it one digit below, and the clip then said that the
+  solved branch ends before the delamination grows.
 - Animations, `blister`: a film on the back face is now drawn as seen from
   behind. An off-axis ellipse was a mirror image of that view; its title now
   says, for example, "30° appears as -30°" (#223).
