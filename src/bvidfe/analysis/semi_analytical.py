@@ -127,10 +127,10 @@ _BOUNDARY_BUCKLING_FACTOR: dict[BoundaryKind, float] = {
 
 # Maximum sublaminate aspect ratio (longer / shorter semi-axis) the
 # clamped-ellipse Rayleigh-Ritz basis is used on (degree 40 along the longer
-# axis at 10:1; see _ELLIPSE_BASE_DEGREE for its convergence). The peanut template never comes near it
-# (its aspect ratio is at most 3.25, see ``bvidfe.impact.shape_templates``),
-# so the clip only fires on user-supplied C-scan ellipses: a slender one
-# (e.g. b ~ 0.01 mm, a ~ 5 mm) would buckle far above the Soutis empirical
+# axis at 10:1; see _ELLIPSE_BASE_DEGREE for its convergence). The peanut
+# template never comes near it (its aspect ratio is at most 3.25, see
+# ``bvidfe.impact.shape_templates``), so the clip only fires on user-supplied
+# C-scan ellipses: a slender one (e.g. b ~ 0.01 mm, a ~ 5 mm) would buckle far above the Soutis empirical
 # bound, so the buckling channel would go silently inert. We clip the aspect
 # ratio to this value (widening the shorter semi-axis) and emit a
 # ``DegenerateThinSublaminateWarning`` so the degenerate-thin condition is
@@ -1556,8 +1556,8 @@ def sublaminate_growth_stress(
     the onset basis (:class:`_PostbuckledFilm`): the reduced bending
     stiffness ``D*`` and the extensional stiffness ``A`` of the
     sublaminate, in the ellipse's frame, under the uniform film stress that
-    the laminate's strain puts in it. The delamination grows when the energy released per
-    unit of new delaminated area, as the elliptical front grows into a
+    the laminate's strain puts in it. The delamination grows when the
+    energy released per unit of new delaminated area, as the elliptical front grows into a
     larger ellipse, reaches the mixed-mode toughness ``G_c``
     (:func:`mixed_mode_toughness`) in any direction: the largest eigenvalue
     of the matrix of ``G_a`` (``major_mm`` grows), ``G_b`` (``minor_mm``)

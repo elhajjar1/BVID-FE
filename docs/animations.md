@@ -221,7 +221,7 @@ bvidfe-animate blister --material IM7/8552 \
 
 The preview above is that MP4, re-encoded smaller for the web with
 `ffmpeg -i blister.mp4 -c:v libx264 -crf 26 -preset veryslow -tune animation -pix_fmt yuv420p -movflags +faststart -an docs/animations/blister.mp4`.
-The model part takes about 3 s, then about 0.3 s per frame.
+The model part takes about 5 s, then about 0.3 s per frame.
 
 In compression the `semi_analytical` tier lets a delamination grow when
 the thinner sublaminate over it, buckled into a blister, releases the
@@ -283,8 +283,8 @@ bvidfe-animate tier-comparison --material IM7/8552 \
 
 The preview above is that MP4, re-encoded smaller for the web with
 `ffmpeg -i tier_comparison.mp4 -c:v libx264 -crf 26 -preset veryslow -tune animation -pix_fmt yuv420p -movflags +faststart -an docs/animations/tier_comparison.mp4`.
-The model part takes about 20 s for the closed-form tiers on this 8-ply
-panel (11 s on the 16-ply one), plus about 4 s per fe3d point at 5 mm
+The model part takes about 50 s for the closed-form tiers on this 8-ply
+panel, whose films snap from one shape to another (20 s on the 16-ply one), plus about 4 s per fe3d point at 5 mm
 (9 s on the 16-ply panel).
 
 The three tiers bound the residual strength by different mechanisms:
@@ -302,7 +302,7 @@ empirical bound, the growth stress, the fe3d points (with
 `--fe3d-points N`, at the energies `energy-max × k / N`), then the
 `semi_analytical` tier as the lower of the first two. On this panel the
 Soutis bound governs just above the onset (0.84 J), delamination growth
-from 1.18 J, and the Soutis bound again from 4.0 J on. On the 16-ply
+from 1.17 J, and the Soutis bound again from 1.66 J on. On the 16-ply
 `[0/45/-45/90]4` the Soutis bound governs at every energy, so
 `semi_analytical` equals `empirical` there.
 
@@ -323,16 +323,16 @@ The keyframes are one `empirical` run and one growth solve per energy:
 `--n-energies` (default 32) from half the onset energy to `--energy-max`
 (default `--energy`; when that is not more than 5% above the onset, there
 is little damage to compare, so 4 × the onset energy, and the command
-says so), plus the onset and the energies solved to find each crossover.
+says so), plus the onset, a few energies just above it (up to 2.5 ×,
+where growth mostly governs, if it does) and the energies solved to find
+each crossover.
 fe3d points that would all fall at or below the onset are refused with an
 error, not left out silently. `semi_analytical` is exactly the lower of
 the two, as `run()` computes it. The crossovers and the energy at which
 the dent reaches the threshold are refined by bisection, so every number
 printed is a model output. A crossover is looked for between neighbouring
 energies (from the onset on) that different mechanisms govern, so two
-crossovers inside one step are missed: on this panel, `--energy-max 6`
-also finds the Soutis bound governing from 1.63 to 1.68 J. A C-scan has
-no energy to sweep; the fe3d mesh options apply to the fe3d points.
+crossovers inside one step are missed. A C-scan has no energy to sweep; the fe3d mesh options apply to the fe3d points.
 
 ## Biaxial envelope
 
@@ -372,13 +372,14 @@ The grey sectors, where |σy| > |σx|, are outside the ratio range the
 model takes (β in [−1, 1]); the ray crosses them without data. Beside the
 plot, the frame prints the ray's β and, for the pristine laminate and
 each tier, σx, σy and the knockdown, with a note where the tiers differ.
-On this 16-ply panel at 20 J they agree on every ray but two: in
-compression at β = 0.9 and 1 (near equibiaxial compression) the
-delamination grows before the Soutis bound, and `semi_analytical`'s
-knockdown falls to 0.329 at β = 1, against 0.375 for `empirical`.
+On this 16-ply panel at 20 J they agree on most rays. `semi_analytical`
+is lower where the delamination grows first: in tension with a lateral
+compression of half the axial stress or more (β from −1 to −0.5; 0.736 at
+β = −1, against 0.781 for `empirical`), and at equibiaxial compression
+(0.361 at β = 1, against 0.375).
 
 The keyframes are `--n-ratios` load ratios per half (default 21), one
-analysis per ratio, tier and half: 84 by default, about 40 s on this
+analysis per ratio, tier and half: 84 by default, about 50 s on this
 panel, most of it the `semi_analytical` compression half (a biaxial
 growth solve per ratio). Between two rays only the traced curve is
 interpolated; every number printed is the nearest ray's.

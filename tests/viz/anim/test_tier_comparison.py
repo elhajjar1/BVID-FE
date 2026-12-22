@@ -59,7 +59,9 @@ def _render(tl, t: float) -> tuple[np.ndarray, list[str]]:
 def test_energy_grid_starts_below_the_onset_and_holds_it(tl):
     e = tl.energies
     grid = tc.energy_grid(tl.config, n_energies=N)
-    assert len(grid) == N + 1 and np.isin(grid, e).all() and np.all(np.diff(e) > 0)
+    near = tl.onset_J * np.array(tc.NEAR_ONSET)  # none of them near a linear step here
+    assert len(grid) == N + 1 + len(near) and np.isin(near, grid).all()
+    assert np.isin(grid, e).all() and np.all(np.diff(e) > 0)
     assert e[0] == pytest.approx(tc.START_FRACTION * tl.onset_J)
     assert e[-1] == 10.0 and tl.onset_J in e
     k0 = tl.keyframes[0]
@@ -82,12 +84,12 @@ def test_keyframes_are_the_tiers_results(tl, k):
 
 
 def test_crossover_is_where_the_governing_mechanism_changes(tl):
-    """Both changes are found, the first between the onset and the next
-    grid energy: the Soutis bound governs just above the onset."""
+    """Both changes are found: the Soutis bound governs just above the
+    onset, delamination growth from 1.35 times it."""
     grid = tc.energy_grid(tl.config, n_energies=N)
     first, second = tl.crossovers
-    assert tl.onset_J < first < grid[2]
-    assert first == pytest.approx(1.18, abs=0.01) and second == pytest.approx(4.02, abs=0.01)
+    assert tl.onset_J < first < 1.5 * tl.onset_J
+    assert first == pytest.approx(1.01, abs=0.01) and second == pytest.approx(3.68, abs=0.01)
     model = tc._Model(tl.config)
     for x, before, after in ((first, "empirical", "growth"), (second, "growth", "empirical")):
         i = int(np.searchsorted(grid, x))
@@ -96,6 +98,13 @@ def test_crossover_is_where_the_governing_mechanism_changes(tl):
         assert model.at(x - 1.01 * step).governing == before
         # The crossover is a keyframe, so the curves cross there.
         assert tl.keyframes[int(np.searchsorted(tl.energies, x))].energy_J == x
+
+
+def test_growth_within_one_step_of_the_onset_is_found():
+    """Growth governs the 8-ply QI from 1.17 to 1.66 J only; keyframes 4.8 J
+    apart would step over it."""
+    t = tc.build_timeline(small_config(impact=ImpactEvent(energy_J=10.0)), n_energies=3)
+    np.testing.assert_allclose(t.crossovers, [1.171, 1.659], atol=0.01)
 
 
 def test_visibility_energy_is_the_dent_threshold():
@@ -205,8 +214,8 @@ def test_numbers_on_screen_are_the_tiers(tl):
     assert f"{kf.empirical_MPa:.1f} MPa  ·  {kf.empirical_MPa / p:.3f}" in texts
     assert f"{kf.growth_MPa:.1f} MPa  ·  {kf.growth_MPa / p:.3f}" in texts
     assert "10.0 J" in texts  # the readout
-    assert "The governing mechanism changes at 1.2 J and 4.0 J" in texts
-    assert " 1.2 J" in texts and " 4.0 J" in texts  # the crossovers' labels on the plot
+    assert "The governing mechanism changes at 1.0 J and 3.7 J" in texts
+    assert " 1.0 J" in texts and " 3.7 J" in texts  # the crossovers' labels on the plot
     assert "the lower: Soutis bound" in texts
     # The first phase shows the empirical tier only.
     _, texts = _render(tl, tl.schedule.bounds("empirical")[1] - 0.01)

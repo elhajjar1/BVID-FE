@@ -168,6 +168,18 @@ All notable changes to BVID-FE are documented in this file.
 - **Unsymmetric laminates**: the whole-panel buckling stress in the
   `fe3d` notes and `buckling_eigenvalues`, and in the note of biaxial
   `semi_analytical` runs, is lower. Residual strengths do not use it. (#210)
+- **`semi_analytical` growth stress** (issues #208, #209 and #222, see
+  *Fixed*), and with it `fe3d` CAI where growth governs. No measured
+  strength or MAE moves: the Soutis bound still governs all 374 measured
+  CAI coupons, the closest growth stress 6.3% above it (was 8.4%).
+  - Uniaxial panels just above onset rise: 8-ply QI IM7/8552, 150 x 100 mm,
+    0.589 -> 0.625 at 3 J. Growth governs that panel from 1.2 to 1.7 J only
+    (was 1.2 to 4 J), and no longer the 16-ply [0/45/-45/90]s x 2 panels.
+  - Biaxial panels: 8-ply QI at 5 J, 0.480 -> 0.546 at beta = +0.5 and
+    0.384 -> 0.440 at +1. In tension with lateral compression growth can now
+    govern: 16-ply [0/45/-45/90]4 at 20 J, 0.781 -> 0.736 at beta = -1.
+  - A circle or an off-axis film falls: `fe3d` on [45/-45/90]s at 5 J, 266
+    -> 249 MPa from #208 alone.
 
 ### Changed
 
@@ -219,6 +231,12 @@ All notable changes to BVID-FE are documented in this file.
   fails when the ruff or black versions of the two files differ (#221).
 - `AnimationSpec` refuses a GIF above 50 fps (viewers slow shorter frame
   delays down); use MP4 for a faster clip (#226).
+- `SublaminateGrowth` gains `film_shear_ratio`, and its `film_stress_ratio`
+  is no longer 0 at the uniaxial load (#209). `BlisterState` and the blister
+  keyframes carry `G`, the largest energy release rate, beside `G_a` and
+  `G_b`; the blister clip draws it (#208).
+- Animations, `tier-comparison`: five keyframes are added just above the
+  onset, where growth now governs in a range that a 1 J step can miss.
 
 ### Fixed
 
@@ -335,12 +353,12 @@ All notable changes to BVID-FE are documented in this file.
   behind. An off-axis ellipse was a mirror image of that view; its title now
   says, for example, "30° appears as -30°" (#223).
 - Animations, `tier-comparison`: the search for the energies at which the
-  governing mechanism changes now starts at the damage onset, not at the
-  next keyframe. On the documented 8-ply example the Soutis bound governs
-  from the onset (0.84 J), delamination growth from 1.18 J and the Soutis
-  bound again from 4.0 J; the clip named only the last, and its ribbon said
-  "no damage" up to 1.37 J. The energies solved in the search are now
-  keyframes, so the curves cross where the clip says (#224).
+  governing mechanism changes now starts at the damage onset, not at the next
+  keyframe. On the documented 8-ply example the Soutis bound governs first and
+  delamination growth from 1.2 J; the clip missed that change, and its ribbon
+  said "no damage" from the onset (0.84 J) up to 1.37 J. The energies solved
+  in the search are now keyframes, so the curves cross where the clip says
+  (#224).
 - Animations, `tier-comparison`: in tension the hole is labelled with its
   input, the damage width across the load, not the damage area (#224).
 - Animations, `damage-stack`: a C-scan given through a config
@@ -364,6 +382,25 @@ All notable changes to BVID-FE are documented in this file.
 - Animations: a GIF plays for the length asked for. Its frame delays were
   cut to whole 1/100 s, so the default 12 fps preview ran 4% short and a
   30 fps one 10%; they are now spread to keep the total (#226).
+- The `semi_analytical` growth stress of a circular delamination changed
+  with its `orientation_deg` (385.8 MPa at 0 deg, 345.5 at 60 deg on an 8 mm
+  circle), because only the energy release rates of the ellipse's own two
+  axes were compared with `G_c`. It is now the largest over every direction
+  the elliptical front can grow in, 344.9 MPa at any orientation (#208).
+- The film stress of the `semi_analytical` sublaminate left out the lateral
+  stress and the shear that the laminate's strain puts in a film with another
+  layup. Turning an equibiaxially compressed 8-ply QI panel by 90 deg changed
+  its growth stress from 322 to 260 MPa. The film now takes the full stress,
+  at every load ratio, so turning the problem changes nothing. The
+  documented size of the omission, "up to 1.7%", was wrong (#209).
+- The growth stress of a film that changes its buckle pattern before growth
+  depended on the solver's load steps, by up to 7%. The solver now follows
+  the branch from onset to its end and lets the film snap to the next energy
+  minimum. A CAI run takes about as long on the measured coupons, and up to
+  about 4 times as long (2 s) on 8-ply panels whose films snap (#222).
+- Docs: the clamped-ellipse Ritz basis is not converged to 0.1% up to 10:1
+  for a single ply whose fibres run across the longer axis: 0.2% high at
+  3.25:1, 13% at 10:1 (#220).
 
 ## [0.3.0] - 2026-11-08
 
