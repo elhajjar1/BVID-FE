@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import ClassVar, List, Optional, Tuple, cast
+from typing import ClassVar, List, Optional, Sequence, Tuple, cast
 
 import numpy as np
 from matplotlib.axes import Axes
@@ -74,8 +74,8 @@ _NS = 241  # points of the section
 class BlisterKeyframe:
     """The film at one keyframe stress: the energy release rates (N/mm),
     the peak deflection (mm) and the deflection on the drawing grid and
-    the section (mm), signed so that the blister's larger lobe is
-    positive."""
+    the section (mm), signed by :func:`drawing_signs`, positive away from
+    the substrate."""
 
     sigma_MPa: float
     G_a: float
@@ -171,6 +171,24 @@ def stress_keys(film: BlisterFilm, n_buckled: int = N_BUCKLED, n_flat: int = N_F
     return np.concatenate([flat, s_cr + (s_end - s_cr) * u])
 
 
+def drawing_signs(surfaces: Sequence[np.ndarray], weights: np.ndarray) -> np.ndarray:
+    """The sign (1 or -1) each state's deflection is drawn with.
+
+    ``+w`` and ``-w`` are the same solution, and the solver can go from one
+    to the other along the load. Each state gets the sign that overlaps the
+    state before it (the sum of their product times ``weights``, the grid's
+    areas), so the film cannot flip between frames. The sign left over, one
+    for the whole clip, draws the largest lobe of the last state up. (The
+    largest lobe up state by state would flip a film with two equal lobes.)
+    """
+    signs = np.ones(len(surfaces))
+    for i in range(1, len(surfaces)):
+        overlap = float(np.sum(weights * surfaces[i - 1] * surfaces[i]))
+        signs[i] = -signs[i - 1] if overlap < 0.0 else signs[i - 1]
+    last = signs[-1] * surfaces[-1]
+    return -signs if last.flat[int(np.argmax(np.abs(last)))] < 0.0 else signs
+
+
 def check_config(cfg: AnalysisConfig) -> None:
     """``ValueError`` unless ``cfg`` is an :class:`AnalysisConfig`."""
     if not isinstance(cfg, AnalysisConfig):
@@ -209,21 +227,16 @@ def build_timeline(
         raw.append(
             (st, film.deflection(st, xi, eta), film.deflection(st, sx, sy) if st.buckled else None)
         )
-    # The sign of the buckled states is the solution's, the same all along
-    # the branch (each is continued from the last): one sign for every
-    # frame, the one that draws the largest lobe of the last state up, so
-    # the drawing cannot flip between frames.
-    last = raw[-1][1]
-    sign = -1.0 if last.flat[int(np.argmax(np.abs(last)))] < 0 else 1.0
+    signs = drawing_signs([surf for _, surf, _ in raw], np.hypot(xi, eta))
     keyframes = []
-    for st, surf, sec in raw:
+    for (st, surf, sec), sign in zip(raw, signs):
         surf = sign * surf
         keyframes.append(
             BlisterKeyframe(
                 sigma_MPa=st.sigma_MPa,
                 G_a=st.G_a,
                 G_b=st.G_b,
-                w_max_mm=float(max(surf.max(), 0.0)),
+                w_max_mm=max(0.0, float(surf.max())),  # 0.0 first: never -0.0
                 surface=_frozen(surf),
                 section=_frozen(sign * sec if sec is not None else np.zeros_like(s)),
             )
@@ -272,11 +285,19 @@ def _nice_floor(v: float) -> float:
     return math.floor(v / e + 1e-9) * e
 
 
+def view_angle_deg(film: BlisterFilm) -> float:
+    """The angle of the ellipse's major axis from x in the 3D view. The
+    film is seen from its own side of the laminate with x to the right, so
+    from the back face y points the other way and the angle changes sign."""
+    theta = film.ellipse.orientation_deg
+    return -theta if film.side == "back" else theta
+
+
 def _region(tl: BlisterTimeline) -> Tuple[float, float]:
     """Half-sizes (mm) of the substrate drawn around the ellipse, in the
-    panel frame centred on it."""
+    view's frame centred on it."""
     f = tl.film
-    t = math.radians(f.ellipse.orientation_deg)
+    t = math.radians(view_angle_deg(f))
     ex = math.hypot(f.a_mm * math.cos(t), f.b_mm * math.sin(t))
     ey = math.hypot(f.a_mm * math.sin(t), f.b_mm * math.cos(t))
     hx, hy = 1.3 * ex, 1.3 * ey
@@ -315,13 +336,12 @@ def _substrate_depth(tl: BlisterTimeline) -> float:
     return min(total - tl.film.h_mm, tl.film.h_mm)
 
 
-def _to_panel(
-    tl: BlisterTimeline, xi: np.ndarray, eta: np.ndarray
-) -> Tuple[np.ndarray, np.ndarray]:
-    """Points of the unit disk to the panel frame, centred on the ellipse."""
+def _to_view(tl: BlisterTimeline, xi: np.ndarray, eta: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """Points of the unit disk to the 3D view's frame, centred on the
+    ellipse: the panel's x, and its y, reversed for a back-face film."""
     f = tl.film
-    t = math.radians(f.ellipse.orientation_deg)
-    xp, yp = f.a_mm * xi, f.b_mm * eta
+    t = math.radians(view_angle_deg(f))
+    xp, yp = f.a_mm * xi, (-f.b_mm if f.side == "back" else f.b_mm) * eta
     return xp * math.cos(t) - yp * math.sin(t), xp * math.sin(t) + yp * math.cos(t)
 
 
@@ -345,18 +365,19 @@ def _fit_zoom(ax: Axes3D, corners: np.ndarray, aspect: Tuple[float, ...]) -> Non
 
 def _front(tl: BlisterTimeline, n: int = 181) -> Tuple[np.ndarray, np.ndarray]:
     th = np.linspace(0.0, 2.0 * math.pi, n)
-    return _to_panel(tl, np.cos(th), np.sin(th))
+    return _to_view(tl, np.cos(th), np.sin(th))
 
 
 def _film_height(
     tl: BlisterTimeline, surface: np.ndarray, x: np.ndarray, y: np.ndarray
 ) -> np.ndarray:
-    """The film's height (mm, not exaggerated) at panel points ``(x, y)``
-    centred on the ellipse: bilinear on the polar grid, zero outside."""
+    """The film's height (mm, not exaggerated) at the view's points
+    ``(x, y)`` centred on the ellipse: bilinear on the polar grid, zero
+    outside."""
     f = tl.film
-    t = math.radians(f.ellipse.orientation_deg)
+    t = math.radians(view_angle_deg(f))
     xi = (x * math.cos(t) + y * math.sin(t)) / f.a_mm
-    eta = (-x * math.sin(t) + y * math.cos(t)) / f.b_mm
+    eta = (-x * math.sin(t) + y * math.cos(t)) / (-f.b_mm if f.side == "back" else f.b_mm)
     r = np.hypot(xi, eta)
     ri = np.clip(r, 0.0, 1.0) * (_NR - 1)
     i0 = np.clip(np.floor(ri).astype(int), 0, _NR - 2)
@@ -429,7 +450,7 @@ def _draw_3d(fig: Figure, tl: BlisterTimeline, kf: BlisterKeyframe, t: float, gr
 
     # The film over the delamination, coloured by its height.
     xi, eta = _grid()
-    x, y = _to_panel(tl, xi, eta)
+    x, y = _to_view(tl, xi, eta)
     z = kf.surface * scale
     pts = np.stack([x, y, z], axis=-1)
     quads = np.stack([pts[:-1, :-1], pts[1:, :-1], pts[1:, 1:], pts[:-1, 1:]], axis=2).reshape(
@@ -916,12 +937,20 @@ def draw_frame(fig: Figure, timeline: BlisterTimeline, t: float) -> None:
                 "No contact in the model: the film's yellow lobes are below the substrate"
             )
         fr.draw_caveats(fig, caveats)
-        face = "impact face" if f.side == "impact" else "back face"
+        if f.side == "impact":
+            seen = "seen from the impact face"
+        elif view_angle_deg(f) % 90.0:
+            seen = (
+                f"seen from the back face: {f.ellipse.orientation_deg:g}° appears as "
+                f"{view_angle_deg(f):g}°"
+            )
+        else:
+            seen = "seen from the back face"
         fr.text_px(
             fig,
             fr.MARGIN,
             186,
-            f"The film over interface {f.interface_index}, seen from the {face}",
+            f"The film over interface {f.interface_index}, {seen}",
             fr.PANEL_PX,
             TEXT,
             weight="bold",

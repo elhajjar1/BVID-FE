@@ -15,6 +15,7 @@ from PIL import Image
 
 from bvidfe import BvidAnalysis, ImpactEvent, PanelGeometry, load_cscan_json
 from bvidfe.citation import frame_credit
+from bvidfe.damage.state import DamageState, DelaminationEllipse
 from bvidfe.viz.anim import (
     AnimationSpec,
     encode_timeline,
@@ -130,6 +131,78 @@ def test_tier_is_not_read(tl):
     other = blister.build_timeline(replace(tl.config, tier="fe3d"), n_buckled=N)
     assert other.film.sigma_g_MPa == tl.film.sigma_g_MPa
     assert other.tier == "semi_analytical"
+
+
+def _ellipse_config(interface, major, minor, angle):
+    """The 8-ply coupon with one measured ellipse at its centre."""
+    d = DelaminationEllipse(interface, (75.0, 50.0), major, minor, angle)
+    return small_config(impact=None, damage=DamageState([d], 0.1, 0.0))
+
+
+@pytest.fixture(scope="module")
+def flipping():
+    """A back-face film at 30 deg whose solution changes from -w to +w
+    along the load (the C-scan of issue 223)."""
+    return blister.build_timeline(_ellipse_config(6, 20.0, 8.0, 30.0), n_buckled=60)
+
+
+def _overlaps(keyframes) -> np.ndarray:
+    """The normalised overlap of each buckled surface with the next."""
+    w = [k.surface.ravel() / np.linalg.norm(k.surface) for k in keyframes if k.G > 0]
+    return np.array([a @ b for a, b in zip(w, w[1:])])
+
+
+def test_a_buckled_film_is_never_drawn_flat_or_flipped(flipping):
+    f = flipping.film
+    xi, eta = blister._grid()
+    raw = [f.deflection(f.state(s), xi, eta) for s in flipping.stresses]
+    buckled = [k.G > 0 for k in flipping.keyframes]
+    # The solver's own sign changes along the branch, by a whole film.
+    unit = [w.ravel() / np.linalg.norm(w) for w, b in zip(raw, buckled) if b]
+    assert min(a @ b for a, b in zip(unit, unit[1:])) < -0.8
+    # The clip's does not, and its height is the film's peak deflection.
+    assert _overlaps(flipping.keyframes).min() > 0.8
+    for k, w, b in zip(flipping.keyframes, raw, buckled):
+        assert k.w_max_mm == pytest.approx(np.abs(w).max())
+        assert (k.w_max_mm > 0) == b
+        np.testing.assert_array_equal(np.abs(k.surface), np.abs(w))
+    # The section has the surface's sign: up where the film is up.
+    assert all(k.section.max() > 0 for k in flipping.keyframes if k.G > 0)
+    # A flat film's height prints as 0.000, not -0.000.
+    assert "0.000 mm" in _render(flipping, 0.0)[1]
+
+
+def test_drawing_signs_follow_the_film_not_its_largest_lobe():
+    """Two nearly equal lobes: the largest changes sides from state to
+    state, the drawing does not. The last state's largest lobe is up."""
+    w = [np.array([1.0, -1.01]), np.array([-1.01, 1.0]), np.array([1.01, -1.0])]
+    ones = np.ones(2)
+    np.testing.assert_array_equal(blister.drawing_signs(w, ones), [1, -1, 1])
+    np.testing.assert_array_equal(blister.drawing_signs(w[:2], ones), [1, -1])
+    flat = np.zeros(2)
+    np.testing.assert_array_equal(blister.drawing_signs([flat, -w[0], w[0]], ones), [1, 1, -1])
+
+
+def test_back_face_film_is_seen_from_behind(flipping, tl):
+    """With x to the right, y points the other way from the back face: the
+    +30 deg ellipse is drawn at -30 deg, and the frame says so."""
+    assert flipping.film.side == "back" and blister.view_angle_deg(flipping.film) == -30.0
+    x, y = blister._to_view(flipping, np.array([1.0, 0.0]), np.array([0.0, 1.0]))
+    t = np.radians(30.0)
+    np.testing.assert_allclose([x[0], y[0]], [20 * np.cos(t), -20 * np.sin(t)])  # major axis
+    np.testing.assert_allclose([x[1], y[1]], [-8 * np.sin(t), -8 * np.cos(t)])  # minor axis
+    # The film's height is looked up in the same frame.
+    k = flipping.keyframes[-1]
+    xi, eta = blister._grid()
+    i, j = np.unravel_index(int(np.argmax(k.surface)), k.surface.shape)
+    x, y = blister._to_view(flipping, xi[i, j : j + 1], eta[i, j : j + 1])
+    assert blister._film_height(flipping, k.surface, x, y)[0] == pytest.approx(k.w_max_mm)
+    _, texts = _render(flipping, 0.5)
+    title = "The film over interface 6, seen from the back face: 30° appears as -30°"
+    assert title in texts
+    # From the impact face the angle is the panel's.
+    front = replace(flipping.film, side="impact")
+    assert blister.view_angle_deg(front) == 30.0
 
 
 # ---- Frames ----------------------------------------------------------------------------

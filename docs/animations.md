@@ -237,7 +237,9 @@ What the frame shows:
   printed factor; the plan is to scale. The colour is the height, light
   where the film is flat. The dashed outline is the delamination front,
   where the film stays clamped; the part the blister hides is not drawn.
-  It turns red when the delamination grows.
+  It turns red when the delamination grows. A film on the back face is
+  seen from behind, where an ellipse at 30° appears at −30°; the title
+  says so.
 - **Left, below**: a section through the centre along the axis that
   grows: the film lifting off the rest of the laminate, at true scale
   unless the axis label says otherwise.
