@@ -356,9 +356,9 @@ MATERIAL_LIBRARY: dict[str, OrthotropicMaterial] = {
     # IM7/8552 values (same 8552 matrix), as Gonzalez et al. (Compos Struct 94,
     # 2012) use for AS4/8552. fe3d_zone_inplane_factor is fitted to the first
     # NCAMP coupon alone (fe3d at the default 5 mm mesh matches its measured
-    # CAI at 0.2192; 0.219 is 0.1% low), so the Girona AS4/8552 coupons
-    # (validation/datasets/gonzalez_as4_8552_cai.json) are out of sample: 5.3%
-    # MAE with their C-scan areas, 19.6% at the default 0.15.
+    # CAI at 0.2096; 0.21 is 0.1% high), so the Girona AS4/8552 coupons
+    # (validation/datasets/gonzalez_as4_8552_cai.json) are out of sample: 6.0%
+    # MAE with their C-scan areas, 20.8% at the default 0.13.
     "AS4/8552": OrthotropicMaterial(
         name="AS4/8552",
         E11=127300,

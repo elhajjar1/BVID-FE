@@ -125,29 +125,23 @@ DAMAGE_FIBER_BREAK_INPLANE_FACTOR = 0.30
 # equivalence, see fe_tier._failure_stress_material). Under tension it
 # scales only the matrix-dominated terms: the fibre-direction stiffness,
 # and so the fibre tension strength, stay intact (fiber_tension_factors).
-# One factor was first fitted to three
-# measured CAI coupons with the delaminations kept inside the ASTM D7136
-# impact window: the first NCAMP AS4/8552 [45/0/-45/90]3s coupon, the first
-# Lovejoy & Scotti IM7/8552 [45/0/-45/90]4s coupon and their 40-ply hard
-# laminate. Error of the fe3d strength against the measured CAI (5 mm mesh):
-#   0.13: -26.7%, -6.8%, -7.9%     0.15: -20.6%, +1.2%, +0.3%
-#   0.17: -14.6%, +9.0%, +7.9%     0.20: -5.6%, +20.6%, +15.0%
-# 0.15 has the lowest mean error (7.4%; 13.8%, 10.5% and 13.7% at 0.13,
-# 0.17 and 0.20). First-ply failure sets all three up to 0.17; at 0.20 the
-# hard laminate is set by its delamination growth stress (270.9 MPa). With
-# the enclosing-rectangle sublaminate before #132 that stress was 227.5 MPa
-# and set the hard laminate from 0.15 up (-3.5% at 0.15 to 0.20, mean
-# errors 8.4%, 9.0%, 9.9%). No single factor fits both
-# families: NCAMP wants 0.219, Lovejoy & Scotti about 0.15 (0.147 and
-# 0.149). The Girona AS4/8552 coupons (gonzalez_as4_8552_cai, with their
-# C-scan areas) want about 0.21 too, and neither energy per thickness nor
-# the dent splits the two families, so the factor follows the material:
-# the AS4/8552 card takes 0.219, fitted to the NCAMP coupon alone (Girona
-# out of sample: 5.3% MAE with the C-scan areas, 19.6% at
-# 0.15). IM7/8552 keeps 0.15; its one source confounds material and lab.
-# The other presets take 0.15 uncalibrated. See validation/README.md (fe3d
-# damage-zone factor). With the old template (ply mismatch not wrapped
-# modulo 180 deg) 0.17 fitted all three within 5%.
+# Error of the fe3d strength against the measured CAI (5 mm mesh, the
+# delaminations kept inside the ASTM D7136 impact window) on three coupons:
+# the first NCAMP AS4/8552 [45/0/-45/90]3s one, the first Lovejoy & Scotti
+# IM7/8552 [45/0/-45/90]4s one and their first 40-ply hard laminate:
+#   0.11: -29.4%, -4.7%, -12.8%    0.13: -23.4%, +4.2%, -4.5%
+#   0.15: -17.4%, +12.8%, +3.7%    0.17: -11.5%, +20.3%, +11.6%
+# First-ply failure sets all three. No single factor fits both materials:
+# NCAMP wants 0.210, the Lovejoy & Scotti coupons 0.120 and 0.141. The
+# Girona AS4/8552 coupons (gonzalez_as4_8552_cai, with their C-scan areas)
+# want about 0.2 too, and neither energy per thickness nor the dent splits
+# the two families, so the factor follows the material: the AS4/8552 card
+# takes 0.21, fitted to the NCAMP coupon alone (Girona out of sample: 6.0%
+# MAE with the C-scan areas, 20.8% at 0.13). IM7/8552 takes this default;
+# its one source confounds material and lab. The other presets take it
+# uncalibrated. The values before issue #205 (0.219 and 0.15) were fitted to
+# a zone softer than its factor (see the module docstring). See
+# validation/README.md (fe3d damage-zone factor) for the history.
 DAMAGE_ZONE_INPLANE_FACTOR = 0.13
 
 # Sub-sampling grid (per side) for the fraction of an element's area inside

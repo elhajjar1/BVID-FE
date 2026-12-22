@@ -454,27 +454,28 @@ def test_basis_cache_keys_on_loading_and_damage(solve_count):
 
 
 # fe3d knockdowns of the 8-ply QI IM7/8552 150 x 100 mm panel at 10 J,
-# 5 mm mesh (the design probe's panel), along the ratio.
+# 5 mm mesh (the design probe's panel), along the ratio. Recaptured for
+# #205 (uniaxial 0.2773 and 0.7628 before).
 _PINNED_5MM = {
     "compression": [
-        0.3309263769793906,
-        0.3159781827615896,
-        0.2772585806120491,
-        0.25785151961317104,
-        0.1723540980642513,
+        0.31266616893920685,
+        0.3026520123070713,
+        0.27081867870371246,
+        0.25758027317876914,
+        0.17248010985150328,
     ],
     "tension": [
-        0.7682895796409515,
-        0.7620540533539746,
-        0.7627693684743642,
-        0.7796753623056926,
-        0.8308226976895805,
+        0.7664477472328882,
+        0.7602724122139229,
+        0.7611269168643581,
+        0.778426899174184,
+        0.8299256353477505,
     ],
 }
 # The same panel at 2.5 mm, beta = -1 and +1.
 _PINNED_2_5MM = {
-    "compression": [0.35450126234639356, 0.19348909855204677],
-    "tension": [0.7663953874665895, 0.919461319882038],
+    "compression": [0.33517091571067453, 0.1976557700715867],
+    "tension": [0.7644628642900404, 0.9184955537195121],
 }
 
 
@@ -497,8 +498,8 @@ def test_pinned_knockdowns_at_5mm(loading, solve_count):
 @pytest.mark.parametrize("loading", ["compression", "tension"])
 def test_h_refinement_at_2_5mm(loading):
     """Halving the mesh moves the knockdown at beta = -1 and +1 by under
-    13% (compression +7% / +12%, tension -0.2% / +11%; the uniaxial one
-    moves +3.7% / +0.7%): the 10 J damage zone is only a few elements
+    15% (compression +7% / +15%, tension -0.3% / +11%; the uniaxial one
+    moves +3.9% / +0.6%): the 10 J damage zone is only a few elements
     across at 5 mm (see FPF_AVERAGING_RADIUS_MM)."""
     from bvidfe.sweep.parametric_sweep import sweep_transverse_ratios
 
@@ -509,4 +510,4 @@ def test_h_refinement_at_2_5mm(loading):
     assert kd == pytest.approx(_PINNED_2_5MM[loading], rel=1e-6)
     kd5 = [_PINNED_5MM[loading][0], _PINNED_5MM[loading][-1]]
     for fine, coarse in zip(kd, kd5):
-        assert abs(fine / coarse - 1) < 0.13
+        assert abs(fine / coarse - 1) < 0.15
