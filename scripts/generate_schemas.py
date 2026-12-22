@@ -162,6 +162,10 @@ def _type_to_schema(tp: Any, defs: Dict[str, Any]) -> Dict[str, Any]:
             sub = {"anyOf": [sub, {"type": "null"}]}
         return sub
 
+    # ``Any`` is a class from Python 3.11 only; the same output on 3.10.
+    if tp is Any:
+        return {"description": "Python type Any (no JSON Schema mapping)"}
+
     origin = typing.get_origin(tp)
 
     # Literal[...] -> enum
@@ -297,6 +301,12 @@ TARGETS = [
 ]
 
 
+def _display(path: Path) -> str:
+    """``path`` relative to the repository, or in full when it is outside it."""
+    path = path.resolve()
+    return str(path.relative_to(REPO_ROOT) if path.is_relative_to(REPO_ROOT) else path)
+
+
 def _serialise(schema: Dict[str, Any]) -> str:
     """Deterministic JSON encoding — sorted keys, 2-space indent, trailing newline."""
     return json.dumps(schema, indent=2, sort_keys=True) + "\n"
@@ -327,10 +337,10 @@ def main(argv: List[str] | None = None) -> int:
         if args.check:
             existing = path.read_text() if path.exists() else ""
             if existing != rendered:
-                diffs.append(str(path.relative_to(REPO_ROOT)))
+                diffs.append(_display(path))
         else:
             path.write_text(rendered)
-            print(f"wrote {path.relative_to(REPO_ROOT)} ({len(rendered):,} bytes)")
+            print(f"wrote {_display(path)} ({len(rendered):,} bytes)")
 
     if args.check:
         if diffs:

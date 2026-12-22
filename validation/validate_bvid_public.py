@@ -299,6 +299,18 @@ def _select_datasets(names: Optional[List[str]], kind: Optional[str] = None) -> 
     return paths
 
 
+def _positive_int(spec: str) -> int:
+    """argparse type for ``--max-cases``: an MAE needs at least one case, and
+    a negative count would drop cases from the end."""
+    try:
+        v = int(spec)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"expected a positive integer (got {spec!r})") from exc
+    if v <= 0:
+        raise argparse.ArgumentTypeError(f"must be > 0 (got {v})")
+    return v
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Run BVID-FE validation against digitized datasets."
@@ -330,9 +342,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--max-cases",
-        type=int,
+        type=_positive_int,
         default=None,
-        help="If set, run only the first N cases of each dataset. Useful for "
+        help="If set, run only the first N cases of each dataset (N > 0). Useful for "
         "the fe3d CI step, where each case takes about 30 s (16-ply) to 40 s "
         "(24-ply) on a CI runner.",
     )

@@ -90,6 +90,22 @@ _CASE = {
 }
 
 
+@pytest.mark.parametrize("value", ["0", "-1", "two"])
+def test_max_cases_must_be_positive(value, capsys):
+    """#218: 0 ended in KeyError: 'error_pct', and -1 left out the last case."""
+    v = _load_validator()
+    with pytest.raises(SystemExit) as exc:
+        v.main(["--dataset", "synthetic_selfcheck", "--max-cases", value])
+    assert exc.value.code == 2
+    assert "--max-cases" in capsys.readouterr().err
+
+
+def test_max_cases_one_runs_one_case(capsys):
+    v = _load_validator()
+    assert v.main(["--dataset", "synthetic_selfcheck", "--max-cases", "1"]) == 0
+    assert "1 cases" in capsys.readouterr().out
+
+
 def test_case_requires_impactor_diameter_and_mass():
     import pytest
 

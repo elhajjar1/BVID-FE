@@ -10,6 +10,7 @@ import errno
 import json
 import math
 import os
+import re
 import sys
 import typing
 from dataclasses import MISSING, fields, replace
@@ -173,6 +174,12 @@ def _existing_path(spec: str):
 
 _VALID_TIERS = tuple(sorted(_TIER_NAMES))
 
+# An argument starting like this is a negative number or a list of them, never
+# an option: ``--layup -45,45``, ``--transverse-stress-ratio -5e-1``. It is
+# argparse's own pattern since Python 3.14; up to 3.13 argparse recognises
+# plain negative numbers only and takes the rest for an unknown option.
+_NEGATIVE_NUMBER = re.compile(r"-\.?\d")
+
 
 def _parse_tiers(spec: str) -> List[TierName]:
     """Parse ``--tier`` as one tier or a comma-separated list to compare.
@@ -212,6 +219,7 @@ def _add_config_arguments(
     """The options that describe the analysis (material, layup, panel,
     impact or C-scan, ...), shared with ``bvidfe-animate``. ``tier=False``
     and ``mesh=False`` leave out ``--tier`` and the fe3d mesh options."""
+    p._negative_number_matcher = _NEGATIVE_NUMBER
     # Defer the MATERIAL_LIBRARY import + choices population to parser-build
     # time so --material rejects typos early with the standard argparse
     # 'invalid choice' message listing the presets, instead of failing
@@ -247,8 +255,10 @@ def _add_config_arguments(
         choices=_BOUNDARIES,
         default=_field_default(PanelGeometry, "boundary"),
         help="Panel edge condition. It sets the plate stiffness in the impact "
-        "model and the buckling factors behind the delamination growth "
-        "stress, so it applies to --cscan runs as well.",
+        "model, and so the damage and the residual strength of an --energy run. "
+        "With --cscan the residual strength does not depend on it, only the "
+        "whole-panel buckling stress reported by fe3d, and by semi_analytical "
+        "for a biaxial load.",
     )
     p.add_argument(
         "--loading",

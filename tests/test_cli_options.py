@@ -91,6 +91,88 @@ def test_help_does_not_mention_a_json_option():
     assert not re.search(r"(?<![\w-])--json\b", text)
 
 
+def test_boundary_help_does_not_claim_the_growth_stress(capsys):
+    """#218: the growth stress has not depended on the boundary since #132,
+    so with a C-scan the residual strength does not either."""
+    text = " ".join(cli._build_parser().format_help().split())
+    help_text = text.split("Panel edge condition.")[1].split("(default")[0]
+    assert "growth" not in help_text
+    assert "With --cscan the residual strength does not depend on it" in help_text
+    knockdowns = set()
+    for boundary in typing.get_args(BoundaryKind):
+        code, out, _ = _main(
+            ["--cscan", SAMPLE_CSCAN, "--tier", "semi_analytical", "--quick"]
+            + ["--boundary", boundary],
+            capsys,
+        )
+        assert code == 0
+        knockdowns.add(out)
+    assert len(knockdowns) == 1
+
+
+# --------------------------------------------- values with a leading minus
+
+_NEGATIVE_LAYUP = [-45.0, 45.0, 45.0, -45.0]
+
+
+@pytest.mark.parametrize(
+    "args, angles",
+    [
+        (["--layup", "-45,45,45,-45"], _NEGATIVE_LAYUP),
+        (["--layup=-45,45,45,-45"], _NEGATIVE_LAYUP),
+        (["--lay", "-45,45,45,-45"], _NEGATIVE_LAYUP),  # argparse's abbreviation
+        (["--layup", "-45, 45, 45, -45"], _NEGATIVE_LAYUP),
+        (["--layup", " -45 ,45,\t45,-45 "], _NEGATIVE_LAYUP),
+        (["--layup", "-45,\t45,45,-45"], _NEGATIVE_LAYUP),
+        (["--layup", "-45.,45.0,4.5e1,-.45e2"], _NEGATIVE_LAYUP),
+        (["--layup", "-4.5e1,45,45,-45"], _NEGATIVE_LAYUP),
+        (["--layup", "-.5,.5"], [-0.5, 0.5]),
+        (["--layup", "-45"], [-45.0]),
+        (["--layup", "0,45,-45,90"], [0.0, 45.0, -45.0, 90.0]),
+    ],
+)
+def test_layup_may_start_with_a_negative_angle(args, angles):
+    """#218: argparse up to 3.13 took ``-45,45`` for an unknown option. The
+    options before and after the layup still parse."""
+    ns = cli._build_parser().parse_args(["--quick", *args, "--energy", "5"])
+    assert ns.layup == angles
+    assert ns.quick is True and ns.energy == 5.0
+
+
+def test_negative_first_angle_runs(capsys):
+    tail = ["--material", "IM7/8552", "--thickness", "0.152", "--panel", "150x100"]
+    tail += ["--energy", "5", "--quick"]
+    assert cli.main(["--layup", "-45,45,45,-45", *tail]) == 0
+    spaced = capsys.readouterr().out
+    assert cli.main(["--layup=-45,45,45,-45", *tail]) == 0
+    assert capsys.readouterr().out == spaced
+
+
+@pytest.mark.parametrize("value", ["-5e-1", "-.5", "-0.5"])
+def test_transverse_stress_ratio_accepts_any_negative_form(value):
+    ns = cli._build_parser().parse_args(["--transverse-stress-ratio", value])
+    assert ns.transverse_stress_ratio == -0.5
+
+
+@pytest.mark.parametrize(
+    "args, message",
+    [
+        (["--layup", "--quick"], "expected one argument"),  # an option is not a layup
+        (["--layup", "-q"], "expected one argument"),
+        (["--layup", "-45,abc"], "comma-separated list of ply angles"),
+        (["--layup", "- 45,45"], "comma-separated list of ply angles"),
+        (["--thickness", "-1e-1"], "must be > 0"),
+        (["--location", "-5e0"], "expected 2 arguments"),
+        (["--quick", "-45,45"], "unrecognized arguments: -45,45"),
+    ],
+)
+def test_leading_minus_usage_errors(args, message, capsys):
+    with pytest.raises(SystemExit) as exc:
+        cli._build_parser().parse_args(args)
+    assert exc.value.code == 2
+    assert message in capsys.readouterr().err
+
+
 # --------------------------------------------------------------- loading
 
 

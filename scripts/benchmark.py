@@ -64,7 +64,7 @@ def main() -> int:
 
     print("BVID-FE performance benchmark")
     print("=============================")
-    print("Panel: 150x100 mm, IM7/8552 quasi-iso [0/45/-45/90]_2s, 20 J impact")
+    print("Panel: 150x100 mm, IM7/8552 quasi-iso [0/45/-45/90]_s, 20 J impact")
     print()
 
     rows: list[tuple[str, str, float, float]] = []
