@@ -58,7 +58,9 @@ unless the user has material-specific calibration data. The
 `validation/datasets/`, and the `olsson_alpha` default (0.0855) on Lovejoy &
 Scotti's IM7/8552 C-scan areas; do not override either per material
 without measured data for that material (CAI strengths for `soutis_k_s`,
-C-scan damage areas for `olsson_alpha`, as for T800S/3900-2B), and check
+C-scan damage areas for `olsson_alpha`, as for T800S/3900-2B and
+AS4/3501-6, whose value was fitted together with its measured `G_IIc`: the
+area scales with `olsson_alpha / G_IIc`, so change the two together), and check
 the fitted value on data that was not used to fit it (see
 `validation/README.md`). `tai_energy_threshold` (0.85, fitted to
 AS4/3501-6) is the impact severity `E / h^1.5` at which the TAI hole starts

@@ -101,9 +101,9 @@ in-sample; the calibration did not use the strengths of the other CAI sets:
 | González 2010 thesis, Girona (not gated) | AS4/8552 quasi-isotropic (unclustered and clustered, 32 and 48 plies) and cross-ply, ASTM D7136/D7137, 19–58 J | 19 | 14.3% | 14.3% |
 | Sun & Hallett 2017/2018 (not gated) | IM7/8552 quasi-isotropic, plies blocked in pairs or not, 6–20 J | 12 | 11.9% (3.7% unblocked, 20% blocked) | 11.9% |
 | Rhead et al. 2011 (not gated) | AS4/8552, three 32-ply laminates at 8 J | 4 | 9.5% | 9.5% |
-| Poe et al. 1991, NASA (not gated) | AS4/3501-6 quasi-isotropic, 7 mm, 7–61 J | 7 | 27.9% (17% without the coupon at the onset energy) | 27.9% |
-| Demuts et al. 1992, US Air Force (not gated) | AS4/3501-6, 48 to 96 plies, 124–136 J (means of 5–8 coupons) | 3 | 35.1%, all too weak | 35.1% |
-| Portanova 1995, NASA (not gated) | AS4/3501-6 uniweave, 32 and 48 plies, 10–85 J (means of 2) | 4 | 3.6% | 3.6% |
+| Poe et al. 1991, NASA (not gated) | AS4/3501-6 quasi-isotropic, 7 mm, 7–61 J | 7 | 12.4%, all too strong | 12.4% |
+| Demuts et al. 1992, US Air Force (not gated) | AS4/3501-6, 48 to 96 plies, 124–136 J (means of 5–8 coupons) | 3 | 36.6%, all too weak | 36.6% |
+| Portanova 1995, NASA (not gated) | AS4/3501-6 uniweave, 32 and 48 plies, 10–85 J (means of 2) | 4 | 5.3% | 5.3% |
 
 MAE is the mean absolute error between predicted and measured CAI strength.
 For NCAMP and Lovejoy & Scotti the predicted strength is the knockdown
@@ -114,8 +114,8 @@ knockdown 17.3% low).
 These errors are in-sample: the Soutis constant `soutis_k_s` = 4.8 and the
 default damage-area constant `olsson_alpha` = 0.0855 were fitted to these two
 datasets. Fitted on one dataset alone, `soutis_k_s` predicts the other with
-an MAE of 5.0–8.8%. The sets that nothing is fitted to give 4–17% on
-quasi-isotropic coupons of ASTM size or larger above the damage onset, and
+an MAE of 5.0–8.8%. The sets whose strengths nothing is fitted to give
+4–12% on quasi-isotropic coupons of ASTM size or larger, and
 20–50% on blocked plies, cross-plies and laminates with visible damage thicker
 than 6 mm. On the Hasebe coupons the predicted damage area matches the C-scans,
 but the tiers beat a constant knockdown (30.3%) only by 7–9 points: the
@@ -124,7 +124,7 @@ damage-area-based knockdown misses the strong effect of layup.
 **TAI is calibrated on one material.** The hole that stands for the broken
 fibres grows with the impact severity `E / h^1.5` above a threshold, fitted
 to the only data at several energies and thicknesses (Portanova 1995,
-AS4/3501-6, 24 coupons): 4.1% in-sample, 4.8% on a thickness left out. With
+AS4/3501-6, 24 coupons): 4.0% in-sample, 4.6% on a thickness left out. With
 a fixed hole the model was 13–30% too strong at barely visible damage and
 80–185% above it
 ([issue #229](https://github.com/elhajjar1/BVID-FE/issues/229)). The

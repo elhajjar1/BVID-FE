@@ -59,7 +59,8 @@ class OrthotropicMaterial:
         Fraction of the impact energy above onset that delaminates:
         ``DPA = olsson_alpha * (E - E_onset) / G_IIc``. Default 0.0855
         (fitted to Lovejoy & Scotti's IM7/8552 C-scan areas); 0.0605 for
-        T800S/3900-2B.
+        T800S/3900-2B and 0.048 for AS4/3501-6, each fitted to measured
+        areas on that material.
     dent_beta, dent_gamma : float
         Dent depth ``d = dent_beta * (E - E_onset) ** dent_gamma`` (mm, E in
         J) for a hemispherical impactor, times an impactor-shape factor
@@ -405,7 +406,8 @@ class OrthotropicMaterial:
 #: ``AnalysisConfig.material``; to change a value, copy a preset with
 #: ``dataclasses.replace(MATERIAL_LIBRARY["IM7/8552"], name="...", ...)``
 #: rather than mutating the shared instance. AS4/8552, IM7/8552 and
-#: T800S/3900-2B cite their sources below; the other three are generic values.
+#: T800S/3900-2B cite their sources below, AS4/3501-6 its toughness; the rest
+#: are generic values.
 MATERIAL_LIBRARY: dict[str, OrthotropicMaterial] = {
     "AS4/3501-6": OrthotropicMaterial(
         name="AS4/3501-6",
@@ -421,12 +423,28 @@ MATERIAL_LIBRARY: dict[str, OrthotropicMaterial] = {
         Yc=228,
         S12=71,
         S23=50,
-        G_Ic=0.26,
-        G_IIc=1.0,
+        # Interlaminar toughness (issue #231): the mixed-mode bending tests
+        # NASA fitted for this material, G_c = 0.082 + 0.473 (G_shear /
+        # G_T)^1.75 kJ/m^2 (Reeder, Song, Chunchu & Ambur, AIAA 2002-1746,
+        # NTRS 20030005487, Fig. 2; data of Reeder 1992 re-reduced to ASTM
+        # D6671), so G_Ic = 0.082 and G_IIc = 0.555 N/mm. Up to 0.3.0 the card
+        # had 0.26 and 1.0, generic values without a source, 2-3 times these.
+        G_Ic=0.082,
+        G_IIc=0.555,
         rho=1.58e-6,
+        # Fitted with that toughness to the 22 measured damage areas on this
+        # material (Poe et al. 1991, 7; Portanova 1995, 12; Demuts et al.
+        # 1992, 3 laminate means): median predicted / measured 1.00 over all
+        # (0.93, 1.25 and 0.77 per source). The area per joule, olsson_alpha /
+        # G_IIc, is the same as with the old pair (0.0855 / 1.0): what the
+        # measured toughness changes is the onset. Poe et al.'s 7.0 mm plate
+        # starts to delaminate at 7.1-7.5 kN in static indentation: the
+        # threshold load is 10.0 kN (was 13.4) and the onset energy 4.0 J
+        # (was 6.9, above an impact that left 806 mm^2 of damage).
+        olsson_alpha=0.048,
         # Dent knee fitted to the nominal dents of Portanova's coupons (NASA
         # CR-198265: 0.13, 1.0 and 2.5 mm on [45/0/-45/90]ns of 2.3 to 6.8 mm)
-        # with the AS4/8552 coefficient: least squares 1.01, any knee from
+        # with the AS4/8552 coefficient: least squares 1.12, any knee from
         # 0.85 to 1.3 within 5% of it. The dents are the report's targets per
         # damage level, not measurements per panel.
         dent_knee_severity=1.0,

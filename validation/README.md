@@ -14,10 +14,10 @@ composite-after-impact test data.
 | `gonzalez_as4_8552_cai` (reported, not gated) | AS4/8552 | CAI | 19 | 15% | 14.3% | 14.3% | Out of sample: nothing is fitted to it |
 | `sun_hallett_im7_8552_cai` (not gated) | IM7/8552 | CAI | 12 | 15% | 11.9% | 11.9% | Out of sample |
 | `rhead_as4_8552_cai` (not gated) | AS4/8552 | CAI | 4 | 15% | 9.5% | 9.5% | Out of sample |
-| `poe_as4_3501_6_cai` (not gated) | AS4/3501-6 | CAI | 7 | 15% | 27.9% | 27.9% | Out of sample |
-| `demuts_as4_3501_6_cai` (not gated) | AS4/3501-6 | CAI | 3 means | 15% | 35.1% | 35.1% | Out of sample |
-| `portanova_as4_3501_6_cai` (not gated) | AS4/3501-6 | CAI | 4 means | 15% | 3.6% | 3.6% | Out of sample |
-| `portanova_as4_3501_6_tai` (not gated) | AS4/3501-6 | TAI | 12 means | 15% | 4.1% | 4.1% | In-sample for the TAI hole growth (`tai_hole_slope_mm`, `tai_energy_threshold`) |
+| `poe_as4_3501_6_cai` (not gated) | AS4/3501-6 | CAI | 7 | 15% | 12.4% | 12.4% | Out of sample for the strength; its damage areas are in the fit of the card's `olsson_alpha` |
+| `demuts_as4_3501_6_cai` (not gated) | AS4/3501-6 | CAI | 3 means | 15% | 36.6% | 36.6% | Out of sample for the strength; areas as above |
+| `portanova_as4_3501_6_cai` (not gated) | AS4/3501-6 | CAI | 4 means | 15% | 5.3% | 5.3% | Out of sample for the strength; areas as above |
+| `portanova_as4_3501_6_tai` (not gated) | AS4/3501-6 | TAI | 12 means | 15% | 4.0% | 4.0% | In-sample for the TAI hole growth (`tai_hole_slope_mm`, `tai_energy_threshold`) |
 | `synthetic_selfcheck` | IM7/8552 | CAI + TAI | 12 | 1% | 0.0% (by construction) | 0.0% (not gated) | Tautological (empirical-tier output) |
 
 These are the MAEs `validate_bvid_public.py` prints (rounded). Three
@@ -55,10 +55,10 @@ things the gate does not show:
   coupons), and the growth of the hole with the impact to
   `portanova_as4_3501_6_tai` (three damage levels, four thicknesses), which
   the fixed hole over-predicted by 13–185% (issue #229). The fair measures
-  are 4.8% (a thickness left out), 11.2% (a damage level left out) and two
+  are 4.6% (a thickness left out), 9.7% (a damage level left out) and two
   outside series that are in no dataset: 10% on Nettles' AS4/3501
   cross-ply coupons and 69% too strong on Symons' T300/914 ones; see
-  [TAI hole growth](#tai-hole-growth). fe3d scores 3.6% and 7.9% on the
+  [TAI hole growth](#tai-hole-growth). fe3d scores 3.6% and 8.0% on the
   two sets (`--tier=fe3d`, not run in CI): its fibre-damage hole is the
   closed-form one.
 
@@ -781,6 +781,14 @@ knockdowns by least squares on their logarithm, with the hole kept between
   any dent level (+0.1%, +2.6%, +1.3%). The free exponent does not earn
   its third constant. The per-case table is in `docs/physics_models.md`,
   *Empirical tier*.
+- **Re-checked with the card's measured toughness** (issue #231, below).
+  The table above was computed with the AS4/3501-6 card of the time, whose
+  toughness and `olsson_alpha` have changed since; that moves the predicted
+  footprints, which bound the hole, by a few percent. On today's card the
+  rule refits to 11.29 and 0.845 and scores **4.0%** as used (4.6% a
+  thickness left out, 9.7% a dent level left out); the dent rule refits to
+  19.05 and 0.87 and scores 5.9% (6.9%, 18.4%); the fixed 5% hole is at
+  90.8% (11–183%). The constants are kept.
 - **The dent rule** is kept for damage states that have no impact energy
   (a C-scan), with a measured dent.
 - **Assumed inputs:** the coupon width (101.6 mm; 76.2 and 127 mm give
@@ -817,7 +825,7 @@ cross-ply loses strength from about 1.3–1.5 J, against 1.1–1.45 J for
 AS4/3501: not far apart.
 
 **fe3d** takes the same hole as a notch on the elements under it and
-scores 7.9% on Portanova's cases, all on the weak side (−7.9%; 75.3% too
+scores 8.0% on Portanova's cases, all on the weak side (−8.0%; 75.3% too
 strong with the 5% hole), and 3.6% on Körbelin et al.'s, as before.
 
 **Not solved:** the threshold of every material but one; laminates other
@@ -1009,17 +1017,22 @@ the first data on the AS4/3501-6 card.
 |---|---|---|
 | `sun_hallett_im7_8552_cai` | A second IM7/8552 laboratory; ply blocking | 11.9% (+11.7%) |
 | `rhead_as4_8552_cai` | A third AS4/8552 laboratory; stacking sequence | 9.5% (−2.5%) |
-| `poe_as4_3501_6_cai` | Onset energy; 7 mm laminate, 6.8–61 J | 27.9% (+27.9%) |
-| `demuts_as4_3501_6_cai` | Thickness, 6–13 mm, 124–136 J | 35.1% (−35.1%) |
-| `portanova_as4_3501_6_cai` | 4.6 and 6.8 mm, barely visible and visible damage | 3.6% (+0.2%) |
-| `portanova_as4_3501_6_tai` | TAI against energy and thickness | 92.4% (+92.4%) when added; 4.1% (+1.3%) now, in-sample |
+| `poe_as4_3501_6_cai` | Onset energy; 7 mm laminate, 6.8–61 J | 27.9% (+27.9%) when added; 12.4% (+12.4%) now |
+| `demuts_as4_3501_6_cai` | Thickness, 6–13 mm, 124–136 J | 35.1% (−35.1%) when added; 36.6% (−36.6%) now |
+| `portanova_as4_3501_6_cai` | 4.6 and 6.8 mm, barely visible and visible damage | 3.6% (+0.2%) when added; 5.3% (−2.2%) now |
+| `portanova_as4_3501_6_tai` | TAI against energy and thickness | 92.4% (+92.4%) when added; 4.0% (+1.2%) now, in-sample |
+
+The "now" scores of the four AS4/3501-6 sets are with the card's measured
+toughness and refitted `olsson_alpha` (issue #231,
+[below](#as43501-6-measured-toughness)), which fits the area model to
+their damage areas; their strengths remain out of sample for CAI.
 
 The two closed-form tiers are identical on all of them. What they show:
 
 - **Quasi-isotropic laminates without blocked plies are predicted within
-  4–17% on average above the onset**: 3.7% on Sun & Hallett's
-  sublaminate-scaled laminate, 3.6% on Portanova's, 12% on Rhead's control,
-  17% on Poe's six coupons above the onset.
+  4–12% on average**: 3.7% on Sun & Hallett's sublaminate-scaled laminate,
+  5.3% on Portanova's, 12% on Rhead's control, 12.4% on Poe's seven
+  coupons (all too strong, by 2% at 61 J to 24% at 13.6 J).
 - **The model does not follow the stacking order.** Rhead's three laminates
   hold the same plies and were struck at the same 8 J. Their measured
   strengths run from 244 to 349 MPa, the predicted ones only from 269 to
@@ -1029,25 +1042,29 @@ The two closed-form tiers are identical on all of them. What they show:
   strong**, and its damage area is about half the measured one (two thirds
   on their unblocked laminate), as on González's clustered laminates.
 - **Portanova's CAI strengths agree better than the knockdowns**: against
-  the report's undamaged strength the knockdowns are 22–32% too low. That
+  the report's undamaged strength the knockdowns are 24–32% too low. That
   strength (361 MPa, derived from printed percentages) is low for the
   laminate, where the card gives 501 MPa, and its coupon is not described.
 - **Near the onset the model can miss the damage altogether** (issue
-  #232): Poe's 6.78 J coupon lost half its strength, and the predicted
-  onset is 6.85 J.
+  #232): Poe's 6.78 J coupon lost half its strength, and with the card's
+  generic toughness the predicted onset was 6.85 J, so it was predicted
+  undamaged (+93%). With the measured toughness the onset is 4.0 J and the
+  coupon is 18% too strong, its predicted area a third of the measured
+  one: the area still starts from zero at the onset.
 - **Demuts' thick laminates with visible damage are predicted too weak**, by
-  27% at 48 plies to 48% at 96, as on González's 48-ply coupons.
+  28% at 48 plies to 49% at 96, as on González's 48-ply coupons.
 - **TAI failed with its fixed hole** (issue #229): 13–30% too strong at
   barely visible damage, 80–185% at a 1 to 2.5 mm dent. The predicted area
-  is right at the first level (82–87% of the measured one) and CAI on the
-  same plates is within 1%, so the fault was in the TAI model: its hole was
+  is right at the first level (82–87% of the measured one then, 94–115%
+  now) and CAI on the same plates is within 6%, so the fault was in the TAI
+  model: its hole was
   a fixed 5% of the damage width, and these data need 8–18% at barely
   visible damage and over 30% above it. The hole now grows with the impact
   and is fitted to these cases: see [TAI hole growth](#tai-hole-growth).
 - **fe3d is too weak in compression on all three sets it was run on** (5 mm
   mesh): MAE 14.5% (bias −12.9%) on Sun & Hallett's coupons, 20.1%
-  (−20.1%) on Rhead's and 19.7% (−19.7%) on Portanova's CAI cases. On their
-  TAI cases it was 75.3% too strong with the fixed hole and is 7.9% too
+  (−20.1%) on Rhead's and 20.9% (−20.9%) on Portanova's CAI cases. On their
+  TAI cases it was 75.3% too strong with the fixed hole and is 8.0% too
   weak with the grown one. Its damage-zone factor does not carry over
   from Lovejoy & Scotti to a second IM7/8552 laboratory (issue #235, and
   [One factor per material](#fe3d-damage-zone-factor)). Poe's and Demuts'
@@ -1075,7 +1092,8 @@ two 90-outer replicates against the table.
 clamped 127 × 127 mm opening, seven coupons, each with its peak force, C-scan
 area and strength. The report's static-indentation coupons of the same
 laminate bracket the first delamination at 7.1–7.5 kN; the model's threshold
-load is 13.4 kN (10.0 kN with NASA's `G_IIc`, issue #231).
+load is 10.0 kN (13.4 kN with the generic toughness the card had, issue
+#231).
 
 **`demuts_as4_3501_6_cai`**: E. Demuts, R.S. Sandhu & J.A. Daniels (Wright
 Laboratory), Ninth DoD/NASA/FAA Conference, 1992 (NTRS 19950022064), Table
@@ -1112,6 +1130,78 @@ left out, because the report calls their strengths suspect (buckling).
   Rev B). Older copies still quote them.
 - *Too weak:* DOT/FAA/AR-01/24 (AS4/3501-6): coupons that fail by gross
   buckling, no replicate count, two undamaged strengths that disagree.
+
+### AS4/3501-6: measured toughness
+
+The AS4/3501-6 card had `G_Ic` = 0.26 and `G_IIc` = 1.0 N/mm, generic
+values without a source. NASA measured this material in mixed-mode
+bending: Reeder, Song, Chunchu & Ambur (AIAA 2002-1746, NTRS 20030005487,
+Fig. 2) fit `G_c = 0.082 + 0.473 (G_shear / G_T)^1.75` kJ/m² to the data
+of Reeder (1992), re-reduced to ASTM D6671. The card now carries those:
+`G_Ic` = 0.082 and `G_IIc` = 0.555 N/mm, a third and a half of what it had
+(issue #231). The equation is printed in the figure and was checked on the
+page.
+
+**What the toughness moves is the onset.** The threshold load scales with
+`√G_IIc` and the damage area with `olsson_alpha / G_IIc`. The area per
+joule is fixed by measured areas, so `olsson_alpha` is refitted with the
+toughness, and the pair gives the same slope as before (0.048 / 0.555
+against 0.0855 / 1.0, within 1%).
+
+1. **`olsson_alpha`**: the value that puts the median predicted / measured
+   area at 1 over the 22 measured areas on this material, 0.0479, used as
+   **0.048**.
+
+   | Areas | n | Before (0.26, 1.0, 0.0855) | Measured toughness, old alpha | Now (0.082, 0.555, 0.048) |
+   |---|---|---|---|---|
+   | Poe et al., 7.0 mm, 6.8–61 J | 7 | 0.81 (0–1.68) | 1.65 | 0.93 (0.32–1.81) |
+   | Portanova, 2.3–6.8 mm, 4–85 J | 12 | 1.18 (0.80–2.09) | 2.01 | 1.25 (0.85–2.26) |
+   | Demuts et al., 6.3–12.7 mm, 124–136 J | 3 | 0.72 (0.69–0.76) | 1.11 | 0.77 (0.75–0.80) |
+   | All | 22 | 0.84, typical 1.41× | 1.78 | 1.00, typical 1.39× |
+
+   The scatter is not reduced: the fit sets the level, and what the
+   toughness changes is which impacts leave damage at all.
+2. **The threshold load.** Poe et al.'s static-indentation coupons bracket
+   the first delamination of the 7.0 mm plate at 7.1–7.5 kN: the model
+   gives 10.0 kN (was 13.4 kN), still 1.4 times too high. Kwon & Sankar
+   (NASA CR-187624, 1992) pressed three 32-ply AS4/3501-6 laminates on
+   rings to their first load drop, 54 tests: the model's threshold is 1.1
+   to 1.5 times the mean first-drop load of each laminate (was 1.5 to 2.1)
+   at the 3.8 mm the report gives, and 1.5 to 2.0 times at the 4.54 mm NASA
+   quotes for the same laminates elsewhere. That set is a check, not a
+   dataset: the two thicknesses disagree.
+3. **The onset energy.** On Poe's plate, 4.0 J (was 6.85 J). Their 6.78 J
+   impact left 806 mm² and took half the strength; it was predicted
+   undamaged, and is now predicted with 258 mm² and 18% too strong.
+
+**Strength**, both closed-form tiers (identical on these sets):
+
+| Dataset | Before | Now |
+|---|---|---|
+| `poe_as4_3501_6_cai` | 27.9% (+27.9%), max 92.6% | 12.4% (+12.4%), max 24.2% |
+| `portanova_as4_3501_6_cai` | 3.6% (+0.2%) | 5.3% (−2.2%) |
+| `demuts_as4_3501_6_cai` | 35.1% (−35.1%) | 36.6% (−36.6%) |
+| `portanova_as4_3501_6_tai` (in-sample) | 4.1% (+1.3%) | 4.0% (+1.2%) |
+
+fe3d, re-run on Portanova's 16 coupons (5 mm mesh; Poe's and Demuts' are
+over the mesh cap): CAI 19.7% (−19.7%) before and 20.9% (−20.9%) now, TAI
+7.9% (−7.9%) and 8.0% (−8.0%).
+
+**What else is fitted on this card**, re-checked and kept:
+
+- The TAI hole growth: it refits to 11.29 and 0.845 (11.25 and 0.85 in
+  use); see [TAI hole growth](#tai-hole-growth).
+- The dent knee: least squares 1.12 on Portanova's nominal dents (1.01
+  before), 1.32× either way at the 1.0 in use; see *Dent depth* below.
+- The outside TAI checks: Nettles' cross-ply coupons 10.3% as before,
+  Symons' 69% (68.7%, was 69.4%).
+
+**Not solved.** The threshold load is still above the measured ones. The
+area still grows from zero at the onset, where the tests show a jump (issue
+#232): Poe's coupons are all predicted too strong, most at the low
+energies. The area still follows the energy alone (issue #233), and
+Demuts' thick laminates are as far off as before. T700/2510 and T800/epoxy
+keep generic toughnesses: no measured values were found for them.
 
 ### Dent depth
 
@@ -1237,10 +1327,11 @@ a factor of two either way.
 of 2.3 to 6.8 mm, the TAI dataset) were impacted to three damage levels
 at nominal dents of 0.005, 0.04 and 0.10 in (0.13, 1.0, 2.5 mm): targets
 per level, not measurements per panel. With the AS4/8552 coefficient, the
-least-squares knee on those twelve is 1.01 (any knee from 0.85 to 1.3 is
-within 5% of it); **1.0** is used. One thickness left out of that fit at
-a time: 1.64×, 1.21×, 1.13× and 1.62× on it (2.7× to 5.4× without the
-second term).
+least-squares knee on those twelve is 1.12 (any knee from 0.85 to 1.3 is
+within 4% of it); **1.0** is used. One thickness left out of that fit at
+a time: 1.56×, 1.16×, 1.17× and 1.59× on it (2.8× to 5.0× without the
+second term). (On the card with NASA's toughness, issue #231; with the
+card's earlier toughness the knee was 1.01.)
 
 **The other presets.** IM7/8552 and T800S/3900-2B have no dent past a
 knee: Lovejoy & Scotti's reach a severity of 3.63 and Hasebe et al.'s
@@ -1261,9 +1352,9 @@ column, the NCR and the animations).
 | Dents | n | Severity | Typical error, before → after | Median pred / meas | Missed |
 |---|---|---|---|---|---|
 | Falcó et al., AS4/8552 (the fit) | 40 | 0.6–5.9 | 2.67× → 1.48× | 0.42 → 1.05 | 15 → 0 of 23 |
-| Portanova, AS4/3501-6, nominal dents (the knee) | 12 | 1.0–4.8 | 3.59× → 1.32× | 0.23 → 0.98 | 5 → 0 of 8 |
+| Portanova, AS4/3501-6, nominal dents (the knee) | 12 | 1.0–4.8 | 3.50× → 1.32× | 0.24 → 1.03 | 5 → 0 of 8 |
 | González et al., AS4/8552 (out of sample) | 9 | 1.1–2.8 | 1.61× → 1.54× | 0.76 → 0.76 | 3 → 3 of 4 |
-| Symons, T300/914 on the AS4/3501-6 card (out of sample, not in the repository) | 4 | 0.9–2.6 | 6.5× → 2.6× | 0.15 → 0.41 | 3 → 0 of 3 |
+| Symons, T300/914 on the AS4/3501-6 card (out of sample, not in the repository) | 4 | 0.9–2.6 | 6.1× → 2.4× | 0.15 → 0.42 | 3 → 0 of 3 |
 | Lovejoy & Scotti, IM7/8552 | 8 | 3.2–3.6 | 1.05× (unchanged) | 1.01 | 0 of 8 |
 | Sun & Hallett, IM7/8552 | 12 | 0.8–2.5 | 1.37× (unchanged) | 1.23 | none ≥ 0.30 |
 | Hasebe et al., T800S/3900-2B | 210 | 0.5–3.6 | 1.43× (unchanged) | 0.99 | 1 of 1 |

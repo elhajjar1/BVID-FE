@@ -28,7 +28,6 @@ by an earlier run.
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from pathlib import Path
 
@@ -115,6 +114,25 @@ _NUMERIC = (
     "predicted_pristine_MPa",
     "measured_pristine_MPa",
 )
+
+
+#: fe3d size cap (degrees of freedom) for these runs: Portanova's 48-ply
+#: tension coupons are 1% over the default 150,000.
+FE3D_DOF_CAP = 160_000
+
+
+def raise_fe3d_cap() -> None:
+    """Lift fe3d's size cap to ``FE3D_DOF_CAP`` for this process.
+
+    The cap is read from ``BVIDFE_FE3D_MAX_DOF`` when ``bvidfe`` is
+    imported, which has happened by the time this script runs, so setting
+    the variable here would come too late (it did, and ``--fe3d`` failed on
+    those coupons unless the variable was exported beforehand). A higher
+    cap from the environment is kept.
+    """
+    from bvidfe.analysis import fe_tier
+
+    fe_tier.FE3D_MAX_DOF = max(fe_tier.FE3D_MAX_DOF, FE3D_DOF_CAP)
 
 
 def run_tier(tier: str, cache: Path | None, names: list[str] | None = None) -> pd.DataFrame:
@@ -365,8 +383,7 @@ def main(argv: list[str] | None = None) -> int:
     frames = [emp]
     fe = None
     if args.fe3d:
-        # Portanova's 48-ply tension coupons are 1% over the default cap.
-        os.environ.setdefault("BVIDFE_FE3D_MAX_DOF", "160000")
+        raise_fe3d_cap()
         fe = run_tier(
             "fe3d",
             args.cache,
