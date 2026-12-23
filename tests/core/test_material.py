@@ -96,8 +96,9 @@ def test_t800s_3900_2b_constants_match_their_sources():
     a0 = math.radians(53.0)
     S_T = m.Yc * math.cos(a0) * (math.sin(a0) + math.cos(a0) / math.tan(2 * a0))
     assert m.S23 == pytest.approx(S_T, rel=1e-2)
-    # Fitted to Hasebe et al.'s C-scan areas (see validation/README.md).
-    assert m.olsson_alpha == 0.0605
+    # Fitted to Hasebe et al.'s C-scan areas (see validation/README.md),
+    # which grow from zero at the onset (issue #232).
+    assert (m.olsson_alpha, m.olsson_onset_share) == (0.0605, 0.0)
 
 
 def test_as4_3501_6_toughness_is_nasas_measured_fit():
@@ -108,9 +109,17 @@ def test_as4_3501_6_toughness_is_nasas_measured_fit():
     assert m.G_Ic == 0.082
     assert m.G_IIc == pytest.approx(0.082 + 0.473)
     # Fitted with that toughness to the measured damage areas on this
-    # material (validation/README.md); the area per joule is as before.
-    assert m.olsson_alpha == 0.048
-    assert m.olsson_alpha / m.G_IIc == pytest.approx(0.0855 / 1.0, rel=0.02)
+    # material, all of the impact energy counting past the onset
+    # (validation/README.md, issue #232).
+    assert (m.olsson_alpha, m.olsson_onset_share) == (0.0393, 1.0)
+
+
+def test_only_the_interlayer_toughened_preset_grows_from_zero():
+    """Issue #232: measured on IM7/8552, AS4/8552 and AS4/3501-6 (share 1)
+    and on T800S/3900-2B (share 0); the other presets take the default."""
+    shares = {name: m.olsson_onset_share for name, m in MATERIAL_LIBRARY.items()}
+    assert shares.pop("T800S/3900-2B") == 0.0
+    assert set(shares.values()) == {1.0}
 
 
 def test_as4_3501_6_onset_on_poes_plate():

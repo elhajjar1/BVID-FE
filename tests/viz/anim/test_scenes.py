@@ -86,7 +86,7 @@ def test_sweep_explicit_energies_get_the_onset():
     cfg = small_config()
     onset = onset_energy_J(cfg)
     tl = energy_sweep.build_timeline(cfg, energies=[10.0, 0.0, 5.0, 5.0])
-    assert list(tl.energies) == sorted([0.0, onset, 5.0, 10.0])
+    assert list(tl.energies) == sorted([0.0, onset, 1.001 * onset, 5.0, 10.0])
 
 
 @pytest.mark.parametrize(
@@ -125,7 +125,23 @@ def test_sweep_default_energy_max_above_onset():
 
 def test_semi_analytical_sweep():
     tl = energy_sweep.build_timeline(small_config(tier="semi_analytical"), n_energies=3)
-    assert tl.tier == "semi_analytical" and len(tl.keyframes) == 4
+    # The three energies, the onset and the other side of its step.
+    assert tl.tier == "semi_analytical" and len(tl.keyframes) == 5
+
+
+def test_sweep_steps_at_the_onset():
+    """Issue #232: the damage area steps at the onset, and the sweep holds
+    both sides of the step, so no frame shows an area in between. Where the
+    area grows from zero there is nothing to add."""
+    cfg = small_config()
+    onset = onset_energy_J(cfg)
+    tl = energy_sweep.build_timeline(cfg, energies=[0.2, 10.0])
+    np.testing.assert_allclose(tl.energies, [0.2, onset, 1.001 * onset, 10.0])
+    dpa = tl.series("dpa_mm2")
+    assert dpa[1] == 0.0
+    assert dpa[2] == pytest.approx(1e3 * 0.0765 / 0.79 * onset, rel=0.02)
+    toughened = small_config(material="T800S/3900-2B")
+    assert len(energy_sweep.energy_grid(toughened, 0.2, 20.0, 5)) == 6
 
 
 def test_ellipses_fade_in_between_keyframes():

@@ -44,7 +44,13 @@ from bvidfe.failure.soutis_openhole import (
     transverse_damage_width_mm,
 )
 from bvidfe.impact.dent_model import DENT_FIBRE_EXPONENT, DentEstimate
-from bvidfe.impact.mapping import impact_dent_estimate, impact_to_damage
+from bvidfe.impact.mapping import (
+    ONSET_ENERGY_SCATTER,
+    OnsetEstimate,
+    impact_dent_estimate,
+    impact_onset_estimate,
+    impact_to_damage,
+)
 
 
 class DamageOutsidePanelWarning(UserWarning):
@@ -188,6 +194,29 @@ def _dent_note(
     if dent.capped:
         return f"Dent: {dent.depth_mm:.2f} mm.{cap}"
     return None
+
+
+def _onset_note(onset: OnsetEstimate, energy_J: float) -> str | None:
+    """``AnalysisResults.notes`` entry for an impact within
+    ``ONSET_ENERGY_SCATTER`` of the predicted onset energy (issue #232),
+    ``None`` outside it."""
+    ratio = energy_J / onset.energy_J
+    if not 1.0 / ONSET_ENERGY_SCATTER <= ratio <= ONSET_ENERGY_SCATTER:
+        return None
+    note = (
+        f"Near the onset: {energy_J:g} J is {ratio:.2f} times the predicted onset energy, "
+        f"{onset.energy_J:.2f} J, below which the model gives no damage. Measured "
+        "delamination threshold loads are 0.66 to 1.43 times the predicted ones, about a "
+        f"factor of {ONSET_ENERGY_SCATTER:g} in energy. "
+    )
+    if ratio > 1.0:
+        return note + "The panel may be undamaged, and this result conservative."
+    note += "This impact may have delaminated the panel. "
+    if onset.area_mm2 > 0:
+        note += f"Just past the onset the model gives {onset.area_mm2:.0f} mm^2 of damage. "
+    return note + (
+        "Inspect the panel, or analyse a higher energy, before relying on the undamaged strength."
+    )
 
 
 def _tai_note(
@@ -515,6 +544,7 @@ class BvidAnalysis:
         )
         damage = self._resolve_damage(lam)
         dent = self._dent_estimate(lam, damage)
+        onset = self._onset_estimate(lam)
         _warn_damage_outside_panel(damage, self.config.panel.Lx_mm, self.config.panel.Ly_mm)
         sigma_0 = _pristine_strength(lam, self.config.loading, beta)
         notes: list[str] = []
@@ -583,6 +613,11 @@ class BvidAnalysis:
             notes.append(
                 _tai_note(lam, damage, self.config.panel.Ly_mm, beta, self._impact_energy_J())
             )
+        if onset is not None:
+            assert self.config.impact is not None
+            onset_note = _onset_note(onset, self.config.impact.energy_J)
+            if onset_note and lam.n_plies > 1 and mat.olsson_alpha > 0:
+                notes.append(onset_note)
         if dent is not None:
             impact_panel = self.config.impact_panel or self.config.panel
             assert self.config.impact is not None
@@ -619,6 +654,7 @@ class BvidAnalysis:
             residual_transverse_stress_MPa=sigma_y,
             biaxial_interaction_factor=interaction_factor,
             dent_basis=None if dent is None else dent.basis,
+            onset_energy_J=None if onset is None else onset.energy_J,
         )
 
     def _fe3d(
@@ -820,6 +856,15 @@ class BvidAnalysis:
             notes,
             E11_knockdown,
             None if uniaxial is None else float(uniaxial),
+        )
+
+    def _onset_estimate(self, lam: Laminate) -> OnsetEstimate | None:
+        """The predicted onset of the run's impact, on the panel it was
+        impacted on; ``None`` for a supplied damage state."""
+        if self.config.damage is not None or self.config.impact is None:
+            return None
+        return impact_onset_estimate(
+            self.config.impact, lam, self.config.impact_panel or self.config.panel
         )
 
     def _dent_estimate(self, lam: Laminate, damage: DamageState) -> DentEstimate | None:

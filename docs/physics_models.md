@@ -98,13 +98,15 @@ also bounds the delamination footprint (step 5).
    | González et al. 2011, AS4/8552 [(45/0/−45/90)4]s, 5.8 mm, `G_IIc` 0.79 | 9.94 kN | 2.45 kN (0.25×) | 8.58 kN (0.86×) |
    | Salvetti et al. 2016, IM7/MTM45-1 QI, 32 plies, 4.13 mm, `G_IIc` 0.8 assumed | about 5.7 kN | 1.64 kN (0.29×) | 5.67 kN (0.99×) |
    | NIAR (CAM-RP-2013-020), IM7/8552 QI, 4.45 mm (24 plies assumed) | about 6.7 kN | 1.83 kN (0.27×) | 6.45 kN (0.96×) |
+   | Falcó et al. 2022, AS4/8552, five laminates, 2.9–6.3 mm | 4.0–13.5 kN | – | 3.1–9.4 kN (0.70–0.76×) |
 
    The González row uses the AS4/8552 preset; the other two the paper's
    ply properties (Salvetti) or the IM7/8552 preset (NIAR). Clustered plies
    lower the measured load (González's 2- and 4-ply clusters: 7.6 and
    5.5 kN, predicted 1.11× and 1.51×), which the single-delamination
    formula does not see. `P_c` does not depend on the panel or the
-   impactor.
+   impactor. (Falcó et al.'s loads are read from their Fig. 6(b), the
+   median of 6 to 9 energies per laminate.)
 
    On AS4/3501-6 the threshold is high against static indentation, where
    the first delamination is read off a slow load-displacement curve: 1.4
@@ -115,6 +117,17 @@ also bounds the delamination footprint (step 5).
    the card had it was 1.8 times and 1.5 to 2.1 times, and an impact that
    left 806 mm² of damage on Poe's plate was below the predicted onset
    (`validation/README.md`, *AS4/3501-6: measured toughness*).
+
+   Taken together the measured loads are 0.66 to 1.43 times the predicted
+   ones, and the onset energy goes nearly with the square of the load, so
+   it is good to **about a factor of 2** (`ONSET_ENERGY_SCATTER`). An
+   impact within that factor of the predicted onset adds a note to the
+   result: below it, that the panel may be delaminated all the same, with
+   the damage area the model gives just past the onset; above it, that the
+   panel may be undamaged and the result conservative. The NCR flags a
+   panel reported undamaged in that range and does not propose Use-As-Is
+   without substantiation (issue #232). The onset energy is
+   `AnalysisResults.onset_energy_J`.
 
    The onset energy is the energy the plate and the contact store when
    the load reaches `P_c` (`impact/olsson.py:onset_energy`):
@@ -223,23 +236,35 @@ also bounds the delamination footprint (step 5).
 2. **Damage area.** The target projected damage area is
 
     ```text
-    DPA = α (E − E_onset) · 10³ / G_IIc × (5.5 / m)^0.1 × f_shape × (16 / D)^0.2
+    DPA = α (E − (1 − s) E_onset) · 10³ / G_IIc × (5.5 / m)^0.1 × f_shape × (16 / D)^0.2
     ```
 
-    in mm². It is an energy balance: a fraction `α = olsson_alpha` of the
-    impact energy above onset goes into mode-II delamination. The default
-    0.0855 is fitted to the median of Lovejoy & Scotti's eight IM7/8552
-    C-scan areas. T800S/3900-2B (interlayer-toughened) has 0.0605, fitted
+    in mm², for `E` above `E_onset`, and 0 below it. It is an energy
+    balance: a fraction `α = olsson_alpha` of the impact energy goes into
+    mode-II delamination, and `s = olsson_onset_share` is the share of the
+    onset energy that counts. With `s` = 1, the default, the area is
+    `α E / G_IIc` and steps from 0 to `α E_onset / G_IIc` at the onset
+    (435 mm² on a 3.0 mm quasi-isotropic IM7/8552 panel): the first
+    delamination grows unstably at the threshold load (issue #232).
+    Measured areas show the step: the smallest are 814 and 1,187 mm² on
+    Sun & Hallett's two IM7/8552 laminates, with no damage one energy level
+    below. Fitted to 79 areas of seven sources on IM7/8552, AS4/8552 and
+    AS4/3501-6, `s` is 1.8, but any value from 1 to 3 fits as well within
+    3%, and 1 is used because it adds no constant. T800S/3900-2B, whose
+    interlayers are toughened, has `s` = 0: Hasebe et al.'s areas grow from
+    zero (`validation/README.md`, *Damage area at the onset*). Until issue
+    #232 every material had `s` = 0.
+
+    The default `α` = 0.0765 is fitted to the median of Lovejoy & Scotti's
+    eight IM7/8552 C-scan areas (0.0855 with `s` = 0). T800S/3900-2B has 0.0605, fitted
     to Hasebe et al.'s quasi-isotropic laminates struck by the 12.7 mm
     hemisphere; over the 329 of their 343 specimens with a measured area
     the median predicted / measured area is 1.03× (per-layup medians
     0.77–1.26×, the highest on the thinnest cross-ply, c8). AS4/3501-6
-    has 0.048, fitted with NASA's measured toughness (`G_IIc` = 0.555
-    N/mm) to 22 measured areas from three sources (median 1.00; 0.93, 1.25
-    and 0.77 per source; issue #231): `α / G_IIc`, the area per joule, is
-    within 1% of what the card's earlier pair gave (0.0855 and 1.0 N/mm),
-    so what the measured toughness changes is the onset. The first two were
-    refitted when the threshold load of step 1 was corrected (they were
+    has 0.0393, fitted with NASA's measured toughness (`G_IIc` = 0.555
+    N/mm; issue #231) to 22 measured areas from three sources (median 1.00;
+    0.90, 1.14 and 0.67 per source). The default and the T800S/3900-2B
+    value were refitted when the threshold load of step 1 was corrected (they were
     0.078 and 0.047 with an onset energy about 10× too low; most test
     energies are 5–20× the onset, so `α` absorbed most of the error), and
     again when the membrane term and the exact contact energy were added
@@ -274,13 +299,12 @@ also bounds the delamination footprint (step 5).
     0.94–1.07×. At the ASTM D7136 reference
     (5.5 kg, 16 mm, hemispherical) the three correction factors are 1. DPA
     is capped at 80% of the panel area (`DPACapClipWarning`). On a
-    150 × 100 mm IM7/8552 panel the area grows by about 110 mm² per joule
-    above onset (on 8- to 24-ply quasi-isotropic laminates 0–450 mm² at
-    5 J, 470–990 mm² at 10 J and 2,640–3,160 mm² at 30 J, the thinnest
-    the largest). The footprint confinement of step 5 then caps it below
+    150 × 100 mm IM7/8552 panel the area is about 97 mm² per joule of
+    impact energy whatever the laminate, once past its onset: 484 mm² at
+    5 J, 968 mm² at 10 J and 2,905 mm² at 30 J. The footprint confinement of step 5 then caps it below
     the 12,000 mm² limit, at a value set by the layup: about 11,500 mm²
-    from 107–112 J on symmetric quasi-isotropic laminates, 10,410 mm²
-    from about 99 J on [0/45/−45/90]4 and 6,490 mm² from about 61 J on
+    from about 119 J on symmetric quasi-isotropic laminates, 10,410 mm²
+    from about 108 J on [0/45/−45/90]4 and 6,490 mm² from about 67 J on
     [0/90]2s. The
     mass factor uses the impacted panel's mass (`rho · Lx · Ly · h`), and
     a `SmallMassQuasiStaticWarning` is raised when the impactor is lighter
@@ -551,32 +575,33 @@ model in brackets:
 
 | Plies (mm) | Nominal dent (mm) | E (J) | E / h^1.5 | Measured | Fixed 5% hole | Grown hole |
 |---|---|---|---|---|---|---|
-| 48 (6.78) | 0.13 | 20.9 | 1.18 | 0.647 | 0.779 (+20%) | 0.674 (+4%) |
-| 48 (6.78) | 1.0 | 53.0 | 3.00 | 0.372 | 0.669 (+80%) | 0.372 (0%) |
+| 48 (6.78) | 0.13 | 20.9 | 1.18 | 0.647 | 0.786 (+21%) | 0.674 (+4%) |
+| 48 (6.78) | 1.0 | 53.0 | 3.00 | 0.372 | 0.674 (+81%) | 0.372 (0%) |
 | 48 (6.78) | 2.5 | 85.2 | 4.83 | 0.282 | 0.669 (+138%) | 0.284 (+1%) |
 | 32 (4.57) | 0.13 | 9.9 | 1.01 | 0.778 | 0.865 (+11%) | 0.841 (+8%) |
-| 32 (4.57) | 1.0 | 25.4 | 2.60 | 0.391 | 0.751 (+92%) | 0.394 (+1%) |
-| 32 (4.57) | 2.5 | 41.0 | 4.20 | 0.306 | 0.690 (+126%) | 0.314 (+3%) |
-| 24 (3.43) | 0.13 | 7.4 | 1.17 | 0.748 | 0.892 (+19%) | 0.683 (−9%) |
-| 24 (3.43) | 1.0 | 18.0 | 2.84 | 0.349 | 0.795 (+128%) | 0.380 (+9%) |
-| 24 (3.43) | 2.5 | 28.6 | 4.51 | 0.314 | 0.737 (+135%) | 0.300 (−4%) |
-| 16 (2.34) | 0.13 | 4.1 | 1.14 | 0.731 | 0.939 (+28%) | 0.707 (−3%) |
-| 16 (2.34) | 1.0 | 10.1 | 2.82 | 0.378 | 0.864 (+129%) | 0.381 (+1%) |
-| 16 (2.34) | 2.5 | 16.1 | 4.51 | 0.287 | 0.813 (+183%) | 0.300 (+4%) |
+| 32 (4.57) | 1.0 | 25.4 | 2.60 | 0.391 | 0.766 (+96%) | 0.394 (+1%) |
+| 32 (4.57) | 2.5 | 41.0 | 4.20 | 0.306 | 0.709 (+132%) | 0.314 (+3%) |
+| 24 (3.43) | 0.13 | 7.4 | 1.17 | 0.748 | 0.891 (+19%) | 0.683 (−9%) |
+| 24 (3.43) | 1.0 | 18.0 | 2.84 | 0.349 | 0.808 (+132%) | 0.380 (+9%) |
+| 24 (3.43) | 2.5 | 28.6 | 4.51 | 0.314 | 0.755 (+141%) | 0.300 (−4%) |
+| 16 (2.34) | 0.13 | 4.1 | 1.14 | 0.731 | 0.934 (+28%) | 0.707 (−3%) |
+| 16 (2.34) | 1.0 | 10.1 | 2.82 | 0.378 | 0.872 (+131%) | 0.381 (+1%) |
+| 16 (2.34) | 2.5 | 16.1 | 4.51 | 0.287 | 0.827 (+188%) | 0.310 (+8%) |
 
 The table and the two bullets after it are on today's AS4/3501-6 card,
-which has taken NASA's measured toughness since the rule was fitted (issue
-#231). That moves the predicted footprints, which bound the hole, by a few
-percent, and the fitted constants not at all (they were 11.25 and 0.845
-then, with 92.4% and 4.1% for the two columns). The comparisons with other
+which has taken NASA's measured toughness (issue #231) and a damage area
+that steps at the onset (issue #232) since the rule was fitted. That moves
+the predicted footprints, which bound the hole, by a few percent, and the
+constants in use not at all (they were fitted as 11.25 and 0.845 then,
+with 92.4% and 4.1% for the two columns). The comparisons with other
 rules and the width sensitivity below date from the fit.
 
 - **The fit:** least squares on the logarithm of the twelve knockdowns
-  gives 11.29 and 0.845; 11.25 and 0.85 are used. The mean absolute error
-  falls from 90.8% to 4.0%, with no bias left at any dent level (+0.1%,
-  +2.6% and +0.9%).
+  gives 11.26 and 0.845; 11.25 and 0.85 are used. The mean absolute error
+  falls from 93.1% to 4.3%, with no bias left at any dent level (+0.1%,
+  +2.6% and +1.8%).
 - **Left-out checks:** predicting each thickness from the other three gives
-  4.6%, and each dent level from the other two 9.7%.
+  4.9%, and each dent level from the other two 11.2%.
 - **Why `h^1.5`:** it is the exponent that brings the four thicknesses onto
   one line. Left free it fits 1.45. `E / h` leaves 12.5%, and a hole
   proportional to the footprint width 10.2%.
@@ -625,25 +650,26 @@ two materials only and is a lower bound for the others (issue #237, the
 dent depth above).
 
 On 150 × 100 mm IM7/8552 panels (0.152 mm plies, 16 mm hemisphere,
-5.5 kg; the 24- and 32-ply laminates are below their onset energy at 5 J).
+5.5 kg; the 24- and 32-ply laminates are below their onset energy at 5 J,
+and past it the CAI knockdown follows the energy alone, not the laminate).
 In brackets, `E / h^1.5` is above the tested 4.8 and the hole is
 extrapolated:
 
 | Laminate | Loading | 5 J | 10 J | 20 J | 30 J |
 |---|---|---|---|---|---|
-| 8-ply QI [0/45/−45/90]s, 1.2 mm | TAI | 0.358 | (0.302) | (0.219) | (0.150) |
-| | CAI | 0.546 | 0.448 | 0.359 | 0.312 |
+| 8-ply QI [0/45/−45/90]s, 1.2 mm | TAI | 0.353 | (0.304) | (0.228) | (0.165) |
+| | CAI | 0.537 | 0.451 | 0.367 | 0.321 |
 | 16-ply QI [0/45/−45/90]2s, 2.4 mm | TAI | 0.595 | 0.391 | (0.258) | (0.126) |
-| | CAI | 0.646 | 0.485 | 0.374 | 0.321 |
+| | CAI | 0.537 | 0.451 | 0.367 | 0.321 |
 | 24-ply QI [0/45/−45/90]3s, 3.6 mm | TAI | 1.000 | 0.549 | 0.378 | 0.307 |
-| | CAI | 1.000 | 0.540 | 0.393 | 0.332 |
-| 32-ply QI [0/45/−45/90]4s, 4.9 mm | TAI | 1.000 | 0.899 | 0.459 | 0.382 |
-| | CAI | 1.000 | 0.593 | 0.406 | 0.339 |
-| 8-ply cross-ply [0/90]2s, 1.2 mm | TAI | 0.250 | (0.194) | (0.132) | (0.074) |
-| | CAI | 0.544 | 0.447 | 0.359 | 0.312 |
+| | CAI | 1.000 | 0.451 | 0.367 | 0.321 |
+| 32-ply QI [0/45/−45/90]4s, 4.9 mm | TAI | 1.000 | 0.791 | 0.459 | 0.382 |
+| | CAI | 1.000 | 0.451 | 0.367 | 0.321 |
+| 8-ply cross-ply [0/90]2s, 1.2 mm | TAI | 0.250 | (0.196) | (0.139) | (0.088) |
+| | CAI | 0.537 | 0.451 | 0.367 | 0.321 |
 
 - **Below the threshold** TAI stays well above CAI, the usual trend at
-  barely visible damage (32-ply at 10 J: 0.899 against 0.593).
+  barely visible damage (32-ply at 10 J: 0.791 against 0.451).
 - **Once fibres break** it falls to the CAI knockdown and below, as on
   Portanova's coupons with dents of 1 mm and more (0.28–0.39).
 - **Thin laminates** reach the threshold at a few joules: 1.1 J on the
@@ -939,18 +965,22 @@ every configuration. Take 150 × 100 mm IM7/8552 panels: 8-ply QI
 plies. The onset energy is 0.8 J on the 8-ply and 3.3 J on the 16-ply
 panels. At 10–30 J:
 
-- the growth knockdown is 0.53–0.69 and the Soutis knockdown 0.31–0.49;
-- Soutis governs every one of these panels (with the strip the growth
-  knockdown was 0.39–0.57, and the cross-ply panel came closest: 0.406
-  against 0.394 at 15 J).
+- the growth knockdown is 0.54–0.66 and the Soutis knockdown 0.32–0.45;
+- Soutis governs every one of these panels.
 
-Growth still governs just above onset: the 8-ply QI panel at 1.5 J (0.739
-against 0.751) and the cross-ply at 1.5 J (0.716 against 0.744), neither
-from 2 J up, and neither 16-ply panel. (Before issues #208 and #209 it
-governed the 8-ply QI up to 4 J, 0.579 against 0.580, and the 16-ply
-[0/45/−45/90]s × 2 from 4.5 to 6 J.) With the strip it also governed the
-8-ply QI at 5 J (0.514), the 16-ply [0/45/−45/90]s × 2 at 4 and 10 J, and
-the cross-ply at 4 J (0.543).
+Growth still governs the 8-ply panels just above their onset: the QI one
+from 0.84 to 0.92 J (0.733 against 0.738 at 0.85 J) and the cross-ply from
+0.79 to 1.3 J (0.709 against 0.732 at 0.9 J). At 1.5 J both keep 0.679 in
+both tiers, and neither 16-ply panel is governed by growth. (While the
+damage area grew from zero at the onset, until issue #232, growth governed
+the 8-ply panels from about 1.2 J to 1.7 and 1.9 J.)
+
+Growth takes over on a laminate of low toughness. The AS4/3501-6 card has
+`G_Ic` = 0.082 and `G_IIc` = 0.555 N/mm against IM7/8552's 0.28 and 0.79,
+and growth governs its 8-ply QI panel from the onset (0.64 J) to about 7 J
+(0.598 against 0.636 at 3 J) and its cross-ply to about 14 J (0.468
+against 0.576 at 5 J). Neither its 16-ply [0/45/−45/90]4 panel nor any
+measured coupon is governed by growth.
 
 **The growth channel is unvalidated, and on the validation data it no
 longer acts.** An outside check on 18 specimens with one embedded
@@ -1325,8 +1355,8 @@ are recorded in `AnalysisResults.notes`.
       compression `semi_analytical ≤ empirical`); `fe3d` uses the same fibre-damage hole and adds the
       matrix-cracked zone around it, so it falls with energy like the
       closed form and sits 6–11% below it (8-ply QI 150 × 100 mm IM7/8552
-      at 5 / 15 / 30 J: 0.331 / 0.234 / 0.133 against 0.358 / 0.258 /
-      0.150; see [Limitations](#limitations)).
+      at 5 / 15 / 30 J: 0.328 / 0.240 / 0.149 against 0.353 / 0.264 /
+      0.165; see [Limitations](#limitations)).
     - For **CAI**, `semi_analytical ≤ empirical` always (the growth stress
       only lowers the residual). `fe3d`'s first-ply failure is divided by
       its own undamaged first-ply failure (typically below σ₀), but its
@@ -1334,7 +1364,7 @@ are recorded in `AnalysisResults.notes`.
       `semi_analytical` growth bound itself.
 - For **energy-scaling studies**, prefer `empirical` (Soutis scales with
   DPA). `fe3d` CAI also falls with damage area, through its softened
-  damage zone (16-ply QI at 5 / 15 / 30 J: 0.418 / 0.299 / 0.259, see
+  damage zone (16-ply QI at 5 / 15 / 30 J: 0.360 / 0.295 / 0.258, see
   [Limitations](#limitations)), but its damage-zone stiffness is fitted to
   only three CAI coupons; fe3d TAI follows the closed-form TAI, 6–11% below it. Where the delamination growth stress
   governs `semi_analytical`, that tier is flatter in energy: the growth
@@ -1350,10 +1380,10 @@ gives a knockdown of exactly 1.0 in every tier, and fe3d runs its solve
 twice. In numbers:
 
 - For **CAI**, `semi_analytical ≤ empirical` always (the growth stress only lowers the residual). `fe3d` divides by its own undamaged strength, which is below σ₀ (8-ply QI IM7/8552, 150×100 mm, 5 mm mesh: 599.3 vs 601.3 MPa in compression, 494.5 vs 753.2 MPa in tension; fe3d is first-ply failure, which CLT puts at 601.3 and 502.5 MPa). Only the first-ply failure is scaled by that ratio: where the delamination growth stress governs, `fe3d` gives the same strength as `semi_analytical`'s growth bound (issue #166).
-- For **energy-scaling studies**, prefer `empirical` (Soutis scales with DPA). `fe3d` CAI also falls with damage area, through its softened damage zone (16-ply QI: 0.418/0.299/0.259 at 5/15/30 J, against empirical 0.651/0.417/0.322), but its damage-zone stiffness is fitted to only three CAI coupons; fe3d TAI follows the closed-form TAI (see [Limitations](#limitations)). The delamination growth stress changes little with delamination size once the sublaminate buckles well below it, so where it governs the knockdown is flatter in energy. It governs `semi_analytical` only just above the onset energy, and only on some panels: on 8-ply QI IM7/8552 150×100 mm panels at about 1.2–1.7 J (0.739 against empirical 0.751 at 1.5 J; Soutis at 3 and 5 J, 0.625 and 0.546) and on 8-ply cross-ply [0/90]2s 150×100 mm panels at about 1.2–1.9 J (0.716 against empirical 0.744 at 1.5 J; Soutis at 4 J, 0.578). On a 16-ply [0/45/-45/90]s × 2 200×150 mm panel (0.738/0.649/0.505/0.428/0.382 at 5/6/10/15/20 J), and on 16-ply [0/45/-45/90]4 and 24-ply [0/45/-45/90]6 IM7/8552 150×100 mm panels the Soutis bound governs from the onset energy (16-ply at 5 J: 0.651; 24-ply at 10 J: 0.538). Before the clamped-ellipse sublaminate (issue #132) growth also governed the cross-ply panel to 15 J (0.424/0.389/0.394 at 5/10/15 J), the 16-ply QI panel at 5 J (0.557) and the 24-ply one at 10 J (0.512).
+- For **energy-scaling studies**, prefer `empirical` (Soutis scales with DPA). `fe3d` CAI also falls with damage area, through its softened damage zone (16-ply QI: 0.360/0.295/0.258 at 5/15/30 J, against empirical 0.537/0.401/0.321), but its damage-zone stiffness is fitted to only three CAI coupons; fe3d TAI follows the closed-form TAI (see [Limitations](#limitations)). The delamination growth stress changes little with delamination size once the sublaminate buckles well below it, so where it governs the knockdown is flatter in energy. On IM7/8552 it governs `semi_analytical` only just above the onset energy, and only on 8-ply 150×100 mm panels: QI from 0.84 to 0.92 J and cross-ply [0/90]2s from 0.79 to 1.3 J (0.709 against empirical 0.732 at 0.9 J). On a 16-ply [0/45/-45/90]s × 2 200×150 mm panel (0.537/0.514/0.451/0.401/0.367 at 5/6/10/15/20 J, the same on every panel that is past its onset), and on 16-ply [0/45/-45/90]4 and 24-ply [0/45/-45/90]6 150×100 mm panels, the Soutis bound governs from the onset energy. On AS4/3501-6, whose toughness is lower, it governs thin panels: 8-ply QI 150×100 mm from the onset to about 7 J (0.598 against empirical 0.636 at 3 J; Soutis at 10 J, 0.489), 8-ply cross-ply [0/90]2s to about 14 J (0.468 against empirical 0.576 at 5 J; Soutis at 15 J, 0.439), and the 16-ply [0/45/-45/90]s × 2 200×150 mm panel at 4 to 6 J (0.555 against 0.576 at 5 J).
 - A few silent fallbacks affect interpretation:
     - `fe3d` CAI ignores whole-panel buckling (CAI fixtures carry anti-buckling guides). A slender panel without guides can buckle well below the reported residual; the panel buckling stress is recorded in `AnalysisResults.notes`.
-    - DPA is globally capped at 80% of panel area (`src/bvidfe/impact/mapping.py`); above this damage threshold all three tiers saturate. The delaminations are also kept inside the impacted panel; on a 150×100 mm IM7/8552 panel that holds the area at about 11,500 mm² from about 110 J on symmetric quasi-isotropic laminates (with a `UserWarning`), before the cap.
+    - DPA is globally capped at 80% of panel area (`src/bvidfe/impact/mapping.py`); above this damage threshold all three tiers saturate. The delaminations are also kept inside the impacted panel; on a 150×100 mm IM7/8552 panel that holds the area at about 11,500 mm² from about 119 J on symmetric quasi-isotropic laminates (with a `UserWarning`), before the cap.
 
 <!-- End of cross-tier numbers moved from README.md. -->
 
@@ -1398,11 +1428,11 @@ matrix-dominated terms (the fibres are intact). 8-ply QI IM7/8552,
 
 | Energy | DPA (mm²) | E11 knockdown, CAI | E11 knockdown, TAI | strength knockdown, CAI / TAI |
 |---|---|---|---|---|
-| 5 J | 450 | 0.949 | 0.997 | 0.324 / 0.331 |
-| 15 J | 1,533 | 0.812 | 0.989 | 0.248 / 0.234 |
-| 30 J | 3,156 | 0.640 | 0.977 | 0.218 / 0.133 |
+| 5 J | 484 | 0.945 | 0.997 | 0.320 / 0.328 |
+| 15 J | 1,453 | 0.823 | 0.989 | 0.258 / 0.240 |
+| 30 J | 2,905 | 0.667 | 0.979 | 0.222 / 0.149 |
 
-It is insensitive to the mesh (15 J CAI: 0.812 at 5 mm, 0.802 at
+It is insensitive to the mesh (15 J CAI: 0.823 at 5 mm, 0.813 at
 2.5 mm; TAI 0.989 at both), since it integrates the whole field rather
 than a peak. fe3d does not compute `E22` or `G12`: each would need two
 more solves per run (a y-loaded and a shear load case, the second with
@@ -1546,17 +1576,17 @@ calibrated uniaxial model (QI 0.815 against 0.875; cross-ply 0.51 against
 0.895).
 
 **Example.** 8-ply QI IM7/8552, 150 × 100 mm, 15 J (16 mm hemisphere,
-5.5 kg; damage area 1,533 mm²), `tier="empirical"`. At 15 J on 1.2 mm the
+5.5 kg; damage area 1,453 mm²), `tier="empirical"`. At 15 J on 1.2 mm the
 TAI hole is cut to the footprint width (`E / h^1.5` = 11.2, above the
 tested range), so F is the large-hole one:
 
 | β | CAI pristine (MPa) | CAI knockdown | CAI interaction factor | TAI pristine (MPa) | TAI knockdown | TAI interaction factor |
 |---|---|---|---|---|---|---|
-| −1 | 411.6 | 0.395 | 0.685 | 411.6 | 0.198 | 0.421 |
-| −0.5 | 511.8 | 0.395 | 0.851 | 645.3 | 0.224 | 0.745 |
-| 0 | 601.3 | 0.395 | — | 753.2 | 0.258 | — |
-| +0.5 | 703.8 | 0.395 | 1.170 | 889.6 | 0.303 | 1.388 |
-| +1 | 848.3 | 0.395 | 1.411 | 580.8 | 0.367 | 1.099 |
+| −1 | 411.6 | 0.401 | 0.685 | 411.6 | 0.203 | 0.421 |
+| −0.5 | 511.8 | 0.401 | 0.851 | 645.3 | 0.230 | 0.746 |
+| 0 | 601.3 | 0.401 | — | 753.2 | 0.264 | — |
+| +0.5 | 703.8 | 0.401 | 1.170 | 889.6 | 0.310 | 1.388 |
+| +1 | 848.3 | 0.401 | 1.411 | 580.8 | 0.376 | 1.098 |
 
 <a id="biaxial-loading-semi_analytical"></a>
 **semi_analytical: the film's biaxial prestress.** The delaminated
@@ -1606,12 +1636,12 @@ laminate level a lateral **tension** also raises the film's **axial**
 compression by Poisson's effect (the laminate contracts along x, and a
 0° surface ply takes 28% more axial stress at β = −1 in QI8), so on a
 quasi-isotropic laminate the growth stress can fall under lateral
-tension (8-ply QI, 5 J: 365.6 MPa at β = 0, 337.8 at −0.5, 308.5 at −1,
+tension (8-ply QI, 5 J: 364.6 MPa at β = 0, 336.6 at −0.5, 307.4 at −1,
 where interface 6, a single 0° ply, takes over from interface 5). There
 the pristine strength falls more (to 411.6 MPa at β = −1), so the Soutis
 bound governs. Under biaxial compression the pristine strength rises
-(848.3 MPa at β = 1) while the growth stress hardly does (392.8 MPa at
-0.5, 373.4 at 1), so at β = 1 growth governs and the knockdown falls.
+(848.3 MPa at β = 1) while the growth stress hardly does (391.9 MPa at
+0.5, 367.4 at 1), so at β = 1 growth governs and the knockdown falls.
 
 Knockdowns, 150 × 100 mm IM7/8552 panels (0.152 mm plies, 16 mm
 hemisphere, 5.5 kg); in bold where growth governs, with the empirical
@@ -1619,24 +1649,25 @@ value in brackets:
 
 | Laminate, energy | Loading | β = −1 | −0.5 | 0 | +0.5 | +1 |
 |---|---|---|---|---|---|---|
-| 8-ply QI, 5 J | CAI | 0.546 | 0.546 | 0.546 | 0.546 | **0.440** (0.546) |
-| 8-ply QI, 10 J | CAI | 0.448 | 0.448 | 0.448 | 0.448 | **0.395** (0.448) |
-| [0/90]2s, 5 J | CAI | 0.544 | 0.544 | 0.544 | 0.544 | **0.485** (0.544) |
-| [0/90]2s, 10 J | CAI | 0.447 | 0.447 | 0.447 | 0.447 | 0.447 |
-| 8-ply QI, 5 J | TAI | 0.282 | 0.315 | 0.358 | 0.414 | 0.491 |
-| 8-ply QI, 10 J | TAI | 0.234 | 0.263 | 0.302 | 0.353 | 0.425 |
-| [0/90]2s, 5 J | TAI | 0.218 | 0.233 | 0.250 | 0.270 | 0.294 |
-| [0/90]2s, 10 J | TAI | 0.167 | 0.180 | 0.194 | 0.211 | 0.231 |
+| 8-ply QI, 5 J | CAI | 0.537 | 0.537 | 0.537 | 0.537 | **0.433** (0.537) |
+| 8-ply QI, 10 J | CAI | 0.451 | 0.451 | 0.451 | 0.451 | **0.396** (0.451) |
+| [0/90]2s, 5 J | CAI | 0.537 | 0.537 | 0.537 | 0.537 | **0.484** (0.537) |
+| [0/90]2s, 10 J | CAI | 0.451 | 0.451 | 0.451 | 0.451 | 0.451 |
+| 8-ply QI, 5 J | TAI | 0.278 | 0.311 | 0.353 | 0.409 | 0.486 |
+| 8-ply QI, 10 J | TAI | 0.235 | 0.265 | 0.304 | 0.355 | 0.428 |
+| [0/90]2s, 5 J | TAI | 0.217 | 0.232 | 0.250 | 0.270 | 0.294 |
+| [0/90]2s, 10 J | TAI | 0.169 | 0.182 | 0.196 | 0.213 | 0.234 |
 
 In tension the hole grown by these impacts governs every case: the film
 that would grow first, the cross-ply's [0/90] film at interface 1 under
-lateral compression, does so at 581.9 MPa (β = −1, 10 J), where the hole
-leaves 0.167 of the pristine strength. Growth governed these two
-cross-ply cases at β = −1 (0.842 and 0.708) while the hole was a fixed 5%
-of the footprint width, and it still can below the fibre-damage threshold:
+lateral compression, does so at 583.1 MPa (β = −1, 10 J), where the hole
+leaves 0.169 of the pristine strength. With the hole kept at 5% of the
+footprint width (the model until issue #229) growth governs these two
+cross-ply cases at β = −1 (0.822 and 0.709), and it still can below the
+fibre-damage threshold:
 a 16-ply [0/45/−45/90]4 T800S/3900-2B panel at 10 J and β = −1 gives
 0.967 against 0.983 for `empirical`. The quasi-isotropic films grow far
-above the hole model (2,627 MPa at β = −1, 10 J, against λ0 = 411.6 MPa).
+above the hole model (2,633 MPa at β = −1, 10 J, against λ0 = 411.6 MPa).
 
 **Interface search.** The uniaxial lower bound, the strip's growth stress
 at the same buckling stress and flat-film strain energy, holds under a
@@ -1738,13 +1769,13 @@ factor in brackets:
 
 | Loading, tier | β = −1 | −0.5 | 0 | +0.5 | +1 |
 |---|---|---|---|---|---|
-| CAI, `fe3d` | 0.313 (0.790) | 0.303 (0.951) | 0.271 | 0.258 (1.113) | 0.172 (0.899) |
-| CAI, `semi_analytical` | 0.448 | 0.448 | 0.448 | 0.448 | 0.395 |
-| CAI, `empirical` | 0.448 | 0.448 | 0.448 | 0.448 | 0.448 |
-| TAI, `fe3d` | 0.211 (0.419) | 0.238 (0.741) | 0.275 | 0.333 (1.428) | 0.434 (1.215) |
-| TAI, `semi_analytical` and `empirical` | 0.234 | 0.263 | 0.302 | 0.353 | 0.425 |
-| TAI, `fe3d`, hole at its smallest | 0.766 (0.550) | 0.760 (0.856) | 0.761 | 0.778 (1.208) | 0.830 (0.841) |
-| TAI, closed form, hole at its smallest | 0.841 | 0.830 | 0.820 | 0.809 | 0.799 |
+| CAI, `fe3d` | 0.314 (0.784) | 0.307 (0.950) | 0.275 | 0.261 (1.110) | 0.174 (0.892) |
+| CAI, `semi_analytical` | 0.451 | 0.451 | 0.451 | 0.451 | 0.396 |
+| CAI, `empirical` | 0.451 | 0.451 | 0.451 | 0.451 | 0.451 |
+| TAI, `fe3d` | 0.213 (0.419) | 0.240 (0.742) | 0.277 | 0.335 (1.427) | 0.437 (1.214) |
+| TAI, `semi_analytical` and `empirical` | 0.235 | 0.265 | 0.304 | 0.355 | 0.428 |
+| TAI, `fe3d`, hole at its smallest | 0.769 (0.551) | 0.762 (0.856) | 0.763 | 0.780 (1.208) | 0.832 (0.841) |
+| TAI, closed form, hole at its smallest | 0.844 | 0.833 | 0.822 | 0.811 | 0.801 |
 
 The last two rows are with the TAI hole kept at 5% of the footprint
 width (`tai_hole_slope_mm` = 0), the model until issue #229: at 10 J on
@@ -1752,13 +1783,13 @@ width (`tai_hole_slope_mm` = 0), the model until issue #229: at 10 J on
 7.5, above the tested range).
 
 First-ply failure governs fe3d on this panel at every β (in tension its
-films grow far above, 2,627 MPa at β = −1). On the [0/90]2s panel at 10 J
+films grow far above, 2,633 MPa at β = −1). On the [0/90]2s panel at 10 J
 in tension at β = −1 the grown hole governs both tiers (fe3d at 10 mm
-0.158, `semi_analytical` 0.167); with the hole at its smallest growth
-governs (581.9 MPa at interface 1) and both give the same 0.708. At
-2.5 mm the fe3d knockdowns at β = −1 and +1 are 0.335 and 0.198 (CAI),
-0.213 and 0.481 (TAI; 0.764 and 0.918 with the smallest hole): halving
-the mesh moves them by up to 15%, against up to 4% for the uniaxial one,
+0.159, `semi_analytical` 0.169); with the hole at its smallest growth
+governs (583.1 MPa at interface 1) and both give the same 0.709. At
+2.5 mm the fe3d knockdowns at β = −1 and +1 are 0.337 and 0.202 (CAI),
+0.214 and 0.483 (TAI; 0.768 and 0.921 with the smallest hole): halving
+the mesh moves them by up to 16%, against up to 4% for the uniaxial one,
 since the 10 J damage zone is only a few elements across at 5 mm (see
 [3D FE tier](#3d-fe-tier)).
 
@@ -1841,10 +1872,10 @@ rows equal the runs one by one with four solves for five ratios.
 
 - `soutis_k_s` (4.8) is calibrated on two measured CAI datasets (AS4/8552 and
   IM7/8552, both on the 8552 matrix; see `validation/README.md`). Fitted on
-  either dataset alone it predicts the other within 5.0–8.8%, so expect
+  either dataset alone it predicts the other within 6.3–9.0%, so expect
   errors of that order on a new material or layup. The default
-  `olsson_alpha` (0.0855) is fitted to Lovejoy & Scotti's C-scan areas, the
-  AS4/3501-6 value (0.048) to Poe's, Portanova's and Demuts' areas, the
+  `olsson_alpha` (0.0765) is fitted to Lovejoy & Scotti's C-scan areas, the
+  AS4/3501-6 value (0.0393) to Poe's, Portanova's and Demuts' areas, the
   T800S/3900-2B value (0.0605) and the impactor shape and diameter factors
   to Hasebe et al.'s, and `dent_beta` and `dent_gamma` to both datasets'
   measured dents. The other calibration constants (`soutis_m`,
@@ -1889,7 +1920,7 @@ rows equal the runs one by one with four solves for five ratios.
   [Biaxial loading](#biaxial-loading).
 - **The TAI model is calibrated on one material** (issue #229). The
   growth of the fibre-damage hole with `E / h^1.5` is fitted to
-  Portanova's AS4/3501-6 coupons (4.0% in-sample; 4.6% on a thickness
+  Portanova's AS4/3501-6 coupons (4.3% in-sample; 4.9% on a thickness
   left out, 9.7% on a dent level left out), and the smallest hole to one
   condition on M21/T800S (Körbelin et al. 2020). What is not covered:
   - **Other materials.** The threshold at which fibres start to break
@@ -2027,15 +2058,16 @@ rows equal the runs one by one with four solves for five ratios.
   depends on the zone's shape rather than its size, and above the closed
   form from about 15 J. On 150 × 100 mm IM7/8552 panels (5 mm mesh) the
   fe3d tension knockdown at 5 / 15 / 30 J is (the first three columns are
-  earlier versions, the first two at the zone factor 0.15 of the time;
-  the third and its closed form with the hole a fixed 5% of the footprint
-  width, until issue #229):
+  earlier versions, on the damage areas of their time (450 / 1,533 /
+  3,156 mm² on the QI panel, 484 / 1,453 / 2,905 mm² now), the first two
+  at the zone factor 0.15; the third and its closed form with the hole a
+  fixed 5% of the footprint width, until issue #229):
 
     | Laminate | Zone cut in tension | Zone only | Zone + 5% hole (closed form) | Now: zone + grown hole | Closed form |
     |---|---|---|---|---|---|
-    | 8-ply QI [0/45/−45/90]s | 0.319 / 0.242 / 0.220 | 0.928 / 0.912 / 0.894 | 0.832 / 0.712 / 0.627 (0.892 / 0.771 / 0.684) | 0.331 / 0.234 / 0.133 | 0.358 / 0.258 / 0.150 |
-    | 16-ply QI [0/45/−45/90]4 | 0.422 / 0.282 / 0.253 | 0.940 / 0.915 / 0.892 | 0.894 / 0.757 / 0.664 (0.952 / 0.813 / 0.718) | 0.558 / 0.296 / 0.175 | 0.595 / 0.324 / 0.197 |
-    | 8-ply cross-ply [0/90]2s | 0.288 / 0.156 / 0.129 | 0.907 / 0.917 / 0.938 | 0.859 / 0.781 / 0.715 (0.886 / 0.802 / 0.733) | 0.227 / 0.147 / 0.069 | 0.250 / 0.160 / 0.074 |
+    | 8-ply QI [0/45/−45/90]s | 0.319 / 0.242 / 0.220 | 0.928 / 0.912 / 0.894 | 0.832 / 0.712 / 0.627 (0.892 / 0.771 / 0.684) | 0.328 / 0.240 / 0.149 | 0.353 / 0.264 / 0.165 |
+    | 16-ply QI [0/45/−45/90]4 | 0.422 / 0.282 / 0.253 | 0.940 / 0.915 / 0.892 | 0.894 / 0.757 / 0.664 (0.952 / 0.813 / 0.718) | 0.552 / 0.290 / 0.175 | 0.595 / 0.324 / 0.196 |
+    | 8-ply cross-ply [0/90]2s | 0.288 / 0.156 / 0.129 | 0.907 / 0.917 / 0.938 | 0.859 / 0.781 / 0.715 (0.886 / 0.802 / 0.733) | 0.227 / 0.152 / 0.082 | 0.250 / 0.165 / 0.088 |
 
     fe3d falls with energy like the closed form, 6–11% below it (2–8%
     with the 5% hole): at the zone's centre the matrix-cracked plies are
@@ -2060,7 +2092,7 @@ rows equal the runs one by one with four solves for five ratios.
     and 62.2% with the zone cut in tension). This is partly in-sample:
     the hole size uses `tai_notch_fraction`, fitted to the same coupons,
     and only the zone around it is fitted elsewhere (on CAI), so fe3d TAI
-    is no better validated than the closed-form TAI. On Portanova's twelve AS4/3501-6 cases fe3d scores 8.0%, all on the weak side (75.3% too strong with the 5% hole), against 4.0% for the closed form they are fitted with. The notch scales
+    is no better validated than the closed-form TAI. On Portanova's twelve AS4/3501-6 cases fe3d scores 7.7%, all on the weak side (75.3% too strong with the 5% hole), against 4.3% for the closed form they are fitted with. The notch scales
     every stress component of the elements under the hole by the
     laminate-level factor, an approximation of the ply stresses at a hole
     edge. A damage state with its own fibre-break core
@@ -2093,43 +2125,44 @@ rows equal the runs one by one with four solves for five ratios.
   are left to a future release.
 - **At the default 5 mm mesh a small `fe3d` damage zone is
   under-resolved.** On 8-ply IM7/8552 150 × 100 mm panels at 15 J (damage
-  area about 1,533 mm² QI, 1,538 mm² cross-ply) the knockdown is:
+  area 1,453 mm²) the knockdown is:
 
     | Case | 5 mm | 2.5 mm | 2.0 mm |
     |---|---|---|---|
-    | QI [0/45/−45/90]s, tension | 0.234 | 0.239 | not run |
-    | QI, compression | 0.248 | 0.266 | 0.269 |
-    | Cross-ply [0/90/0/90]s, tension | 0.147 | 0.153 | not run |
-    | Cross-ply, compression | 0.159 | 0.165 | 0.161 |
+    | QI [0/45/−45/90]s, tension | 0.240 | 0.245 | not run |
+    | QI, compression | 0.258 | 0.271 | 0.261 |
+    | Cross-ply [0/90/0/90]s, tension | 0.152 | 0.157 | not run |
+    | Cross-ply, compression | 0.163 | 0.165 | 0.164 |
 
-    In compression 2.5 mm is within about 2% of 2.0 mm, and the 5 mm
-    default within about 8% (below it here). In
+    In compression 2.5 mm is within about 4% of 2.0 mm, and the 5 mm
+    default within about 1% (8% below it on the 1,533 mm² of before issue
+    #232: the gap depends on where the zone's edge falls on the grid). In
     tension the fibre-damage hole sets the knockdown at the zone's smooth
     centre, and 5 mm is within 4% of 2.5 mm (within 1% while the hole was
-    5% of the footprint width: 0.712 / 0.718 and 0.781 / 0.782); with the
-    zone only the
+    5% of the footprint width: 0.712 / 0.718 and 0.781 / 0.782, on the
+    earlier areas); with the zone only the
     tension rows were 0.912 / 0.930 (QI) and 0.917 / 0.954 (cross-ply),
     5 mm 2–4% below 2.5 mm. Before the damage zone kept its fibres in
     tension they were 0.242 / 0.273 / 0.269 (QI) and 0.156 / 0.168 / 0.162
     (cross-ply).
 
     The h-refinement tests (`tests/analysis/test_fe3d_mesh_convergence.py`,
-    issue #89) sweep the same QI panel at 5 J (450 mm²) and 25 J
-    (2,615 mm²):
+    issue #89) sweep the same QI panel at 5 J (484 mm²) and 25 J
+    (2,421 mm²):
 
     | Case | 5 mm | 3.33 mm | 2.5 mm | 2.0 mm |
     |---|---|---|---|---|
-    | QI 25 J, compression | 0.238 | 0.240 | 0.233 | 0.237 |
-    | QI 25 J, tension | 0.649 | 0.654 | 0.655 | 0.655 |
-    | QI 25 J, E11 knockdown (compression) | 0.694 | 0.686 | 0.682 | 0.681 |
-    | QI 5 J, compression | 0.324 | not run | 0.309 | 0.306 |
-    | QI 5 J, tension | 0.832 | not run | 0.839 | 0.837 |
+    | QI 25 J, compression | 0.235 | 0.239 | 0.248 | 0.249 |
+    | QI 25 J, tension | 0.175 | 0.180 | 0.180 | 0.180 |
+    | QI 25 J, E11 knockdown (compression) | 0.713 | 0.708 | 0.704 | 0.701 |
+    | QI 5 J, compression | 0.320 | not run | 0.307 | 0.301 |
+    | QI 5 J, tension | 0.328 | not run | 0.330 | 0.329 |
 
     Once the zone is resolved the strength knockdown does not converge
     monotonically: it lies within a few per cent of the finest mesh, by an
     amount that depends on where the zone's edge falls on each grid
-    (0.227 at 3.0 mm for 25 J compression, below both the 3.33 and
-    2.5 mm values). On small zones in 4-ply coupons it is up to about 4%
+    (0.227 at 3.0 mm on the 2,615 mm² that 25 J gave before issue #232,
+    below both the 3.33 and 2.5 mm values, 0.240 and 0.233). On small zones in 4-ply coupons it is up to about 4%
     (a 126 mm² ellipse in a 40 × 30 mm coupon: 0.364 / 0.355 / 0.371 /
     0.371 at 2.5 / 1.67 / 1.25 / 1.0 mm), and about ±5% where two ellipses cross at
     re-entrant corners. The E11 knockdown integrates the whole field: in
@@ -2139,11 +2172,11 @@ rows equal the runs one by one with four solves for five ratios.
     0.1%); in tension it moves by under 0.1%.
 
     Smaller zones, only a few elements across at 5 mm, are less well
-    resolved: at 450 mm² the 5 mm compression knockdown is 6% above the
+    resolved: at 484 mm² the 5 mm compression knockdown is 6% above the
     2.0 mm value. A zone that fills most of a narrow coupon's width needs
-    finer still: a 3 J impact on a 60 × 40 mm [0/90]s coupon (304 mm²)
+    finer still: a 304 mm² zone on a 60 × 40 mm [0/90]s coupon
     gives 0.427 / 0.374 / 0.234 / 0.219 at 5 / 2.5 / 1.25 / 1.0 mm, and
-    5 J on a 60 × 30 mm 8-ply QI coupon (498 mm²) 0.213 / 0.183 / 0.160 /
+    498 mm² on a 60 × 30 mm 8-ply QI coupon 0.213 / 0.183 / 0.160 /
     0.157, so 2.5 mm there is 17–71% high and 1.25 mm 2–7% above
     1.0 mm, still falling. The calibration coupons' damage areas (2,800–6,500 mm²) are
     well resolved at 5 mm. Use 2.5 mm or finer when the damage area is
@@ -2174,26 +2207,24 @@ rows equal the runs one by one with four solves for five ratios.
   mid-plane. Once a sublaminate buckles far below its growth stress,
   that stress hardly depends on the delamination's size: the two-ply film
   at interface 5 of the 8-ply QI panel grows at a film stress of
-  596–604 MPa from 4 to 10 J while its buckling stress falls from 128 to
-  44 MPa. The growth knockdown therefore follows impact energy mainly
+  595–602 MPa from 5 to 10 J
+  while its buckling stress falls from 90 to 45 MPa. The growth knockdown therefore follows impact energy mainly
   when a different interface becomes the weakest. On 150 × 100 mm
-  IM7/8552 panels from 10 to 30 J it goes from 0.685 to 0.630 on 16-ply
-  QI [0/45/−45/90]4 (0.648 at 15 J; the weakest interface moves from 0
-  to 1), from 0.608 to 0.557 on 8-ply QI [0/45/−45/90]s and from 0.603
-  to 0.529 on [0/90]2s (0.586 at 15 J).
+  IM7/8552 panels from 10 to 30 J it goes from 0.660 to 0.629 on 16-ply
+  QI [0/45/−45/90]4 (0.645 at 15 J; the weakest interface moves from 0
+  to 1), from 0.608 to 0.558 on 8-ply QI [0/45/−45/90]s and from 0.604
+  to 0.537 on [0/90]2s (0.587 at 15 J).
   In `fe3d` the first-ply failure of the softened damage zone falls
   with energy as well: at 5 / 15 / 30 J (5 mm mesh, every energy above the
-  onset) the fe3d CAI knockdown is 0.418 / 0.299 / 0.259 on 16-ply QI
-  [0/45/−45/90]4 (damage area 187 / 1,270 / 2,893 mm²; empirical 0.651 /
-  0.417 / 0.322), 0.324 / 0.248 / 0.218 on 8-ply QI (450 / 1,533 /
-  3,156 mm²; empirical 0.546 / 0.395 / 0.312) and 0.300 / 0.159 / 0.130
-  on [0/90]2s (456 / 1,538 / 3,162 mm²; empirical 0.544 / 0.394 /
-  0.312).
+  onset) the fe3d CAI knockdown is 0.360 / 0.295 / 0.258 on 16-ply QI
+  [0/45/−45/90]4, 0.320 / 0.258 / 0.222 on 8-ply QI and 0.275 / 0.163 /
+  0.139 on [0/90]2s. The damage area is 484 / 1,453 / 2,905 mm² on all
+  three, and the empirical knockdown 0.537 / 0.401 / 0.321.
 - `fe3d` CAI ignores whole-panel buckling (CAI fixtures carry anti-buckling
   guides). A slender panel without guides can buckle well below the
   reported residual.
-- **Calibration range.** `soutis_k_s` and the default `olsson_alpha` are calibrated on two CAI datasets (AS4/8552 and IM7/8552, 24- to 40-ply laminates impacted at 30–68 J): `soutis_k_s` on their strengths, `olsson_alpha` on Lovejoy & Scotti's C-scan areas. The predicted damage area is within 14% of every Lovejoy & Scotti C-scan (in-sample) and at a median 1.03× of Hasebe et al.'s, but on Hasebe et al.'s coupons the knockdown still misses the effect of layup. The sets whose strengths nothing is fitted to (Sun & Hallett, Rhead et al., Poe et al., Demuts et al., Portanova) score 4–12% on quasi-isotropic coupons of ASTM size or larger, and 20–50% on blocked plies and on 6–13 mm laminates. The AS4/3501-6 preset carries NASA's measured toughness and an `olsson_alpha` fitted to the measured areas of the last three (issue #231), with nothing in its strength model fitted to them; T700/2510 and T800/epoxy have generic toughnesses and no measured residual-strength comparison. Sources and candidate datasets are in [`validation/README.md`](https://github.com/elhajjar1/BVID-FE/blob/main/validation/README.md).
-- **The onset energy uses a single-term large-deflection plate law**, `P = k_b w + k_m w³`: one assumed mode per edge condition, the membrane coefficient for a central impact used at every impact point, and edges free to slide in-plane on a simply supported panel (held on a clamped one). It is 0.8 J on an 8-ply, 3.3 J on a 16-ply and 5.7 J on a 24-ply 150 × 100 mm IM7/8552 panel, and 1.2 J on an 8-ply 300 × 200 mm one (29 J with the linear plate). The threshold load is checked against measured threshold loads on 4–7 mm quasi-isotropic laminates only (within 14% on three drop-weight series; 1.1 to 1.5 times too high on two static-indentation series on AS4/3501-6), and the onset energy against one impact (see [Impact-to-damage mapping](#impact-to-damage-mapping)).
+- **Calibration range.** `soutis_k_s` and the default `olsson_alpha` are calibrated on two CAI datasets (AS4/8552 and IM7/8552, 24- to 40-ply laminates impacted at 30–68 J): `soutis_k_s` on their strengths, `olsson_alpha` on Lovejoy & Scotti's C-scan areas. The predicted damage area is within 14% of every Lovejoy & Scotti C-scan (in-sample) and at a median 1.03× of Hasebe et al.'s, but on Hasebe et al.'s coupons the knockdown still misses the effect of layup. The sets whose strengths nothing is fitted to (Sun & Hallett, Rhead et al., Poe et al., Demuts et al., Portanova) score 4–11% on quasi-isotropic coupons of ASTM size or larger, 7% on blocked plies and 24–47% on 6–13 mm laminates with visible damage. The damage area follows the impact energy alone once past the onset (issue #232): the panel, its support and the laminate thickness decide only whether there is damage, and the area is over-predicted on AS4/8552 (by a median 1.5 times on Falcó et al.'s 25 C-scans) and on wide supports (issue #233). The AS4/3501-6 preset carries NASA's measured toughness and an `olsson_alpha` fitted to the measured areas of the last three (issue #231), with nothing in its strength model fitted to them; T700/2510 and T800/epoxy have generic toughnesses and no measured residual-strength comparison. Sources and candidate datasets are in [`validation/README.md`](https://github.com/elhajjar1/BVID-FE/blob/main/validation/README.md).
+- **The onset energy uses a single-term large-deflection plate law**, `P = k_b w + k_m w³`: one assumed mode per edge condition, the membrane coefficient for a central impact used at every impact point, and edges free to slide in-plane on a simply supported panel (held on a clamped one). It is 0.8 J on an 8-ply, 3.3 J on a 16-ply and 5.7 J on a 24-ply 150 × 100 mm IM7/8552 panel, and 1.2 J on an 8-ply 300 × 200 mm one (29 J with the linear plate). The threshold load is checked against measured threshold loads on 4–7 mm quasi-isotropic laminates only (within 14% on three drop-weight series, 24–30% too low on five AS4/8552 laminates, 1.1 to 1.5 times too high on two static-indentation series on AS4/3501-6), so the onset energy is good to about a factor of 2 (see [Impact-to-damage mapping](#impact-to-damage-mapping)).
 
 <!-- Damage severity heatmap: moved from README.md (issue #175). -->
 

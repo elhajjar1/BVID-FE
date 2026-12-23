@@ -39,7 +39,7 @@ from bvidfe.analysis.semi_analytical import weakest_sublaminate_growth
 from bvidfe.core.laminate import Laminate
 from bvidfe.report.ncr import BVID_DENT_THRESHOLD_MM
 from bvidfe.viz.anim import frame as fr
-from bvidfe.viz.anim.scenes._common import onset_energy_J
+from bvidfe.viz.anim.scenes._common import ABOVE_ONSET, onset_energy_J, with_onset
 from bvidfe.viz.anim.timeline import Phase, Schedule, Timeline, lerp, nearest
 from bvidfe.viz.style import (
     BAND,
@@ -55,7 +55,6 @@ from bvidfe.viz.style import (
 SCENE = "tier-comparison"
 DEFAULT_N_ENERGIES = 32
 START_FRACTION = 0.5  # the sweep starts at half the onset energy
-ABOVE_ONSET = 1.001  # x the onset: where the search for the first crossover starts
 # x the onset: keyframes added there, since delamination growth governs, where it
 # does, mostly just above the onset, in a range a 1 J step can miss.
 NEAR_ONSET = (1.25, 1.5, 1.75, 2.0, 2.5)
@@ -280,8 +279,9 @@ def energy_grid(
     n_energies: int = DEFAULT_N_ENERGIES,
 ) -> np.ndarray:
     """``n_energies`` keyframe energies from half the onset energy to
-    ``energy_max``, plus the onset energy and ``NEAR_ONSET`` times it (those
-    not within a tenth of the onset of another). ``energy_max`` defaults to the
+    ``energy_max``, plus the onset energy, an energy just past it where the
+    damage area steps there, and ``NEAR_ONSET`` times it (those not within a
+    tenth of the onset of another). ``energy_max`` defaults to the
     config's energy, or to 4 x the onset energy when the config's energy is
     not more than 5% above the onset (:func:`default_energy_max`)."""
     check_config(cfg)
@@ -294,9 +294,7 @@ def energy_grid(
         raise ValueError(
             f"energy_max must be above half the onset energy, {lo:.3g} J (got {hi:g} J)"
         )
-    e = np.linspace(lo, hi, n_energies)
-    if lo < onset < hi and not np.any(np.isclose(e, onset, rtol=0, atol=1e-9)):
-        e = np.sort(np.append(e, onset))
+    e = with_onset(cfg, np.linspace(lo, hi, n_energies), onset)
     for near in onset * np.array(NEAR_ONSET):
         if near < hi and np.min(np.abs(e - near)) > 0.1 * onset:
             e = np.sort(np.append(e, near))

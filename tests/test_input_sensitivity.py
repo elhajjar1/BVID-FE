@@ -11,6 +11,7 @@ in required changes in olsson.py, mapping.py, semi_analytical.py, and fe_tier.py
 from __future__ import annotations
 
 import warnings
+from dataclasses import replace
 
 import pytest
 
@@ -85,18 +86,24 @@ def test_boundary_changes_onset_energy():
     assert eo_cl < eo_ss < eo_fr, (eo_cl, eo_ss, eo_fr)
 
 
-def test_boundary_changes_semi_analytical_knockdown():
-    """Semi-analytical compression KD must differ for different boundary
-    conditions, through the sublaminate buckling coefficient (clamped ~
-    1.9x SSSS) that feeds the delamination growth stress.
-
-    The direction is not fixed: the growth stress has a minimum where the
-    sublaminate buckles at ~0.29x the steady-state growth stress, so a
-    stiffer edge raises it for small delaminations and lowers it slightly
-    for large ones (this case)."""
-    kd_ss = _run_kd(_cfg(panel=PanelGeometry(300, 200, "simply_supported"), tier="semi_analytical"))
-    kd_cl = _run_kd(_cfg(panel=PanelGeometry(300, 200, "clamped"), tier="semi_analytical"))
-    assert abs(kd_cl - kd_ss) > 1e-3, (kd_ss, kd_cl)
+def test_boundary_decides_whether_an_impact_near_the_onset_does_damage():
+    """The boundary enters the knockdown through the onset energy: between
+    the clamped panel's onset and the higher simply supported one, only the
+    clamped panel is damaged. Past both the damage area follows the impact
+    energy alone (``olsson_onset_share`` = 1, issue #232), so the knockdown is
+    the same."""
+    ss, cl = (PanelGeometry(300, 200, b) for b in ("simply_supported", "clamped"))
+    base = _cfg(tier="semi_analytical")
+    lam = Laminate(MATERIAL_LIBRARY[base.material], base.layup_deg, base.ply_thickness_mm)
+    onset_cl, onset_ss = (onset_energy(lam, p, base.impact.impactor) for p in (cl, ss))
+    assert onset_cl < onset_ss
+    between = replace(base.impact, energy_J=0.5 * (onset_cl + onset_ss))
+    assert _run_kd(replace(base, panel=ss, impact=between)) == 1.0
+    assert _run_kd(replace(base, panel=cl, impact=between)) < 0.9
+    past = replace(base.impact, energy_J=3.0 * onset_ss)
+    kd_ss = _run_kd(replace(base, panel=ss, impact=past))
+    kd_cl = _run_kd(replace(base, panel=cl, impact=past))
+    assert kd_ss < 1.0 and kd_cl == pytest.approx(kd_ss, rel=1e-3)
 
 
 # ---------- impactor.shape ----------

@@ -32,7 +32,7 @@ config = AnalysisConfig(material="IM7/8552", layup_deg=[0,45,-45,90,90,-45,45,0]
                         loading="compression", tier="empirical",
                         impact=ImpactEvent(energy_J=10))
 result = BvidAnalysis(config).run()
-print(f"{result.knockdown:.3f}")   # 0.448
+print(f"{result.knockdown:.3f}")   # 0.451
 ```
 
 ## Workflow paths
@@ -59,7 +59,7 @@ config = AnalysisConfig(
 )
 result = BvidAnalysis(config).run()
 print(result)
-# AnalysisResults(tier='empirical', kd=0.448, sigma=269.1/601.3MPa, dpa=991.6mm2, notes=0, warnings=0)
+# AnalysisResults(tier='empirical', kd=0.451, sigma=270.9/601.3MPa, dpa=968.4mm2, notes=1, warnings=0)
 ```
 
 Internally `BvidAnalysis.run()` dispatches `impact_to_damage()` (Olsson
@@ -68,8 +68,9 @@ dent model) to build a `DamageState`, then runs the selected tier's
 residual-strength engine. The predicted damage area is capped at 80% of
 the panel area, with a `DPACapClipWarning`, and the delaminations are kept
 inside the impacted panel. On this panel no damage is predicted below
-the onset energy (0.84 J), the area then grows by about 110 mm² per joule;
-from about 107 J the footprint fills what the panel can hold (about
+the onset energy (0.84 J, `result.onset_energy_J`, good to about a factor
+of 2); past it the area is about 97 mm² per joule of impact energy, so it
+starts at 81 mm²; from about 119 J the footprint fills what the panel can hold (about
 11,500 mm², with a `UserWarning`), before the 12,000 mm² cap. A one-ply
 layup has no interface to delaminate, so it takes no damage at any energy
 (`NoInterfaceWarning`): give the laminate ply by ply.
@@ -205,9 +206,9 @@ for `damage`, and raises `ValueError` for an unknown or missing key.
 
 | tier | Runtime | Validation status | Good for |
 |---|---|---|---|
-| `empirical` | Tens of milliseconds | CAI calibrated (`soutis_k_s` and the default `olsson_alpha`) on two measured datasets: MAE 1.5% (NCAMP AS4/8552) and 8.8% (Lovejoy & Scotti IM7/8552); 4–12% on quasi-isotropic coupons of ASTM size or larger whose strengths nothing is fitted to, and 22% on Hasebe et al.'s T800S/3900-2B coupons (not gated; a constant knockdown scores 30%). **TAI**: the hole for the broken fibres grows with the impact energy (`tai_hole_slope_mm`, `tai_energy_threshold`), fitted to NASA's AS4/3501-6 coupons (4.0% in-sample, 4.6% on a thickness left out); 69% too strong on an independent T300/914 cross-ply series; for the presets without tension data the threshold is the AS4/3501-6 value, an assumption on the cautious side. | Energy sweeps, quick screening. Soutis scales with DPA. |
-| `semi_analytical` | About 0.5–3 s (a nonlinear post-buckling solve per candidate interface) | Same datasets: MAE 1.5% and 8.8% (21.5% on Hasebe et al.'s coupons; the Soutis bound governs every coupon of the three). Identical to `empirical` for TAI. | Checking whether delamination growth governs before the Soutis bound; never less conservative than `empirical` for CAI. |
-| `fe3d` | Seconds to a minute (two FE solves; about 4 s for the 8-ply 150×100 mm panel at the default 5 mm mesh, about 20 s at 2.5 mm, longer for thick laminates) | **Qualitative** — the damage-zone stiffness is a material constant, `fe3d_zone_inplane_factor`, fitted in-sample to measured CAI coupons: ×0.13 for IM7/8552 (Lovejoy & Scotti quasi-isotropic and hard, within 5%) and ×0.21 for AS4/8552 (one NCAMP coupon; out of sample 6.0% MAE on the Girona AS4/8552 coupons with their C-scan areas); the other presets take ×0.13, uncalibrated, since no single factor fits both datasets. On the other sets it is not fitted to it is too weak in compression, by 13–20% on average, and ×0.13 does not carry over to a second IM7/8552 laboratory (issue #235). Not run on the measured datasets in CI. **TAI:** the damage zone keeps its fibres in tension (delaminations cut none), and the broken fibres are the closed-form equivalent hole, applied as a notch at the impact site (not meshed): 0.868 against 0.889 on Körbelin et al.'s M21/T800S coupons (MAE 3.6%) and 8.0% on NASA's AS4/3501-6 ones, all on the weak side (both in-sample for the hole), falling with energy 6–11% below the closed-form TAI (0.965 and nearly flat in energy without the hole; 0.335, 62% low, when the zone was softened in every direction) | Stress-field context, damage-through-thickness (CAI). Knockdown falls with damage area but has no notch-size effect. For damage areas below about 1,000 mm² use `MeshParams(in_plane_size_mm=2.5)` or finer: at 5 mm such a zone is under-resolved (knockdown up to about 25% high); at about 1,500 mm² 5 mm is within about 8% of 2 mm. |
+| `empirical` | Tens of milliseconds | CAI calibrated (`soutis_k_s` and the default `olsson_alpha`) on two measured datasets: MAE 1.8% (NCAMP AS4/8552) and 8.9% (Lovejoy & Scotti IM7/8552); 4–11% on quasi-isotropic coupons of ASTM size or larger whose strengths nothing is fitted to, and 22% on Hasebe et al.'s T800S/3900-2B coupons (not gated; a constant knockdown scores 30%). **TAI**: the hole for the broken fibres grows with the impact energy (`tai_hole_slope_mm`, `tai_energy_threshold`), fitted to NASA's AS4/3501-6 coupons (4.3% in-sample, 4.9% on a thickness left out); 69% too strong on an independent T300/914 cross-ply series; for the presets without tension data the threshold is the AS4/3501-6 value, an assumption on the cautious side. | Energy sweeps, quick screening. Soutis scales with DPA. |
+| `semi_analytical` | About 0.5–3 s (a nonlinear post-buckling solve per candidate interface) | Same datasets: MAE 1.8% and 8.9% (21.5% on Hasebe et al.'s coupons; the Soutis bound governs every coupon of the three). Identical to `empirical` for TAI. | Checking whether delamination growth governs before the Soutis bound; never less conservative than `empirical` for CAI. |
+| `fe3d` | Seconds to a minute (two FE solves; about 4 s for the 8-ply 150×100 mm panel at the default 5 mm mesh, about 20 s at 2.5 mm, longer for thick laminates) | **Qualitative** — the damage-zone stiffness is a material constant, `fe3d_zone_inplane_factor`, fitted in-sample to measured CAI coupons: ×0.13 for IM7/8552 (Lovejoy & Scotti quasi-isotropic and hard, within 5%) and ×0.21 for AS4/8552 (one NCAMP coupon; out of sample 6.0% MAE on the Girona AS4/8552 coupons with their C-scan areas); the other presets take ×0.13, uncalibrated, since no single factor fits both datasets. On the other sets it is not fitted to it is too weak in compression, by 18–21% on average, and ×0.13 does not carry over to a second IM7/8552 laboratory (issue #235). Not run on the measured datasets in CI. **TAI:** the damage zone keeps its fibres in tension (delaminations cut none), and the broken fibres are the closed-form equivalent hole, applied as a notch at the impact site (not meshed): 0.868 against 0.889 on Körbelin et al.'s M21/T800S coupons (MAE 3.6%) and 7.7% on NASA's AS4/3501-6 ones, all on the weak side (both in-sample for the hole), falling with energy 6–11% below the closed-form TAI (0.965 and nearly flat in energy without the hole; 0.335, 62% low, when the zone was softened in every direction) | Stress-field context, damage-through-thickness (CAI). Knockdown falls with damage area but has no notch-size effect. For damage areas below about 1,000 mm² use `MeshParams(in_plane_size_mm=2.5)` or finer: at 5 mm such a zone is under-resolved (knockdown up to about 25% high); at about 1,500 mm² 5 mm is within about 8% of 2 mm. |
 
 ## Knockdown semantics
 
@@ -384,7 +385,7 @@ cfg = AnalysisConfig(material="IM7/8552", layup_deg=[0, 45, -45, 90] * 4,
 sweep = build_energy_sweep(cfg, n_energies=12)   # 12 energies and the onset: 13 BvidAnalysis runs
 print(len(sweep.keyframes), round(sweep.onset_J, 2))   # 13 3.27
 k = sweep.keyframes[-1]                          # the outputs at 30 J
-print(round(k.dpa_mm2), round(k.dent_mm, 3), round(k.knockdown, 3))   # 2893 0.286 0.322
+print(round(k.dpa_mm2), round(k.dent_mm, 3), round(k.knockdown, 3))   # 2905 0.286 0.321
 stills = preview_frames(sweep, t=(0.0, 0.5, 1.0))   # three (1080, 1920, 4) RGBA arrays
 stack = build_damage_stack(cfg)                  # runs the impact mapping only
 print(stills[0].shape, len(stack.damage.delaminations))   # (1080, 1920, 4) 15
@@ -402,7 +403,7 @@ from bvidfe.viz.anim import build_cai_ramp, estimate_render_seconds
 ramp = build_cai_ramp(replace(cfg, impact=ImpactEvent(energy_J=20)))
 f = ramp.fields                                  # bvidfe.analysis.fe_fields.Fe3dFields
 print(f.governing, round(f.residual_strength_MPa, 1), round(f.knockdown, 3))
-# first_ply_failure 167.6 0.279
+# first_ply_failure 163.3 0.272
 print(round(ramp.max_ratio(ramp.end_stress_MPa), 9))   # 1.0: the first element fails at the end
 print(ramp.view.n_faces, round(estimate_render_seconds(ramp)))   # 1124 88
 ```
@@ -418,10 +419,10 @@ blister = build_blister(cfg, n_buckled=40)       # 30 flat states, then 40 buckl
 f = blister.film                                 # bvidfe.analysis.blister_fields.BlisterFilm
 print(f.interface_index, f.film_plies, f.side, round(f.h_mm, 3))   # 1 (0, 1) impact 0.304
 print(round(f.sigma_cr_MPa, 1), round(f.sigma_g_MPa, 1), f.growth.growth_axis)
-# 115.4 378.7 minor: it buckles at 115.4 MPa and grows along its minor axis at 378.7
-print(f.governing, round(f.residual_strength_MPa, 1))   # soutis 193.5: run()'s
+# 114.9 378.4 minor: it buckles at 114.9 MPa and grows along its minor axis at 378.4
+print(f.governing, round(f.residual_strength_MPa, 1))   # soutis 193.2: run()'s
 k = blister.keyframes[-1]                        # the state at growth
-print(round(k.G / f.G_c, 6), round(k.w_max_mm, 3))   # 1.0 0.383
+print(round(k.G / f.G_c, 6), round(k.w_max_mm, 3))   # 1.0 0.384
 ```
 
 Rendering a clip takes one to two minutes at 1080p (0.2–0.3 s per frame):
@@ -615,7 +616,7 @@ the result:
 ```
 bvidfe --material IM7/8552 --layup 0,45,-45,90,90,-45,45,0 --thickness 0.152 \
        --panel 150x100 --loading compression --energy 10 --quick
-# 0.448 (printed to six decimals)
+# 0.451 (printed to six decimals)
 ```
 
 | Flag | Default | Meaning |
@@ -667,7 +668,8 @@ my_mat = OrthotropicMaterial(
     Xt=2200, Xc=1500, Yt=65, Yc=180, S12=85, S23=55,
     G_Ic=0.27, G_IIc=0.85, rho=1.58e-6,  # rho in kg/mm^3 (1.58 g/cm^3)
     # Optional impact/calibration constants (defaults shown):
-    olsson_alpha=0.0855,  # fraction of the energy above onset that delaminates (DPA)
+    olsson_alpha=0.0765,  # fraction of the impact energy that delaminates (DPA)
+    olsson_onset_share=1.0,  # share of the onset energy that counts in it (0: DPA grows from zero)
     soutis_k_s=4.8,       # Soutis CAI constant (calibrated on measured CAI data)
     soutis_m=0.5,         # Soutis exponent
     wn_d0_mm=1.0,         # Whitney-Nuismer characteristic distance
@@ -700,8 +702,10 @@ default to `Yt`, `Yc`, `S12`), `nu23` (transverse Poisson ratio of the fe3d
 0.25), and `fiber_break_eta` / `fiber_break_E_threshold` (fibre-break core,
 off by default). The defaults of `soutis_k_s` and `olsson_alpha` are
 calibrated against measured CAI data on the 8552-matrix presets (AS4/8552
-and IM7/8552), and `olsson_alpha` for T800S/3900-2B (0.0605) against Hasebe
-et al.'s C-scan areas; treat the others as defaults.
+and IM7/8552), and `olsson_alpha` for T800S/3900-2B (0.0605, with
+`olsson_onset_share` = 0) and AS4/3501-6 (0.0393) against measured damage
+areas of those materials. Set `olsson_alpha` and `olsson_onset_share`
+together; treat the others as defaults.
 
 ## Logging
 

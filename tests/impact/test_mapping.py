@@ -1,4 +1,5 @@
 import warnings
+from dataclasses import replace
 
 import pytest
 
@@ -108,8 +109,9 @@ def test_impact_just_above_onset_does_not_raise(dE_J):
     under the union area at distribute_damage's default lower bracket end,
     and brentq's ``f(a) and f(b) must have different signs`` escaped from
     impact_to_damage. The damage is now either met within 1% or, below the
-    0.01 mm^2 resolution floor, empty."""
-    m = MATERIAL_LIBRARY["IM7/8552"]
+    0.01 mm^2 resolution floor, empty. For a material whose area grows from
+    zero at the onset (``olsson_onset_share`` = 0, issue #232)."""
+    m = replace(MATERIAL_LIBRARY["IM7/8552"], olsson_onset_share=0.0)
     lam = Laminate(m, [0, 45, -45, 90, 90, -45, 45, 0], 0.152)
     pan = PanelGeometry(150, 100)
     imp = ImpactorGeometry()
@@ -145,8 +147,7 @@ def test_dpa_conserved_after_distribution():
         ds = impact_to_damage(ev, lam, pan)
     # impact_to_damage caps DPA at 80% of panel area when Olsson would exceed it;
     # distribute_damage enforces union ≈ DPA_target (possibly capped) within 1%.
-    E_onset = onset_energy(lam, pan, ev.impactor)
-    dpa_raw = m.olsson_alpha * (ev.energy_J - E_onset) * 1e3 / m.G_IIc
+    dpa_raw = m.olsson_alpha * ev.energy_J * 1e3 / m.G_IIc
     A_cap = 0.8 * pan.Lx_mm * pan.Ly_mm
     dpa_target = min(dpa_raw, A_cap)
     assert dpa_target > 0

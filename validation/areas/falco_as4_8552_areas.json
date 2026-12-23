@@ -1,0 +1,288 @@
+{
+  "name": "falco_as4_8552_areas",
+  "kind": "measured",
+  "reference": "O. Falco, C.S. Lopes, D.E. Sommer, D. Thomson, R.L. Avila, B.H.A.H. Tijs, 'Experimental analysis and simulation of low-velocity impact damage of composite laminates', Composite Structures 287 (2022) 115278, doi:10.1016/j.compstruct.2022.115278 (publisher version open on the TU Delft repository). HexPly AS4/8552, laminates by GKN Fokker, drop-weight tests at IMDEA Materials to AITM1-0010.",
+  "obtained": "PRINTED: projected delamination area, in mm^2, written on each C-scan image of Fig. 5 (p. 7), one coupon per energy; laminate thickness and layups (Table 1, p. 4), nominal ply thickness 0.184 mm (Table 2), the 125 x 75 mm cut-out with four rubber-tipped clamps and the 12.7 mm hemispherical impactor (Fig. 1, p. 4).",
+  "checks": "All 25 values read again from a 220 dpi render of the page. The outline drawn on each scan is the area counted.",
+  "not_stated": [
+    "the drop mass of the tests (5.745 kg is the value given for the simulation, section 4)",
+    "the signal threshold behind each outline"
+  ],
+  "caveats": [
+    "Section 2.4 calls the footprints approximately measured. Fig. 6(d-f) plots smaller areas for the same tests, typically 0.6 times these, which fit only the bright core of the scans: the measured area depends on the threshold used.",
+    "The scans of the highest energy of laminates 181, 181T, 252 and 351 show a hole at the centre: the impactor perforated them.",
+    "Section 2.3 reports, for laminate 181, that the area stops growing with energy past the BVID threshold (21 J), the energy going into crushing; the areas printed in Fig. 5 still grow from 25 to 30 J."
+  ],
+  "material": "AS4/8552",
+  "ply_thickness_mm": 0.184,
+  "window_mm": [
+    125.0,
+    75.0
+  ],
+  "boundary": "simply_supported",
+  "impactor": {
+    "shape": "hemispherical",
+    "diameter_mm": 12.7,
+    "mass_kg": 5.745
+  },
+  "laminates": [
+    {
+      "laminate": "181",
+      "thickness_mm": 2.944,
+      "layup_deg": [
+        45,
+        -45,
+        0,
+        45,
+        45,
+        -45,
+        -45,
+        90,
+        90,
+        -45,
+        -45,
+        45,
+        45,
+        0,
+        -45,
+        45
+      ],
+      "area_mm2_by_energy_J": [
+        [
+          10.0,
+          379.2
+        ],
+        [
+          15.0,
+          663.4
+        ],
+        [
+          18.0,
+          883.4
+        ],
+        [
+          25.0,
+          1198.4
+        ],
+        [
+          30.0,
+          2090.8
+        ]
+      ]
+    },
+    {
+      "laminate": "181T",
+      "thickness_mm": 3.68,
+      "layup_deg": [
+        45,
+        -45,
+        0,
+        45,
+        -45,
+        90,
+        45,
+        -45,
+        45,
+        -45,
+        -45,
+        45,
+        -45,
+        45,
+        90,
+        -45,
+        45,
+        0,
+        -45,
+        45
+      ],
+      "area_mm2_by_energy_J": [
+        [
+          10.0,
+          676.7
+        ],
+        [
+          15.0,
+          710.8
+        ],
+        [
+          25.0,
+          1402.9
+        ],
+        [
+          30.0,
+          1981.2
+        ],
+        [
+          40.0,
+          2603.9
+        ]
+      ]
+    },
+    {
+      "laminate": "252",
+      "thickness_mm": 4.416,
+      "layup_deg": [
+        45,
+        0,
+        -45,
+        90,
+        45,
+        0,
+        -45,
+        90,
+        45,
+        0,
+        -45,
+        90,
+        90,
+        -45,
+        0,
+        45,
+        90,
+        -45,
+        0,
+        45,
+        90,
+        -45,
+        0,
+        45
+      ],
+      "area_mm2_by_energy_J": [
+        [
+          10.0,
+          888.1
+        ],
+        [
+          20.0,
+          1421.9
+        ],
+        [
+          30.0,
+          2011.2
+        ],
+        [
+          40.0,
+          2529.6
+        ],
+        [
+          60.0,
+          3160.5
+        ]
+      ]
+    },
+    {
+      "laminate": "351",
+      "thickness_mm": 4.416,
+      "layup_deg": [
+        45,
+        0,
+        -45,
+        0,
+        45,
+        0,
+        -45,
+        90,
+        45,
+        90,
+        -45,
+        0,
+        0,
+        -45,
+        90,
+        45,
+        90,
+        -45,
+        0,
+        45,
+        0,
+        -45,
+        0,
+        45
+      ],
+      "area_mm2_by_energy_J": [
+        [
+          10.0,
+          1135.6
+        ],
+        [
+          20.0,
+          1574.0
+        ],
+        [
+          30.0,
+          2561.2
+        ],
+        [
+          50.0,
+          3794.0
+        ],
+        [
+          90.0,
+          3235.0
+        ]
+      ]
+    },
+    {
+      "laminate": "361",
+      "thickness_mm": 6.256,
+      "layup_deg": [
+        45,
+        0,
+        -45,
+        0,
+        -45,
+        45,
+        0,
+        -45,
+        90,
+        45,
+        45,
+        90,
+        -45,
+        0,
+        0,
+        -45,
+        45,
+        45,
+        -45,
+        0,
+        0,
+        -45,
+        90,
+        45,
+        45,
+        90,
+        -45,
+        0,
+        45,
+        -45,
+        0,
+        -45,
+        0,
+        45
+      ],
+      "area_mm2_by_energy_J": [
+        [
+          20.0,
+          1887.1
+        ],
+        [
+          30.0,
+          2627.7
+        ],
+        [
+          50.0,
+          6101.3
+        ],
+        [
+          70.0,
+          5678.6
+        ],
+        [
+          117.0,
+          5658.2
+        ]
+      ]
+    }
+  ]
+}

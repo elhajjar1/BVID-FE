@@ -27,6 +27,7 @@ from bvidfe.viz.anim import (
 from bvidfe.viz.anim import frame as fr
 from bvidfe.viz.anim.cli import main
 from bvidfe.viz.anim.scenes import tier_comparison as tc
+from tests._area import area_from_zero
 from tests.viz.anim._anim_helpers import needs_ffmpeg, probe, small_config
 from tests.viz.anim.test_scenes import SAMPLE_CSCAN
 
@@ -35,10 +36,13 @@ N = 8
 
 @pytest.fixture(scope="module")
 def tl():
-    """[0/30/-30/90]s at 10 J: the Soutis bound governs just above the onset,
+    """[0/30/-30/90]s at 10 J, the damage area growing from zero at the
+    onset (issue #232): the Soutis bound governs just above the onset,
     delamination growth from 1.0 J, the Soutis bound from 3.7 J."""
     cfg = small_config(
-        layup_deg=[0, 30, -30, 90, 90, -30, 30, 0], impact=ImpactEvent(energy_J=10.0)
+        material=area_from_zero(),
+        layup_deg=[0, 30, -30, 90, 90, -30, 30, 0],
+        impact=ImpactEvent(energy_J=10.0),
     )
     return tc.build_timeline(cfg, n_energies=N)
 
@@ -101,9 +105,10 @@ def test_crossover_is_where_the_governing_mechanism_changes(tl):
 
 
 def test_growth_within_one_step_of_the_onset_is_found():
-    """Growth governs the 8-ply QI from 1.17 to 1.66 J only; keyframes 4.8 J
+    """Growth governs this 8-ply QI from 1.17 to 1.66 J only; keyframes 4.8 J
     apart would step over it."""
-    t = tc.build_timeline(small_config(impact=ImpactEvent(energy_J=10.0)), n_energies=3)
+    cfg = small_config(material=area_from_zero(), impact=ImpactEvent(energy_J=10.0))
+    t = tc.build_timeline(cfg, n_energies=3)
     np.testing.assert_allclose(t.crossovers, [1.171, 1.659], atol=0.01)
 
 

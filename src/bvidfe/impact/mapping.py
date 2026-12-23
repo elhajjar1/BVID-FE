@@ -3,8 +3,10 @@
 Pipeline:
   1. compute Olsson onset energy (boundary- and shape-aware)
   2. if below threshold -> empty DamageState
-  3. compute target DPA = alpha * (E - Eonset) * 1e3 / G_IIc, then apply
-     multiplicative corrections for:
+  3. compute target DPA = alpha * (E - (1 - s) * Eonset) * 1e3 / G_IIc,
+     with s the material's ``olsson_onset_share`` (the area steps from 0 to
+     alpha * s * Eonset / G_IIc at the onset), then apply multiplicative
+     corrections for:
        - impactor mass, (5.5 kg / mass_kg) ** 0.1 (a warning below the
          plate's mass)
        - impactor-tip footprint (hemispherical / flat / conical)
@@ -226,6 +228,83 @@ class ImpactEvent:
         return cls(**kw)
 
 
+#: Scatter of the predicted onset energy, as a factor either way. Measured
+#: threshold loads (the first large load drop, or the load that starts the
+#: damage) are 0.66 to 1.43 times ``olsson.threshold_load``: 0.66 with plies
+#: blocked in fours (Gonzalez et al. 2011), 0.67-0.9 and 0.71-0.75 in static
+#: indentation (Kwon & Sankar 1992, Poe et al. 1991), 1.31-1.43 on five
+#: AS4/8552 laminates (Falco et al. 2022). The onset energy goes nearly with
+#: the square of the load: 0.44 to 2.0 times.
+ONSET_ENERGY_SCATTER = 2.0
+
+
+@dataclass(frozen=True)
+class OnsetEstimate:
+    """Where the damage of an impact starts, see :func:`impact_onset_estimate`.
+
+    Attributes
+    ----------
+    energy_J : float
+        Predicted onset energy (J): no damage at or below it.
+    area_mm2 : float
+        Projected damage area (mm^2) the model gives just past the onset,
+        with the event's mass, shape and diameter factors and the 80% cap;
+        0 for a material with ``olsson_onset_share = 0`` and for a one-ply
+        layup.
+    """
+
+    energy_J: float
+    area_mm2: float
+
+
+def _impact_point(event: ImpactEvent, panel: PanelGeometry) -> Tuple[float, float]:
+    """The impact point on ``panel``, its centre by default."""
+    if event.location_xy_mm is None:
+        return (panel.Lx_mm / 2, panel.Ly_mm / 2)
+    return event.location_xy_mm
+
+
+def _dpa_target_mm2(
+    event: ImpactEvent, lam: Laminate, panel: PanelGeometry, energy_J: float, E_onset_J: float
+) -> float:
+    """Uncapped damage area (mm^2) of ``event`` at ``energy_J``, past the onset."""
+    m = lam.material
+    # Energy balance: a fraction alpha of the impact energy goes into mode-II
+    # delamination, DPA = alpha (E - (1 - s) E_onset) / G_IIc (mm^2; energies
+    # J -> N*mm via *1e3). With s = olsson_onset_share = 1 all of the energy
+    # counts once the threshold load is reached: the first delamination grows
+    # unstably, so the area starts at a finite size (issue #232). It grew
+    # from zero (s = 0) before. It used to be divided by the laminate
+    # thickness as well, which left DPA in mm and flat in thickness at
+    # constant energy per thickness, where measured areas grow with it:
+    # Hasebe et al. (2025), 8 to 24 plies at fixed J/mm, and Lovejoy &
+    # Scotti (2019), whose 7.6 mm coupons at the same 8.9 J/mm as their
+    # 6.1 mm ones had 1.21x the C-scan area.
+    driving_J = energy_J - E_onset_J + m.olsson_onset_share * E_onset_J
+    dpa = m.olsson_alpha * driving_J * 1e3 / m.G_IIc
+    # Multiplicative corrections: dynamic amplification (small impactor mass
+    # => more damage per joule), impactor tip shape (flat-ended: less
+    # delamination; conical: more) and diameter (smaller => more concentrated).
+    daf, _ = _dynamic_amplification_factor(event.mass_kg, lam, panel)
+    shape, diameter = event.impactor.shape, event.impactor.diameter_mm
+    return dpa * (daf * _shape_dpa_factor(shape) * _diameter_dpa_factor(diameter, shape))
+
+
+def impact_onset_estimate(event: ImpactEvent, lam: Laminate, panel: PanelGeometry) -> OnsetEstimate:
+    """The onset energy of ``event`` on ``panel`` and the damage area just
+    past it (issue #232).
+
+    Within a factor :data:`ONSET_ENERGY_SCATTER` of the onset energy the
+    model cannot tell an undamaged panel from one with this area (*Onset
+    energy* in ``docs/physics_models.md``).
+    """
+    E_onset = onset_energy(lam, panel, event.impactor, location_xy_mm=_impact_point(event, panel))
+    if lam.n_plies == 1:
+        return OnsetEstimate(E_onset, 0.0)
+    area = _dpa_target_mm2(event, lam, panel, E_onset, E_onset)
+    return OnsetEstimate(E_onset, min(area, 0.8 * panel.Lx_mm * panel.Ly_mm))
+
+
 def impact_dent_estimate(event: ImpactEvent, lam: Laminate, panel: PanelGeometry) -> DentEstimate:
     """The dent of ``event`` on ``lam`` and what it rests on.
 
@@ -235,10 +314,7 @@ def impact_dent_estimate(event: ImpactEvent, lam: Laminate, panel: PanelGeometry
     or past the fibre-failure knee, and whether the depth past it is a
     lower bound (issue #237).
     """
-    loc = event.location_xy_mm
-    if loc is None:
-        loc = (panel.Lx_mm / 2, panel.Ly_mm / 2)
-    E_onset = onset_energy(lam, panel, event.impactor, location_xy_mm=loc)
+    E_onset = onset_energy(lam, panel, event.impactor, location_xy_mm=_impact_point(event, panel))
     return dent_estimate(
         lam.material, event.energy_J, E_onset, lam.thickness_mm, shape=event.impactor.shape
     )
@@ -278,30 +354,15 @@ def impact_to_damage(event: ImpactEvent, lam: Laminate, panel: PanelGeometry) ->
     992
     """
     material = lam.material
-
-    # None is the panel centre.
-    loc = event.location_xy_mm
-    if loc is None:
-        loc = (panel.Lx_mm / 2, panel.Ly_mm / 2)
-
+    loc = _impact_point(event, panel)
     E_onset = onset_energy(lam, panel, event.impactor, location_xy_mm=loc)
     if event.energy_J <= E_onset:
         return DamageState([], dent_depth_mm=0.0, fiber_break_radius_mm=0.0)
 
-    # Energy balance: a fraction alpha of the impact energy above onset goes
-    # into mode-II delamination, DPA = alpha (E - E_onset) / G_IIc (mm^2;
-    # energies J -> N*mm via *1e3). It used to be divided by the laminate
-    # thickness as well, which left DPA in mm and flat in thickness at
-    # constant energy per thickness, where measured areas grow with it:
-    # Hasebe et al. (2025), 8 to 24 plies at fixed J/mm, and Lovejoy &
-    # Scotti (2019), whose 7.6 mm coupons at the same 8.9 J/mm as their
-    # 6.1 mm ones had 1.21x the C-scan area.
     h = lam.thickness_mm
-    dpa_target = material.olsson_alpha * (event.energy_J - E_onset) * 1e3 / material.G_IIc
+    dpa_target = _dpa_target_mm2(event, lam, panel, event.energy_J, E_onset)
 
-    # ---- multiplicative physics-motivated corrections --------------------
-    # Dynamic amplification (small impactor mass => more damage per Joule)
-    daf, m_ratio = _dynamic_amplification_factor(event.mass_kg, lam, panel)
+    _, m_ratio = _dynamic_amplification_factor(event.mass_kg, lam, panel)
     # Olsson's quasi-static threshold assumes the impactor is much heavier
     # than the plate (canonical rule: m_ratio > 40). Below ~1, dynamic
     # effects become significant and DPA is likely underpredicted regardless
@@ -315,12 +376,6 @@ def impact_to_damage(event: ImpactEvent, lam: Laminate, panel: PanelGeometry) ->
             SmallMassQuasiStaticWarning,
             stacklevel=2,
         )
-    # Impactor tip shape (flat-ended: less delamination; conical: more)
-    shape_factor = _shape_dpa_factor(event.impactor.shape)
-    # Impactor diameter spread (smaller D -> more concentrated -> larger DPA factor)
-    diam_factor = _diameter_dpa_factor(event.impactor.diameter_mm, event.impactor.shape)
-
-    dpa_target *= daf * shape_factor * diam_factor
 
     if dpa_target <= 0:
         return DamageState([], dent_depth_mm=0.0, fiber_break_radius_mm=0.0)

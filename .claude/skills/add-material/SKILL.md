@@ -48,19 +48,21 @@ Optional (leave as `None` for transverse-isotropic fallback):
   back to `Yt`/`Yc`)
 - `S13` — 1-3 plane shear (falls back to `S12`)
 
-Optional calibration fields (`olsson_alpha`, `dent_beta`, `dent_gamma`,
+Optional calibration fields (`olsson_alpha`, `olsson_onset_share`, `dent_beta`, `dent_gamma`,
 `dent_knee_severity`, `dent_fibre_coeff_mm`,
 `fiber_break_eta`, `fiber_break_E_threshold`, `soutis_k_s`, `soutis_m`,
 `wn_d0_mm`, `tai_notch_fraction`, `tai_hole_slope_mm`, `tai_energy_threshold`,
 `tai_dent_hole_mm`, `tai_dent_exponent`, `puck_p_nt_plus`, `puck_p_nt_minus`) keep their defaults
 unless the user has material-specific calibration data. The
 `soutis_k_s` default (4.8) is calibrated on the measured CAI datasets in
-`validation/datasets/`, and the `olsson_alpha` default (0.0855) on Lovejoy &
+`validation/datasets/`, and the `olsson_alpha` default (0.0765) on Lovejoy &
 Scotti's IM7/8552 C-scan areas; do not override either per material
 without measured data for that material (CAI strengths for `soutis_k_s`,
 C-scan damage areas for `olsson_alpha`, as for T800S/3900-2B and
 AS4/3501-6, whose value was fitted together with its measured `G_IIc`: the
-area scales with `olsson_alpha / G_IIc`, so change the two together), and check
+area scales with `olsson_alpha / G_IIc`, so change the two together, and fit
+`olsson_alpha` with the material's `olsson_onset_share`: 1 (default) for an
+untoughened epoxy, 0 for an interlayer-toughened one like T800S/3900-2B), and check
 the fitted value on data that was not used to fit it (see
 `validation/README.md`). `tai_energy_threshold` (0.85, fitted to
 AS4/3501-6) is the impact severity `E / h^1.5` at which the TAI hole starts

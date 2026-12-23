@@ -5,16 +5,19 @@ from __future__ import annotations
 
 from bvidfe import AnalysisConfig, MeshParams
 from bvidfe.core.geometry import ImpactorGeometry, PanelGeometry
+from bvidfe.core.material import OrthotropicMaterial
 from bvidfe.impact.mapping import ImpactEvent
 
 QI8 = [0, 45, -45, 90, 90, -45, 45, 0]
 
 
-def impact_cfg(loading: str, energy_J: float) -> AnalysisConfig:
+def impact_cfg(
+    loading: str, energy_J: float, material: str | OrthotropicMaterial = "IM7/8552"
+) -> AnalysisConfig:
     """fe3d config for a ``energy_J`` impact (16 mm hemisphere, 5.5 kg) on an
     8-ply QI IM7/8552 150 x 100 mm panel, one element per ply, 10 mm in plane."""
     return AnalysisConfig(
-        material="IM7/8552",
+        material=material,
         layup_deg=QI8,
         ply_thickness_mm=0.152,
         panel=PanelGeometry(150.0, 100.0),

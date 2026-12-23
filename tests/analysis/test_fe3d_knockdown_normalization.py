@@ -32,6 +32,7 @@ from bvidfe.core.geometry import ImpactorGeometry, PanelGeometry
 from bvidfe.core.laminate import Laminate
 from bvidfe.core.material import MATERIAL_LIBRARY
 from bvidfe.impact.mapping import ImpactEvent
+from tests._area import area_from_zero
 
 _LAYUP = [0, 45, -45, 90, 90, -45, 45, 0]
 _UNDAMAGED = DamageState(delaminations=[], dent_depth_mm=0.0)
@@ -156,17 +157,20 @@ def _impact_config(material: str, layup: list, tier: str, energy_J: float = 5.0)
 # Soutis bound (475.8 and 621.1 MPa) and fe3d's first-ply failure (434.3 and
 # 645.6) at 397.9 and 597.5 MPa. The [45/-45/90]s and [0/45/-45/90]s x 2
 # panels used before left with the film's lateral stress and shear (#209):
-# their growth stresses are now above the Soutis bound.
+# their growth stresses are now above the Soutis bound. The damage area grows
+# from zero at the onset, as when these were chosen: with the preset's step
+# (issue #232) the Soutis bound governs the second.
 _GROWTH_GOVERNS = [
-    pytest.param("IM7/8552", [30, -30, 90, 90, -30, 30], 5.0, id="IM7/8552 [30/-30/90]s"),
-    pytest.param("IM7/8552", [0, 90, 0, 90, 90, 0, 90, 0], 1.5, id="IM7/8552 [0/90]2s"),
+    pytest.param([30, -30, 90, 90, -30, 30], 5.0, id="IM7/8552 [30/-30/90]s"),
+    pytest.param([0, 90, 0, 90, 90, 0, 90, 0], 1.5, id="IM7/8552 [0/90]2s"),
 ]
 
 
-@pytest.mark.parametrize("material, layup, energy_J", _GROWTH_GOVERNS)
-def test_fe3d_cai_is_semi_analytical_where_growth_governs(material, layup, energy_J):
+@pytest.mark.parametrize("layup, energy_J", _GROWTH_GOVERNS)
+def test_fe3d_cai_is_semi_analytical_where_growth_governs(layup, energy_J):
     """Where growth governs, fe3d is the growth stress itself, as in
     semi_analytical, not the growth stress rescaled by sigma0 / FPF_undamaged."""
+    material = area_from_zero()
     fe3d = BvidAnalysis(_impact_config(material, layup, "fe3d", energy_J)).run()
     semi = BvidAnalysis(_impact_config(material, layup, "semi_analytical", energy_J)).run()
     assert any(

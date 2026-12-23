@@ -234,6 +234,9 @@
         "olsson_alpha": {
           "type": "number"
         },
+        "olsson_onset_share": {
+          "type": "number"
+        },
         "puck_p_nt_minus": {
           "type": "number"
         },

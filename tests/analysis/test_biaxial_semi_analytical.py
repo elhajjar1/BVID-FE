@@ -481,9 +481,9 @@ def test_tension_with_lateral_compression_grows_the_cross_ply_delamination():
     )
     assert g.film_stress_axis == "y" and g.film_stress_ratio < 0
     assert g.interface_index == 1 and g.growth_axis == "minor"
-    assert g.growth_stress_MPa == pytest.approx(581.9, abs=0.2)
+    assert g.growth_stress_MPa == pytest.approx(583.1, abs=0.2)
     # With the hole at its smallest: grown by the 10 J impact (issue #229)
-    # it leaves 0.167 of the strength, far below the growth stress.
+    # it leaves 0.169 of the strength, far below the growth stress.
     r = _run(_cfg(CP8, 10.0, "tension", -1.0, material=small_hole()))
     assert r.residual_strength_MPa == pytest.approx(g.growth_stress_MPa, rel=1e-9)
     assert r.critical_sublaminate == 1
@@ -595,24 +595,24 @@ def test_pruned_search_finds_the_full_minimum_grid(layup, energy, loading, beta)
 # Unvalidated: pinned so that a change is seen, not because they are right.
 _PINNED = [
     # layup, J, loading, beta, knockdown, governs
-    (QI8, 5.0, "compression", -1.0, 0.5459, "bound"),
-    (QI8, 5.0, "compression", 0.5, 0.5459, "bound"),
-    (QI8, 5.0, "compression", 1.0, 0.4402, "growth"),
-    (QI8, 10.0, "compression", 1.0, 0.3950, "growth"),
-    (CP8, 5.0, "compression", 1.0, 0.4853, "growth"),
+    (QI8, 5.0, "compression", -1.0, 0.5369, "bound"),
+    (QI8, 5.0, "compression", 0.5, 0.5369, "bound"),
+    (QI8, 5.0, "compression", 1.0, 0.4331, "growth"),
+    (QI8, 10.0, "compression", 1.0, 0.3957, "growth"),
+    (CP8, 5.0, "compression", 1.0, 0.4836, "growth"),
     # Tension: the hole grown by the impact governs on these thin panels.
     (CP8, 5.0, "tension", -1.0, 0.2178, "bound"),
-    (CP8, 10.0, "tension", -1.0, 0.1672, "bound"),
-    (CP8, 10.0, "tension", -0.5, 0.1796, "bound"),
-    (QI8, 10.0, "tension", -1.0, 0.2338, "bound"),
+    (CP8, 10.0, "tension", -1.0, 0.1691, "bound"),
+    (CP8, 10.0, "tension", -0.5, 0.1817, "bound"),
+    (QI8, 10.0, "tension", -1.0, 0.2354, "bound"),
 ]
 # The same in tension with the hole at its smallest (tests._tai.small_hole),
 # where a laterally compressed film can grow first.
 _PINNED_SMALL_HOLE = [
-    (CP8, 5.0, "tension", -1.0, 0.8416, "growth"),
-    (CP8, 10.0, "tension", -1.0, 0.7078, "growth"),
-    (CP8, 10.0, "tension", -0.5, 0.8313, "bound"),
-    (QI8, 10.0, "tension", -1.0, 0.8409, "bound"),
+    (CP8, 5.0, "tension", -1.0, 0.8225, "growth"),
+    (CP8, 10.0, "tension", -1.0, 0.7093, "growth"),
+    (CP8, 10.0, "tension", -0.5, 0.8336, "bound"),
+    (QI8, 10.0, "tension", -1.0, 0.8441, "bound"),
 ]
 
 
@@ -641,8 +641,8 @@ def test_pinned_knockdowns(layup, energy, loading, beta, knockdown, governs, mat
 
 def test_growth_does_not_follow_the_pristine_strength_under_biaxial_compression():
     """On the 8-ply QI at 5 J the pristine strength along the ray rises by
-    41% from beta = 0 to 1, the growth stress by at most 8% (365.6 MPa at 0,
-    392.8 at 0.5, 373.4 at 1): lateral compression destabilises the film,
+    41% from beta = 0 to 1, the growth stress by at most 8% (364.6 MPa at 0,
+    391.9 at 0.5, 367.4 at 1): lateral compression destabilises the film,
     and the laminate's Poisson expansion takes axial compression off it. So
     growth governs at beta = 1 over the homothetic Soutis bound."""
     lam = Laminate(_IM7, QI8, 0.152)
@@ -651,5 +651,5 @@ def test_growth_does_not_follow_the_pristine_strength_under_biaxial_compression(
         weakest_sublaminate_growth(lam, damage, transverse_stress_ratio=b).growth_stress_MPa
         for b in (1e-12, 0.5, 1.0)
     ]
-    assert values == pytest.approx([365.6, 392.8, 373.4], abs=0.1)
+    assert values == pytest.approx([364.6, 391.9, 367.4], abs=0.1)
     assert np.isclose(values[0], weakest_sublaminate_growth(lam, damage).growth_stress_MPa)

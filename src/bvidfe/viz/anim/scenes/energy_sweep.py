@@ -29,7 +29,12 @@ from bvidfe.analysis.config import AnalysisConfig
 from bvidfe.damage.state import DelaminationEllipse
 from bvidfe.report.ncr import BVID_DENT_THRESHOLD_MM
 from bvidfe.viz.anim import frame as fr
-from bvidfe.viz.anim.scenes._common import damage_region, impact_point, onset_energy_J
+from bvidfe.viz.anim.scenes._common import (
+    damage_region,
+    impact_point,
+    onset_energy_J,
+    with_onset,
+)
 from bvidfe.viz.anim.timeline import (
     Phase,
     Schedule,
@@ -154,9 +159,9 @@ def energy_grid(
     """The default keyframe energies: ``n_energies`` evenly spaced from
     ``energy_min`` (default 0.8 x the onset energy) to ``energy_max``
     (default the config's impact energy, or 4 x the onset energy when that
-    is not more than 5% above the onset), plus the onset energy when
-    inside. Default
-    ``n_energies``: 60 (empirical), 40 (semi_analytical)."""
+    is not more than 5% above the onset), plus, when inside, the onset
+    energy and, where the damage area steps at it, an energy just past it.
+    Default ``n_energies``: 60 (empirical), 40 (semi_analytical)."""
     check_config(cfg)
     assert cfg.impact is not None
     onset = onset_energy_J(cfg)
@@ -172,14 +177,7 @@ def energy_grid(
         raise ValueError(
             f"the energy range must satisfy 0 <= energy_min < energy_max (got {lo:g} to {hi:g} J)"
         )
-    return _with_onset(np.linspace(lo, hi, int(n)), onset)
-
-
-def _with_onset(energies: np.ndarray, onset: float) -> np.ndarray:
-    e = np.unique(np.asarray(energies, dtype=float))
-    if e[0] < onset < e[-1] and not np.any(np.isclose(e, onset, rtol=0, atol=1e-9)):
-        e = np.sort(np.append(e, onset))
-    return e
+    return with_onset(cfg, np.linspace(lo, hi, int(n)), onset)
 
 
 def _keyframe(cfg: AnalysisConfig, energy: float) -> EnergyKeyframe:
@@ -211,7 +209,8 @@ def build_timeline(
     """Run ``cfg`` at each keyframe energy and return the timeline.
 
     ``energies`` (J, at least two, ``>= 0``) replaces the default grid of
-    :func:`energy_grid`; the onset energy is added when it lies inside.
+    :func:`energy_grid`; the onset energy, and one just past it where the
+    damage area steps there, are added when they lie inside.
     ``cfg`` must be impact-driven with tier ``empirical`` or
     ``semi_analytical`` (``ValueError`` otherwise; fe3d would solve two FE
     models per energy). Impact-model warnings are shown once per sweep.
@@ -226,7 +225,7 @@ def build_timeline(
         arr = np.asarray(energies, dtype=float).ravel()
         if arr.size < 2 or not np.all(np.isfinite(arr)) or np.any(arr < 0):
             raise ValueError("energies must be at least two finite values >= 0 (J)")
-        grid = _with_onset(arr, onset)
+        grid = with_onset(cfg, arr, onset)
         if grid.size < 2:
             raise ValueError("energies must hold at least two distinct values")
     with _dedupe_impact_warnings():

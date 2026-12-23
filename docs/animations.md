@@ -61,7 +61,7 @@ PNG output need no ffmpeg.
 </video>
 
 *Preview: 1920 × 1080, 30 fps, 10 s, 0.7 MB (full screen shows every pixel).
-The MP4 the command writes is about 1.8 MB.*
+The MP4 the command writes is about 1.9 MB.*
 
 ```bash
 bvidfe-animate energy-sweep --material IM7/8552 \
@@ -96,7 +96,10 @@ What the frame shows:
 The sweep runs one `BvidAnalysis` per keyframe energy: by default 60
 (`empirical`) or 40 (`semi_analytical`) energies from 0.8 × the onset
 energy to `--energy-max` (or `--energy`; when that is not more than 5%
-above the onset, 4 × the onset energy), plus the onset energy itself.
+above the onset, 4 × the onset energy), plus the onset energy itself and
+an energy just past it. The damage area steps there from zero to several
+hundred mm² (317 on the preview), so the clip shows the step, not a
+growth through it.
 `--energy-min`, `--energy-max` and `--n-energies` change the grid. The clip
 holds at the first energy, sweeps to the last and holds there. The `fe3d`
 tier is refused: it would solve two finite-element models per energy.
@@ -149,7 +152,7 @@ delamination's centre, or at the panel's when there is none.
 </video>
 
 *Preview: 1920 × 1080, 30 fps, 10 s, 0.7 MB. The MP4 the command writes is
-about 1.7 MB.*
+about 1.5 MB.*
 
 ```bash
 bvidfe-animate cai-ramp --material IM7/8552 \
@@ -280,7 +283,7 @@ there first; the blister is the model's all the same.
 about 0.6 MB.*
 
 ```bash
-bvidfe-animate tier-comparison --material IM7/8552 \
+bvidfe-animate tier-comparison --material AS4/3501-6 \
     --layup 0,45,-45,90,90,-45,45,0 \
     --thickness 0.152 --panel 150x100 --energy 30 --fe3d-points 4 \
     --out tier_comparison.mp4
@@ -305,11 +308,13 @@ The three tiers bound the residual strength by different mechanisms:
 The clip draws them against the impact energy in that order: the
 empirical bound, the growth stress, the fe3d points (with
 `--fe3d-points N`, at the energies `energy-max × k / N`), then the
-`semi_analytical` tier as the lower of the first two. On this panel the
-Soutis bound governs just above the onset (0.84 J), delamination growth
-from 1.17 J, and the Soutis bound again from 1.66 J on. On the 16-ply
-`[0/45/-45/90]4` the Soutis bound governs at every energy, so
-`semi_analytical` equals `empirical` there.
+`semi_analytical` tier as the lower of the first two. On this panel, of a
+material with a low interlaminar toughness, delamination growth governs
+from the onset (0.64 J) to 7.2 J and the Soutis bound from there on. On
+IM7/8552, which is tougher, growth governs the same panel only up to
+0.92 J, from an onset of 0.84 J, and on the 16-ply `[0/45/-45/90]4` the
+Soutis bound governs at every energy, so `semi_analytical` equals
+`empirical` there.
 
 What the frame shows:
 
@@ -318,8 +323,9 @@ What the frame shows:
   is the *barely visible* range: damaged, the dent still below the 0.30 mm
   detectability threshold (`BVID_DENT_THRESHOLD_MM`) and not a mere lower
   bound. It ends at the dotted line, labelled with what ends it: the dent
-  reaching the threshold, or, as in the preview (4.9 J), the energy from
-  which the predicted dent is only a lower bound (`dent_floor_J`). The
+  reaching the threshold, as in the preview (2.6 J), or the energy from
+  which the predicted dent is only a lower bound (`dent_floor_J`; 4.9 J
+  for this panel in IM7/8552). The
   dashed vertical lines are the crossovers, where the governing mechanism
   changes.
 - **Below the plot**: what sets the `semi_analytical` strength, energy by
@@ -332,8 +338,9 @@ The keyframes are one `empirical` run and one growth solve per energy:
 `--n-energies` (default 32) from half the onset energy to `--energy-max`
 (default `--energy`; when that is not more than 5% above the onset, there
 is little damage to compare, so 4 × the onset energy, and the command
-says so), plus the onset, a few energies just above it (up to 2.5 ×,
-where growth mostly governs, if it does) and the energies solved to find
+says so), plus the onset, an energy just past it (the damage area steps
+there), a few more above it (up to 2.5 ×, where growth mostly governs, if
+it does) and the energies solved to find
 each crossover.
 fe3d points that would all fall at or below the onset are refused with an
 error, not left out silently. `semi_analytical` is exactly the lower of
@@ -382,8 +389,8 @@ model takes (β in [−1, 1]); the ray crosses them without data. Beside the
 plot, the frame prints the ray's β and, for the pristine laminate and
 each tier, σx, σy and the knockdown, with a note where the tiers differ.
 On this 16-ply panel at 20 J they agree on every ray but one:
-`semi_analytical` is lower at equibiaxial compression (0.361 at β = 1,
-against 0.375), where the delamination grows first. In tension the hole
+`semi_analytical` is lower at equibiaxial compression (0.357 at β = 1,
+against 0.367), where the delamination grows first. In tension the hole
 grown by the 20 J impact governs every ray (0.20 at β = −1, 0.26 at 0);
 at `E / h^1.5` = 5.3 it is just above the tested range, and the notes
 say so.

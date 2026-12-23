@@ -190,6 +190,12 @@ class AnalysisResults:
         knee and the card has no second regime: the dent is at least this
         deep and the damage may be visible. ``None`` when the damage state
         was supplied rather than predicted from an impact.
+    onset_energy_J : float, optional
+        Predicted onset energy (J) of the impact on its panel: no damage is
+        predicted at or below it. It is good to about a factor of 2
+        (:data:`bvidfe.impact.mapping.ONSET_ENERGY_SCATTER`); an impact
+        within that range adds a note. ``None`` when the damage state was
+        supplied.
 
     With ``beta != 0`` the strength fields are ``|sigma_x|`` at failure
     along the proportional load ray ``(sigma_x, sigma_y) = lambda * (s, s *
@@ -254,6 +260,9 @@ class AnalysisResults:
     #: damage may be visible). ``None`` for a damage state that was supplied
     #: (a C-scan), whose dent is an input.
     dent_basis: Optional[DentBasis] = None
+    #: Predicted onset energy (J) of the impact, at or below which no damage
+    #: is predicted; ``None`` for a supplied damage state.
+    onset_energy_J: Optional[float] = None
 
     def __repr__(self) -> str:
         return (
@@ -324,8 +333,8 @@ class AnalysisResults:
         ``E11_knockdown`` and the same for ``E22`` and ``G12``) and the three
         biaxial fields (``pristine_transverse_stress_MPa``,
         ``residual_transverse_stress_MPa``, ``biaxial_interaction_factor``)
-        and ``dent_basis``, ``None`` as ``null``. ``field_results`` is left
-        out. ``damage`` is
+        and ``dent_basis`` and ``onset_energy_J``, ``None`` as ``null``.
+        ``field_results`` is left out. ``damage`` is
         :func:`~bvidfe.damage.io.damage_state_to_dict`, the schema-v1.0
         C-scan layout with ``schema_version``, so it can be saved and read
         back with ``load_cscan_json`` (or the CLI's ``--cscan``) for an
@@ -354,6 +363,7 @@ class AnalysisResults:
             "residual_transverse_stress_MPa",
             "biaxial_interaction_factor",
             "dent_basis",
+            "onset_energy_J",
         ):
             out[key] = getattr(self, key)
         return out

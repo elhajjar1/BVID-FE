@@ -53,13 +53,14 @@ from bvidfe.failure.soutis_openhole import (
     tai_hole_radius_mm,
 )
 from bvidfe.impact.mapping import ImpactEvent, impact_to_damage
-from tests._tai import small_hole
+from tests._area import area_from_zero
 from tests.analysis._fe3d_fixtures import QI8, impact_cfg
 
 # The hole at its smallest (tai_notch_fraction of the footprint width), far
 # below the mesh, as before issue #229: the mechanics of the notch. The hole
-# grown by the impact is tested at the end.
-_IM7 = small_hole()
+# grown by the impact is tested at the end. The damage area is the one of the
+# code the results are pinned to (issue #232).
+_IM7 = area_from_zero(tai_hole_slope_mm=0.0, tai_dent_hole_mm=0.0)
 _LAM = Laminate(_IM7, QI8, 0.152)
 _PANEL = PanelGeometry(150.0, 100.0)
 
@@ -242,7 +243,7 @@ _CAI_KNOCKDOWN_BEFORE = {
 
 @pytest.mark.parametrize("energy_J", [5.0, 15.0, 30.0])
 def test_fe3d_cai_is_unchanged_by_the_tai_fibre_damage(energy_J):
-    r = BvidAnalysis(impact_cfg("compression", energy_J)).run()
+    r = BvidAnalysis(impact_cfg("compression", energy_J, area_from_zero())).run()
     assert r.knockdown == pytest.approx(_CAI_KNOCKDOWN_BEFORE[energy_J], rel=1e-12)
 
 
@@ -309,10 +310,10 @@ def test_fe3d_hole_grows_with_the_impact_energy():
 
 
 def test_fe3d_tai_with_a_grown_hole_follows_the_closed_form():
-    """0.338 / 0.234 / 0.135 at 5 / 15 / 30 J on this mesh, 6 to 10% below
-    the closed form (0.358 / 0.258 / 0.150): the same hole, in the strain
+    """0.334 / 0.240 / 0.148 at 5 / 15 / 30 J on this mesh, 6 to 10% below
+    the closed form (0.353 / 0.264 / 0.165): the same hole, in the strain
     field of the matrix-cracked zone."""
-    for energy_J, pinned in ((5.0, 0.3377), (15.0, 0.2338), (30.0, 0.1348)):
+    for energy_J, pinned in ((5.0, 0.3336), (15.0, 0.2402), (30.0, 0.1484)):
         fe3d = BvidAnalysis(_cfg("tension", energy_J, material="IM7/8552")).run()
         closed = BvidAnalysis(_cfg("tension", energy_J, tier="empirical", material="IM7/8552"))
         assert fe3d.knockdown == pytest.approx(pinned, abs=2e-3)

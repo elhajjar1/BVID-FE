@@ -209,8 +209,9 @@ def test_boundary_reaches_the_panel(capsys):
     assert data["config_snapshot"]["panel"]["boundary"] == "clamped"
     default = _json(["--energy", "10"], capsys)
     assert default["config_snapshot"]["panel"]["boundary"] == "simply_supported"
-    # The boundary changes the onset energy and so the predicted damage.
-    assert data["dpa_mm2"] != default["dpa_mm2"]
+    # The boundary changes the onset energy, and so whether there is damage;
+    # past the onset the area follows the energy alone (issue #232).
+    assert data["onset_energy_J"] < default["onset_energy_J"]
 
 
 def test_boundary_applies_to_a_cscan_run(capsys):

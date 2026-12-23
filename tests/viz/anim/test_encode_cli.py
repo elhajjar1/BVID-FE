@@ -68,12 +68,12 @@ def test_render_functions_return_the_timeline(tmp_path):
     spec = AnimationSpec(format="gif", duration_s=1, fps=2, width=320)
     tl = render_energy_sweep(
         small_config(),
-        energies=[0.2, 10.0],  # the onset (0.84 J) is added
+        energies=[0.2, 10.0],  # the onset (0.84 J) is added, on both sides of its step
         path=tmp_path / "a.gif",
         spec=spec,
         progress=lambda i, n: progress.append((i, n)),
     )
-    assert len(tl.keyframes) == 3 and progress == [(1, 2), (2, 2)]
+    assert len(tl.keyframes) == 4 and progress == [(1, 2), (2, 2)]
     assert (tmp_path / "a.gif").exists()
     tl2 = render_damage_stack(small_config(), path=tmp_path / "b.gif", spec=spec, intro=False)
     assert tl2.damage.delaminations and (tmp_path / "b.gif").exists()

@@ -73,9 +73,9 @@ This prints:
 BVID Analysis Results
   tier_used              : semi_analytical
   pristine_strength_MPa  : 601.3
-  residual_strength_MPa  : 225.4
-  knockdown              : 0.375
-  dpa_mm2                : 1810.9
+  residual_strength_MPa  : 220.7
+  knockdown              : 0.367
+  dpa_mm2                : 1936.7
   dent_depth_mm          : 0.219  (lower bound)
   n_delaminations        : 15
   E11_MPa                : 62434 pristine, residual not modelled by this tier
@@ -91,11 +91,14 @@ are the laminate's CLT membrane moduli; only the fe3d tier estimates a
 residual (E11 only, see [Residual stiffness](physics_models.md#residual-stiffness)).
 The pristine strength is the
 unnotched laminate strength from classical lamination theory. In this case
-the Soutis bound (225.4 MPa) is below the delamination growth stress, so
+the Soutis bound (220.7 MPa) is below the delamination growth stress, so
 the semi-analytical result equals the empirical one. Below the onset
-energy (about 3.3 J here) no damage is predicted and the knockdown is 1.
-The weakest sublaminate here grows its delamination at about 311 MPa
-(interface 11). The per-interface ellipses are in
+energy (about 3.3 J here, `result.onset_energy_J`) no damage is predicted
+and the knockdown is 1. That energy is good to about a factor of 2, and the
+damage steps to several hundred mm² at it, so within that factor (1.6 to
+6.5 J here) `result.notes` says so: a panel reported undamaged there may
+be delaminated. The weakest sublaminate here grows its delamination at
+about 385 MPa (interface 0). The per-interface ellipses are in
 `result.damage.delaminations`, the governing interface in
 `result.critical_sublaminate`, and the runtime notes in `result.notes`.
 
@@ -167,12 +170,12 @@ biax_result = BvidAnalysis(biax).run()
 print(f"|σx| {biax_result.residual_strength_MPa:.1f} MPa, "
       f"σy {biax_result.residual_transverse_stress_MPa:.1f} MPa, "
       f"interaction {biax_result.biaxial_interaction_factor:.3f}")
-# |σx| 191.9 MPa, σy 95.9 MPa, interaction 0.851
+# |σx| 187.8 MPa, σy 93.9 MPa, interaction 0.851
 ```
 
 The strengths are |σx| at failure along the load ray, the σy fields are
 signed, and `biaxial_interaction_factor` is the residual strength over
-the uniaxial residual of the same damage (225.4 MPa here): the lateral
+the uniaxial residual of the same damage (220.7 MPa here): the lateral
 tension costs 15%. `sweep_transverse_ratios` runs a list of ratios, one
 `loading` at a time, and `biaxial_envelope_plot` draws the pristine and
 damaged failure points of both halves:
@@ -198,9 +201,9 @@ their assumptions.
 
 | Tier | Runtime | Validation status | Use it for |
 |---|---|---|---|
-| `empirical` | Tens of milliseconds | CAI calibrated on two measured datasets (NCAMP AS4/8552 and Lovejoy & Scotti IM7/8552; in-sample MAE 1.5% and 8.8%, about 5–9% cross-dataset). 22% on Hasebe et al.'s T800S/3900-2B coupons (reported, not gated). **TAI**: the hole for the broken fibres grows with the impact energy, fitted to NASA's AS4/3501-6 coupons (4.0% in-sample, 4.6% on a thickness left out); 69% too strong on an independent T300/914 cross-ply series; for the presets without tension data the fibre-damage threshold is the AS4/3501-6 value, an assumption on the cautious side. | Screening, energy sweeps, design trade studies |
-| `semi_analytical` | About 0.5–3 s (a nonlinear post-buckling solve per candidate interface) | Same CAI datasets and errors (the Soutis bound governs every one of their coupons, and of Hasebe et al.'s: 22%). TAI identical to `empirical` (except under a lateral compression, see the biaxial row). | Checking whether delamination growth governs (near the onset energy) |
-| `fe3d` | About 4 s for an 8-ply 150 × 100 mm panel at the default 5 mm mesh (two FE solves), about 20 s at 2.5 mm; longer for thick laminates | **Qualitative.** Its damage-zone stiffness is a material constant fitted in-sample to measured CAI coupons: IM7/8552 to Lovejoy & Scotti (within 5%), AS4/8552 to one NCAMP coupon, which predicts the Girona AS4/8552 coupons out of sample at 6.0% MAE with their C-scan areas (20.8% at the IM7/8552 value, 0.13); the other presets take the IM7/8552 value, uncalibrated. On the other sets it is not fitted to it is too weak in compression, by 13–20% on average, and the IM7/8552 value does not carry over to a second laboratory (issue #235). Not run on the measured datasets in CI. **TAI** keeps the zone's fibres intact (delaminations cut none) and takes the broken fibres from the closed-form equivalent hole, so it follows the closed-form TAI, 6–11% below it: 8.0% MAE on NASA's AS4/3501-6 coupons, all on the weak side, and 3.6% on the M21/T800S ones; both sets are in-sample for the hole. Use a 2.5 mm mesh or finer for damage areas below about 1,000 mm², and 1.25 mm for a zone under about 20 mm across in a coupon only 30–40 mm wide | Stress-field context and damage through the thickness; not for allowables |
+| `empirical` | Tens of milliseconds | CAI calibrated on two measured datasets (NCAMP AS4/8552 and Lovejoy & Scotti IM7/8552; in-sample MAE 1.8% and 8.9%, about 6–9% cross-dataset). 22% on Hasebe et al.'s T800S/3900-2B coupons (reported, not gated). **TAI**: the hole for the broken fibres grows with the impact energy, fitted to NASA's AS4/3501-6 coupons (4.3% in-sample, 4.9% on a thickness left out); 69% too strong on an independent T300/914 cross-ply series; for the presets without tension data the fibre-damage threshold is the AS4/3501-6 value, an assumption on the cautious side. | Screening, energy sweeps, design trade studies |
+| `semi_analytical` | About 0.5–3 s (a nonlinear post-buckling solve per candidate interface) | Same CAI datasets and errors (the Soutis bound governs every one of their coupons, and of Hasebe et al.'s: 22%). TAI identical to `empirical` (except under a lateral compression, see the biaxial row). | Checking whether delamination growth governs (thin laminates of low toughness) |
+| `fe3d` | About 4 s for an 8-ply 150 × 100 mm panel at the default 5 mm mesh (two FE solves), about 20 s at 2.5 mm; longer for thick laminates | **Qualitative.** Its damage-zone stiffness is a material constant fitted in-sample to measured CAI coupons: IM7/8552 to Lovejoy & Scotti (within 5%), AS4/8552 to one NCAMP coupon, which predicts the Girona AS4/8552 coupons out of sample at 6.0% MAE with their C-scan areas (20.8% at the IM7/8552 value, 0.13); the other presets take the IM7/8552 value, uncalibrated. On the other sets it is not fitted to it is too weak in compression, by 18–21% on average, and the IM7/8552 value does not carry over to a second laboratory (issue #235). Not run on the measured datasets in CI. **TAI** keeps the zone's fibres intact (delaminations cut none) and takes the broken fibres from the closed-form equivalent hole, so it follows the closed-form TAI, 6–11% below it: 7.7% MAE on NASA's AS4/3501-6 coupons, all on the weak side, and 3.6% on the M21/T800S ones; both sets are in-sample for the hole. Use a 2.5 mm mesh or finer for damage areas below about 1,000 mm², and 1.25 mm for a zone under about 20 mm across in a coupon only 30–40 mm wide | Stress-field context and damage through the thickness; not for allowables |
 | Biaxial (`transverse_stress_ratio ≠ 0`), every tier | As the tier (`semi_analytical` CAI about twice: it also solves the uniaxial growth; `fe3d` about twice: four FE solves instead of two, which a `sweep_transverse_ratios` shares across its ratios) | **Experimental, not validated**: no biaxial residual-strength data exist to validate it. The pristine envelope is CLT ply discount along the load ray, the empirical CAI knockdown is assumed independent of the ratio, and TAI adds the Lekhnitskii lateral-stress term at the hole. `semi_analytical` adds the film's lateral stress to the sublaminate buckling and 2D blister growth; in tension a laterally compressed film can grow, so its TAI can fall below `empirical`'s. `fe3d` superposes two linear solves (x platens with free y edges, y platens) to the ratio of the face-averaged stresses, softens its damage zone for the sense of σx alone and takes `semi_analytical`'s growth stress ([Biaxial loading](physics_models.md#biaxial-loading)) | How a lateral stress might move the residual strength: `AnalysisConfig.transverse_stress_ratio`, the CLI's `--transverse-stress-ratio`, the `sweep_transverse_ratios` sweep and `biaxial_envelope_plot`, and the app's **σy/σx (experimental)** input and ratio sweep; not for allowables |
 
 See [Python API → Tier choice](python_api.md#tier-choice) and
@@ -235,8 +238,8 @@ bvidfe --material IM7/8552 --layup "0,45,-45,90,90,-45,45,0" \
 prints one JSON line per tier (full precision; rounded here):
 
 ```text
-{"knockdown": 0.448, "residual_strength_MPa": 269.1, "pristine_strength_MPa": 601.3, "tier_used": "empirical"}
-{"knockdown": 0.448, "residual_strength_MPa": 269.1, "pristine_strength_MPa": 601.3, "tier_used": "semi_analytical"}
+{"knockdown": 0.451, "residual_strength_MPa": 270.9, "pristine_strength_MPa": 601.3, "tier_used": "empirical"}
+{"knockdown": 0.451, "residual_strength_MPa": 270.9, "pristine_strength_MPa": 601.3, "tier_used": "semi_analytical"}
 ```
 
 The [CLI reference](python_api.md#cli) lists every option with its default.
@@ -268,13 +271,13 @@ self-check) and prints each prediction next to the test result:
 python validation/validate_bvid_public.py --tier empirical
 ```
 
-The empirical tier's mean absolute error is 1.5% on the NCAMP AS4/8552
-coupons and 8.8% on the Lovejoy & Scotti IM7/8552 coupons. Both datasets
+The empirical tier's mean absolute error is 1.8% on the NCAMP AS4/8552
+coupons and 8.9% on the Lovejoy & Scotti IM7/8552 coupons. Both datasets
 were used to fit `soutis_k_s` (and Lovejoy & Scotti's C-scan areas to fit
 the default `olsson_alpha`), so the fair measure is the data outside them:
-4–12% on quasi-isotropic coupons of ASTM size or larger, and 20–50% on
-blocked plies, cross-plies and thick laminates with visible damage. Tension
-(TAI) is calibrated on one material (AS4/3501-6, 4.0% in-sample); for the
+4–11% on quasi-isotropic coupons of ASTM size or larger, 5–7% on blocked
+plies, and 23–47% on cross-plies and thick laminates with visible damage. Tension
+(TAI) is calibrated on one material (AS4/3501-6, 4.3% in-sample); for the
 others the energy at which fibres start to break is an assumption on the
 cautious side. See
 [`validation/README.md`](https://github.com/elhajjar1/BVID-FE/blob/main/validation/README.md).

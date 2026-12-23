@@ -56,11 +56,13 @@ class OrthotropicMaterial:
         Density (kg/mm^3), ``1e-7 <= rho <= 1e-5``; used for the
         impactor-to-plate mass ratio.
     olsson_alpha : float
-        Fraction of the impact energy above onset that delaminates:
-        ``DPA = olsson_alpha * (E - E_onset) / G_IIc``. Default 0.0855
-        (fitted to Lovejoy & Scotti's IM7/8552 C-scan areas); 0.0605 for
-        T800S/3900-2B and 0.048 for AS4/3501-6, each fitted to measured
-        areas on that material.
+        Fraction of the impact energy that delaminates, once the impact is
+        past the onset energy: ``DPA = olsson_alpha * (E - (1 -
+        olsson_onset_share) * E_onset) / G_IIc``. Default 0.0765 (fitted to
+        Lovejoy & Scotti's IM7/8552 C-scan areas); 0.0605 for T800S/3900-2B
+        (with ``olsson_onset_share`` = 0) and 0.0393 for AS4/3501-6, each
+        fitted to measured areas on that material. Fitted together with
+        ``olsson_onset_share``: change the two together.
     dent_beta, dent_gamma : float
         Dent depth ``d = dent_beta * (E - E_onset) ** dent_gamma`` (mm, E in
         J) for a hemispherical impactor, times an impactor-shape factor
@@ -115,6 +117,15 @@ class OrthotropicMaterial:
         diameter ``tai_dent_hole_mm * dent_depth_mm ** tai_dent_exponent``
         (mm), with the same bounds. Defaults 19.0 and 0.87, fitted to the
         nominal dents of the same coupons. 0 switches it off.
+    olsson_onset_share : float
+        Share of the onset energy that counts towards the damage area once
+        the impact is past it (``>= 0``), see ``olsson_alpha``. At the
+        onset the area steps from 0 to ``olsson_alpha * olsson_onset_share *
+        E_onset / G_IIc``: the first delamination grows unstably (issue
+        #232). Default 1, all of it, so that the area is ``olsson_alpha * E
+        / G_IIc``, for the untoughened epoxies (measured on IM7/8552,
+        AS4/8552 and AS4/3501-6); 0 for the interlayer-toughened
+        T800S/3900-2B, whose measured areas grow from zero.
     fe3d_zone_inplane_factor : float
         fe3d only: in-plane stiffness fraction of the damage zone (every
         ply under the delamination footprints, a soft inclusion), ``0 < f
@@ -141,8 +152,8 @@ class OrthotropicMaterial:
     ``fiber_break_eta`` or ``soutis_k_s``, a non-positive ``dent_gamma``,
     ``soutis_m``, ``wn_d0_mm`` or ``tai_dent_exponent``, a negative
     ``tai_hole_slope_mm``, ``tai_energy_threshold``, ``tai_dent_hole_mm``,
-    ``dent_knee_severity`` or ``dent_fibre_coeff_mm``,
-    or ``tai_notch_fraction`` or ``fe3d_zone_inplane_factor`` outside
+    ``dent_knee_severity``, ``dent_fibre_coeff_mm`` or
+    ``olsson_onset_share``, or ``tai_notch_fraction`` or ``fe3d_zone_inplane_factor`` outside
     ``(0, 1]``. Every number must be finite.
     """
 
@@ -163,13 +174,13 @@ class OrthotropicMaterial:
     G_IIc: float
     rho: float
     # Impact-mapping calibration (defaults chosen for typical CFRP; per-material override).
-    # olsson_alpha: fraction of the impact energy above onset that goes into
-    # mode-II delamination, DPA = alpha (E - E_onset) / G_IIc. Fitted to the
-    # C-scan areas of Lovejoy & Scotti's eight IM7/8552 CAI coupons (median),
-    # with the corrected Olsson threshold load and the membrane-stiffened
-    # onset energy (0.0865 with the linear plate, 0.078 while the onset
-    # energy was ~10x too low).
-    olsson_alpha: float = 0.0855
+    # olsson_alpha: fraction of the impact energy that goes into mode-II
+    # delamination past the onset, DPA = alpha (E - (1 - s) E_onset) / G_IIc
+    # with s = olsson_onset_share (below). Fitted to the C-scan areas of
+    # Lovejoy & Scotti's eight IM7/8552 CAI coupons (median) with s = 1. Was
+    # 0.0855 with s = 0 (0.0865 with the linear plate's onset energy, 0.078
+    # while the onset energy was ~10x too low).
+    olsson_alpha: float = 0.0765
     # Dent depth d = dent_beta (E - E_onset) ** dent_gamma (mm, J), hemispherical
     # impactor. Log least squares on the positive measured dents of the 8
     # Lovejoy & Scotti IM7/8552 coupons and the 210 hemispherical Hasebe et al.
@@ -189,9 +200,11 @@ class OrthotropicMaterial:
     # AS4/8552, Lovejoy & Scotti IM7/8552), with the damage area scaled by the
     # fixed ASTM D7137 coupon area and predicted by the energy balance: 4.8 is
     # the pooled optimum of both tiers (4.7 with the onset energy ~10x too
-    # low; unchanged by the membrane-stiffened onset). Fitted on NCAMP alone
-    # (4.8) it predicts Lovejoy & Scotti at 8.8%; on Lovejoy & Scotti alone
-    # (5.2), NCAMP at 5.0%.
+    # low; unchanged by the membrane-stiffened onset). Kept with the area
+    # that steps at the onset (issue #232), where 4.7 is 0.06 points better
+    # and the measured areas ask for 4.9 to 5.2. Fitted on NCAMP alone (4.7)
+    # it predicts Lovejoy & Scotti at 9.0%; on Lovejoy & Scotti alone (5.2),
+    # NCAMP at 6.3%.
     soutis_k_s: float = 4.8
     soutis_m: float = 0.5
     wn_d0_mm: float = 1.0
@@ -258,6 +271,19 @@ class OrthotropicMaterial:
     # validation/README.md (Dent depth).
     dent_knee_severity: float = 1.0
     dent_fibre_coeff_mm: float = 0.0
+    # Share of the onset energy that delaminates too once the impact is past
+    # it (issue #232): DPA = olsson_alpha (E - (1 - s) E_onset) / G_IIc. The
+    # first delamination grows unstably at the threshold load, so measured
+    # areas start at several hundred mm^2, not at zero: 814 and 1187 mm^2 at
+    # the lowest damaging energies of Sun & Hallett's two IM7/8552 laminates.
+    # Fitted on 79 areas of seven sources on IM7/8552, AS4/8552 and
+    # AS4/3501-6, one alpha per material: 1.78, and 1.81 on the 56 of
+    # laminates without blocked plies. The misfit is flat from 1 to 3 (rms
+    # log error 0.331 at 1, 0.322 at the best, 0.398 at 0), and 1 needs no
+    # constant: the area is alpha E / G_IIc. Hasebe et al.'s 326
+    # T800S/3900-2B areas want 0 (best 0.09), see that preset. See
+    # validation/README.md (Damage area at the onset).
+    olsson_onset_share: float = 1.0
 
     def __post_init__(self) -> None:
         # Every numeric field goes through bvidfe._validation so that NaN,
@@ -300,6 +326,7 @@ class OrthotropicMaterial:
             "tai_dent_hole_mm",
             "dent_knee_severity",
             "dent_fibre_coeff_mm",
+            "olsson_onset_share",
         ):
             require_non_negative(getattr(self, k), f"{cls}.{k}")
         for k in ("dent_gamma", "soutis_m", "wn_d0_mm", "tai_dent_exponent"):
@@ -435,13 +462,12 @@ MATERIAL_LIBRARY: dict[str, OrthotropicMaterial] = {
         # Fitted with that toughness to the 22 measured damage areas on this
         # material (Poe et al. 1991, 7; Portanova 1995, 12; Demuts et al.
         # 1992, 3 laminate means): median predicted / measured 1.00 over all
-        # (0.93, 1.25 and 0.77 per source). The area per joule, olsson_alpha /
-        # G_IIc, is the same as with the old pair (0.0855 / 1.0): what the
-        # measured toughness changes is the onset. Poe et al.'s 7.0 mm plate
+        # (0.90, 1.14 and 0.67 per source). Was 0.048 without the onset's
+        # share of the energy (olsson_onset_share = 0). Poe et al.'s 7.0 mm plate
         # starts to delaminate at 7.1-7.5 kN in static indentation: the
         # threshold load is 10.0 kN (was 13.4) and the onset energy 4.0 J
         # (was 6.9, above an impact that left 806 mm^2 of damage).
-        olsson_alpha=0.048,
+        olsson_alpha=0.0393,
         # Dent knee fitted to the nominal dents of Portanova's coupons (NASA
         # CR-198265: 0.13, 1.0 and 2.5 mm on [45/0/-45/90]ns of 2.3 to 6.8 mm)
         # with the AS4/8552 coefficient: least squares 1.12, any knee from
@@ -544,8 +570,11 @@ MATERIAL_LIBRARY: dict[str, OrthotropicMaterial] = {
     # test method; the data sheet value is used. G23 and S23 as for AS4/8552
     # (nu23 = 0.45; LaRC03 from Yc). olsson_alpha is fitted to the projected
     # delamination areas Hasebe et al. measured on their quasi-isotropic
-    # laminates struck by the 12.7 mm hemisphere (median of 38 specimens);
-    # the default 0.0855 overpredicts them about 1.4x (interlayer-toughened).
+    # laminates struck by the 12.7 mm hemisphere (median of 38 specimens),
+    # with olsson_onset_share = 0: fitted freely the share is 0.09 on their
+    # 326 areas above the onset, and the default 1 raises the typical error
+    # from 1.36x to 1.43x. The interlayer-toughened delamination grows from
+    # zero, and slower: the untoughened constants overpredict it.
     # Over the 329 specimens in validation/datasets with a measured area it
     # predicts the area at a median 1.03x (0.77-1.26x per layup).
     "T800S/3900-2B": OrthotropicMaterial(
@@ -566,6 +595,7 @@ MATERIAL_LIBRARY: dict[str, OrthotropicMaterial] = {
         G_IIc=1.64,
         rho=1.54e-6,
         olsson_alpha=0.0605,
+        olsson_onset_share=0.0,
         # TAI: the threshold at which the grown hole of Korbelin et al.'s five
         # M21/T800S coupons (25 J on 4.08 mm, E / h^1.5 = 3.03, 0.889 of the
         # tension strength kept) equals the smallest one, the 1.50 mm that

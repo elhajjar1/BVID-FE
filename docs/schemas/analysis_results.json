@@ -203,6 +203,12 @@
       },
       "type": "array"
     },
+    "onset_energy_J": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
     "pristine_E11_MPa": {
       "type": [
         "number",
