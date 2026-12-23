@@ -418,10 +418,11 @@ def test_fe3d_tension_knockdown_responds_to_impact_damage():
     with them intact the matrix-cracked zone cost about 9% (0.909); the
     closed-form fibre-damage hole at the impact site brought it to 0.714
     while that hole was 5% of the footprint width (closed form 0.771), and
-    to 0.234 now that it grows with the impact (closed form 0.258, issue
-    #229; see test_fe3d_tai_fibre_damage.py)."""
+    to 0.234 when it grew with the impact (closed form 0.258, issue #229;
+    see test_fe3d_tai_fibre_damage.py). 0.240 with the smaller damage area
+    at 15 J of issue #232 (closed form 0.264)."""
     r = BvidAnalysis(impact_cfg("tension", 15.0)).run()
-    assert r.knockdown == pytest.approx(0.2338, abs=2e-3), r.notes
+    assert r.knockdown == pytest.approx(0.2402, abs=2e-3), r.notes
 
 
 def test_fe3d_tension_knockdown_falls_with_impact_energy():

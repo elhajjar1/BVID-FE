@@ -477,13 +477,15 @@ def test_tai_width_still_uses_the_extents():
 def test_template_damage_growth_end_to_end_pins():
     """End-to-end regression pins on 150 x 100 mm IM7/8552 panels (16 mm,
     5.5 kg impactor), re-pinned for the 2D blister energy release rate, its
-    cross term (#208) and the film's lateral stress and shear (#209; before
-    both in brackets). 8-ply QI at 5 J: the weakest delamination, interface
-    5, grows at 365.6 MPa (347.7), knockdown 0.608 (0.578), nearer to its
-    minor axis, so the Soutis bound, 0.546, governs. At 10 J the weakest is
-    the same two-ply film, which buckles at 44.0 MPa (40.3) and grows at
-    365.5 MPa (347.9); Soutis governs (0.448). On the [0/90]2s panel
-    Soutis governs at 5 and 10 J: 0.544 / 0.447 (unchanged)."""
+    cross term (#208), the film's lateral stress and shear (#209) and the
+    damage area that steps at the onset (#232; before it in brackets). 8-ply
+    QI at 5 J: the weakest delamination, interface 5, grows at 364.6 MPa
+    (365.6), knockdown 0.606 (0.608), nearer to its minor axis, so the
+    Soutis bound, 0.537 (0.546), governs. At 10 J the weakest is the same
+    two-ply film, which buckles at 45.1 MPa (44.0) and grows at 365.7 MPa
+    (365.5); Soutis governs (0.451, was 0.448). On the [0/90]2s panel Soutis
+    governs at 5 and 10 J, with the same areas: 0.537 / 0.451 (0.544 /
+    0.447)."""
     from bvidfe import AnalysisConfig, BvidAnalysis
     from bvidfe.analysis.semi_analytical import weakest_sublaminate_growth
     from bvidfe.core.geometry import ImpactorGeometry, PanelGeometry
@@ -502,20 +504,20 @@ def test_template_damage_growth_end_to_end_pins():
         return BvidAnalysis(cfg).run()
 
     r5 = run(_QI8, 5.0)
-    assert r5.knockdown == pytest.approx(0.546, abs=5e-4)
+    assert r5.knockdown == pytest.approx(0.537, abs=5e-4)
     assert r5.critical_sublaminate == 5
     g5 = weakest_sublaminate_growth(_lam8(), r5.damage)
-    assert g5.growth_stress_MPa / r5.pristine_strength_MPa == pytest.approx(0.608, abs=5e-4)
+    assert g5.growth_stress_MPa / r5.pristine_strength_MPa == pytest.approx(0.606, abs=5e-4)
     assert g5.growth_stress_MPa > r5.residual_strength_MPa  # Soutis governs
     assert g5.growth_axis == "minor"
     r10 = run(_QI8, 10.0)
-    assert r10.knockdown == pytest.approx(0.448, abs=5e-4)
+    assert r10.knockdown == pytest.approx(0.451, abs=5e-4)
     g10 = weakest_sublaminate_growth(_lam8(), r10.damage)
     assert g10.interface_index == 5
-    assert g10.film_buckling_stress_MPa == pytest.approx(44.0, abs=0.1)
+    assert g10.film_buckling_stress_MPa == pytest.approx(45.1, abs=0.1)
     assert g10.growth_stress_MPa > r10.residual_strength_MPa  # Soutis governs
     xp = [0, 90, 0, 90, 90, 0, 90, 0]
-    for energy, knockdown in ((5.0, 0.544), (10.0, 0.447)):
+    for energy, knockdown in ((5.0, 0.537), (10.0, 0.451)):
         r = run(xp, energy)
         assert r.knockdown == pytest.approx(knockdown, abs=5e-4)
         lam_xp = Laminate(MATERIAL_LIBRARY["IM7/8552"], xp, 0.152)

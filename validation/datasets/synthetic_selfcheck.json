@@ -31,7 +31,7 @@
       "impactor_mass_kg": 5.5,
       "impact_energy_J": 5.0,
       "loading": "compression",
-      "measured_strength_MPa": 391.310315948563,
+      "measured_strength_MPa": 322.86061983846804,
       "note": "synthetic self-check (empirical tier)"
     },
     {
@@ -61,7 +61,7 @@
       "impactor_mass_kg": 5.5,
       "impact_energy_J": 10.0,
       "loading": "compression",
-      "measured_strength_MPa": 292.1868381947476,
+      "measured_strength_MPa": 270.9002937199379,
       "note": "synthetic self-check (empirical tier)"
     },
     {
@@ -91,7 +91,7 @@
       "impactor_mass_kg": 5.5,
       "impact_energy_J": 15.0,
       "loading": "compression",
-      "measured_strength_MPa": 250.8979001249795,
+      "measured_strength_MPa": 241.12142374666368,
       "note": "synthetic self-check (empirical tier)"
     },
     {
@@ -121,7 +121,7 @@
       "impactor_mass_kg": 5.5,
       "impact_energy_J": 20.0,
       "loading": "compression",
-      "measured_strength_MPa": 225.38785236620902,
+      "measured_strength_MPa": 220.67538927808513,
       "note": "synthetic self-check (empirical tier)"
     },
     {
@@ -151,7 +151,7 @@
       "impactor_mass_kg": 5.5,
       "impact_energy_J": 25.0,
       "loading": "compression",
-      "measured_strength_MPa": 207.28937341941864,
+      "measured_strength_MPa": 205.33373034849177,
       "note": "synthetic self-check (empirical tier)"
     },
     {
@@ -181,7 +181,7 @@
       "impactor_mass_kg": 5.5,
       "impact_energy_J": 30.0,
       "loading": "compression",
-      "measured_strength_MPa": 193.45939050944776,
+      "measured_strength_MPa": 193.18997958547328,
       "note": "synthetic self-check (empirical tier)"
     },
     {
@@ -211,7 +211,7 @@
       "impactor_mass_kg": 5.5,
       "impact_energy_J": 5.0,
       "loading": "tension",
-      "measured_strength_MPa": 447.9295459080475,
+      "measured_strength_MPa": 447.92954590804754,
       "note": "synthetic self-check (empirical tier)"
     },
     {
@@ -271,7 +271,7 @@
       "impactor_mass_kg": 5.5,
       "impact_energy_J": 15.0,
       "loading": "tension",
-      "measured_strength_MPa": 244.039702766522,
+      "measured_strength_MPa": 244.03970276652194,
       "note": "synthetic self-check (empirical tier)"
     },
     {
@@ -301,7 +301,7 @@
       "impactor_mass_kg": 5.5,
       "impact_energy_J": 20.0,
       "loading": "tension",
-      "measured_strength_MPa": 196.1041737259547,
+      "measured_strength_MPa": 194.56941376841544,
       "note": "synthetic self-check (empirical tier)"
     },
     {
@@ -331,7 +331,7 @@
       "impactor_mass_kg": 5.5,
       "impact_energy_J": 25.0,
       "loading": "tension",
-      "measured_strength_MPa": 171.3768725352931,
+      "measured_strength_MPa": 168.36780889685426,
       "note": "synthetic self-check (empirical tier)"
     },
     {
@@ -361,7 +361,7 @@
       "impactor_mass_kg": 5.5,
       "impact_energy_J": 30.0,
       "loading": "tension",
-      "measured_strength_MPa": 148.4445409332299,
+      "measured_strength_MPa": 147.9572804999102,
       "note": "synthetic self-check (empirical tier)"
     }
   ]

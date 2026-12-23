@@ -165,6 +165,26 @@ All notable changes to BVID-FE are documented in this file.
 - `bvidfe.impact.dent_model.dent_estimate` and `DentEstimate` (depth,
   basis, severity, whether the `h / 2` cap binds), `impact_severity`, and
   `bvidfe.impact.mapping.impact_dent_estimate` for an impact event.
+- `OrthotropicMaterial.olsson_onset_share` (issue #232), in the
+  `AnalysisConfig` JSON schema too: the share of the onset energy that
+  counts towards the damage area once the impact is past it. Default 1; 0
+  for T800S/3900-2B, which gives the area law of before.
+- `AnalysisResults.onset_energy_J` (and in the results JSON, its schema and
+  the NCR's JSON): the predicted onset energy of the impact, `None` for a
+  supplied damage state. An impact within a factor 2 of it
+  (`bvidfe.impact.mapping.ONSET_ENERGY_SCATTER`, the scatter of measured
+  threshold loads) adds a "Near the onset" note, with the damage area just
+  past the onset when the impact is below it (issue #232).
+- `bvidfe.impact.impact_onset_estimate` and `OnsetEstimate`: the onset
+  energy of an impact event and the damage area just past it.
+- Nonconformance report: a panel predicted undamaged at more than half the
+  onset energy is flagged as possibly delaminated, and Use-As-Is is then
+  proposed only with engineering substantiation (issue #232).
+- `validation/areas/falco_as4_8552_areas.json`: the 25 C-scan areas Falcó et
+  al. (2022, Fig. 5) print for five AS4/8552 laminates. Not a validation
+  dataset. With the areas in `validation/datasets/` it sizes the step of the
+  damage area at the onset; `tests/impact/test_onset_share_fit.py` repeats
+  the fit.
 - `validation/dents/falco_as4_8552_dents.json`: 40 measured dents on five
   AS4/8552 laminates (Falcó et al. 2022, Fig. 2(a)), the data the dent's
   second regime is fitted to. Not a validation dataset: the paper reports
@@ -177,6 +197,46 @@ All notable changes to BVID-FE are documented in this file.
 
 ### Results change
 
+The entries are in reverse order of the changes. Each gives the figures of
+that change; those below the first are on the damage areas of before it.
+
+- **The predicted damage area changes for every material but
+  T800S/3900-2B, and every residual strength of a predicted impact with
+  it** (issue #232, see *Fixed*). It steps to a finite size at the onset
+  energy instead of growing from zero, and past the onset it is
+  proportional to the impact energy: `olsson_alpha E / G_IIc`. Results from
+  a measured C-scan, and T800S/3900-2B, do not change.
+  - `olsson_alpha`: default 0.0855 -> 0.0765, AS4/3501-6 0.048 -> 0.0393. A
+    custom material that sets its own `olsson_alpha` now gets the step as
+    well: refit it, or set `olsson_onset_share=0` to keep its results.
+  - Near the onset strengths fall by up to a quarter or more; at high
+    energy they rise by a few percent. CAI knockdowns of 150 x 100 mm
+    IM7/8552 quasi-isotropic panels of 0.152 mm plies at 5 / 10 / 20 / 30 J:
+
+    | Laminate | Before | Now |
+    |---|---|---|
+    | 8-ply, 1.2 mm | 0.546 / 0.448 / 0.359 / 0.312 | 0.537 / 0.451 / 0.367 / 0.321 |
+    | 16-ply, 2.4 mm | 0.646 / 0.485 / 0.374 / 0.321 | 0.537 / 0.451 / 0.367 / 0.321 |
+    | 24-ply, 3.6 mm | 1.000 / 0.540 / 0.393 / 0.332 | 1.000 / 0.451 / 0.367 / 0.321 |
+    | 32-ply, 4.9 mm | 1.000 / 0.593 / 0.406 / 0.339 | 1.000 / 0.451 / 0.367 / 0.321 |
+
+  - **The panel, its support and the laminate thickness now decide only
+    whether an impact is past the onset**, not how large the damage is. So
+    the empirical CAI knockdown is the same on all of the panels above
+    once they are damaged.
+  - Measured sets, empirical and semi_analytical: `sun_hallett_im7_8552_cai`
+    11.9% -> 5.3%, `gonzalez_as4_8552_cai` 14.3% -> 13.3%,
+    `demuts_as4_3501_6_cai` 36.6% -> 33.2%, `poe_as4_3501_6_cai` 12.4% ->
+    11.4%, `portanova_as4_3501_6_cai` 5.3% -> 5.1%, `rhead_as4_8552_cai`
+    9.5% -> 9.6%, `portanova_as4_3501_6_tai` 4.0% -> 4.3%; the two gated
+    ones 1.5% -> 1.8% (NCAMP) and 8.8% -> 8.9% (Lovejoy & Scotti).
+  - fe3d moves by about 1 point or less on the measured sets, except on Sun
+    & Hallett's coupons, which it already predicted too weak: 14.5% ->
+    19.5% (issue #235).
+  - On IM7/8552 delamination growth governs `semi_analytical` in fewer
+    cases: the 8-ply quasi-isotropic panel above from 0.84 to 0.92 J
+    (1.2 to 1.7 J before).
+  - `synthetic_selfcheck` is regenerated.
 - **Every AS4/3501-6 result changes** (issue #231, see *Fixed*): the
   preset takes NASA's measured interlaminar toughness, `G_Ic` 0.26 -> 0.082
   and `G_IIc` 1.0 -> 0.555 N/mm, and an `olsson_alpha` of 0.048 (was the
@@ -390,6 +450,33 @@ All notable changes to BVID-FE are documented in this file.
 
 ### Fixed
 
+- **Just above the onset energy the predicted damage was far too small**
+  (issue #232), and strengths there up to 25% too high.
+  - The cause: the damage area grew from zero at the onset, where tests
+    show a jump. The first delamination grows unstably at the threshold
+    load, and the smallest measured areas are 800 to 1,200 mm^2 (Sun &
+    Hallett, IM7/8552; Poe et al., AS4/3501-6).
+  - The fix: `DPA = olsson_alpha (E - (1 - s) E_onset) / G_IIc` past the
+    onset, with `s` = `olsson_onset_share` = 1. Fitted to 79 areas of seven
+    sources on IM7/8552, AS4/8552 and AS4/3501-6 `s` is 1.8, but the misfit
+    is flat from 1 to 3 and 1 adds no constant. T800S/3900-2B
+    (interlayer-toughened) keeps `s` = 0: Hasebe et al.'s 326 areas grow from
+    zero.
+  - The two coupons nearest the onset: Sun & Hallett's at 6 J +25% -> 0%,
+    Poe et al.'s at 6.78 J +18% -> +2%.
+  - `olsson_alpha` is refitted by the same rules as before; `soutis_k_s`
+    (4.8), the TAI hole constants and the fe3d zone factors were re-checked
+    and are kept.
+  - Not fixed (issue #233): the area is over-predicted on AS4/8552 (by a
+    median 1.5 times on Falcó et al.'s C-scans, 1.4 before) and on wide
+    supports (4 to 8 times on a 305 mm opening), and does not level off
+    once the impactor perforates the laminate.
+- **An impact just below the predicted onset energy was reported as
+  undamaged without a word** (issue #232), although measured threshold
+  loads scatter by a factor of 2 in energy about the prediction. It now
+  carries a note, and the NCR does not clear the panel.
+- The `energy-sweep` and `tier-comparison` animations hold an energy just
+  past the onset, so they draw the step of the damage area as a step.
 - **The AS4/3501-6 preset's interlaminar toughness was 2-3 times NASA's
   measured values** (issue #231), generic numbers without a source.
   - Now `G_Ic` = 0.082 and `G_IIc` = 0.555 N/mm, the mixed-mode bending fit
@@ -405,9 +492,8 @@ All notable changes to BVID-FE are documented in this file.
     7.1-7.5 kN (13.4 kN before): still 1.4 times too high.
   - The TAI hole constants and the dent knee, both fitted on this card,
     were re-checked and are kept (they refit to 11.29 / 0.845 and 1.12).
-  - Not fixed: the area still starts from zero at the onset (issue #232)
-    and follows the energy alone (issue #233), and thick laminates with
-    visible damage are still about 37% too weak. T700/2510 and T800/epoxy
+  - Not fixed: the area follows the energy alone (issue #233), and thick
+    laminates with visible damage are still a third too weak. T700/2510 and T800/epoxy
     keep generic toughnesses.
 - `validation/plot_validation.py --fe3d` failed on Portanova's 48-ply
   tension coupons unless `BVIDFE_FE3D_MAX_DOF` was exported beforehand: it

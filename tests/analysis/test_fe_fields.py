@@ -45,6 +45,7 @@ from bvidfe.failure.larc05 import larc05_index_batch
 from bvidfe.failure.puck import puck_index_batch
 from bvidfe.failure.tsai_wu import tsai_wu_index_batch
 from bvidfe.solver.assembler import assemble_global_stiffness
+from tests._area import area_from_zero
 from tests.analysis._fe3d_fixtures import QI8, impact_cfg
 
 REPO = Path(__file__).resolve().parents[2]
@@ -74,13 +75,20 @@ def _small_cfg(loading: str, beta: float = 0.0) -> AnalysisConfig:
     )
 
 
+# The impact-driven cases keep the damage area of the pinned code (issue #232).
+_CAI, _TAI = (
+    impact_cfg(loading, energy_J, area_from_zero())
+    for loading, energy_J in (("compression", 10.0), ("tension", 20.0))
+)
 CONFIGS: dict[str, AnalysisConfig] = {
-    "cai": impact_cfg("compression", 10.0),
-    "tai": impact_cfg("tension", 20.0),
-    "cai_biaxial": replace(impact_cfg("compression", 10.0), transverse_stress_ratio=0.5),
-    "tai_biaxial": replace(impact_cfg("tension", 20.0), transverse_stress_ratio=-0.5),
+    "cai": _CAI,
+    "tai": _TAI,
+    "cai_biaxial": replace(_CAI, transverse_stress_ratio=0.5),
+    "tai_biaxial": replace(_TAI, transverse_stress_ratio=-0.5),
     # Delamination growth governs (see test_fe3d_knockdown_normalization).
-    "cai_growth": replace(impact_cfg("compression", 5.0), layup_deg=[30, -30, 90, 90, -30, 30]),
+    "cai_growth": replace(
+        impact_cfg("compression", 5.0, area_from_zero()), layup_deg=[30, -30, 90, 90, -30, 30]
+    ),
     "cai_2p5mm": _small_cfg("compression"),
     "tai_2p5mm": _small_cfg("tension"),
     "cai_2p5mm_biaxial": _small_cfg("compression", beta=-0.5),

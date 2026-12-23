@@ -43,6 +43,8 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import TYPE_CHECKING, Optional
 
+from bvidfe.impact.mapping import ONSET_ENERGY_SCATTER
+
 if TYPE_CHECKING:  # pragma: no cover
     from bvidfe.analysis.config import AnalysisConfig
 
@@ -162,7 +164,9 @@ def recommend_disposition(
         ``"lower_bound"`` a dent below the threshold is not taken as
         barely visible: the predicted depth is a floor, the damage may be
         visible, and Use-As-Is without substantiation is not recommended
-        on the strength of it.
+        on the strength of it. ``onset_energy_J`` when present: an impact
+        predicted to leave no damage at more than half of it is flagged, and
+        Use-As-Is without substantiation is not recommended either.
     dent_threshold_mm : float
         Detectability threshold: a dent at or above it is flagged visible.
 
@@ -188,7 +192,26 @@ def recommend_disposition(
         result_dict.get("dent_basis") == "lower_bound" and dent < dent_threshold_mm
     )
 
+    # An undamaged prediction just below the onset energy, inside the scatter
+    # of measured thresholds (issue #232), is not evidence of no damage.
+    snapshot = result_dict.get("config_snapshot", {})
+    impact_J = (snapshot.get("impact") or {}).get("energy_J")
+    onset_J = result_dict.get("onset_energy_J")
+    may_be_damaged = (
+        n_delam == 0
+        and impact_J is not None
+        and onset_J is not None
+        and onset_J / ONSET_ENERGY_SCATTER <= impact_J <= onset_J
+    )
+
     flags: list[str] = []
+    if may_be_damaged:
+        flags.append(
+            f"No damage predicted, but the {impact_J:g} J impact is within a factor "
+            f"{ONSET_ENERGY_SCATTER:g} of the predicted onset energy ({onset_J:.2f} J), the "
+            "scatter of measured delamination thresholds — the panel MAY BE DELAMINATED: "
+            "inspect it (NDI) before treating it as undamaged."
+        )
     if dent >= dent_threshold_mm:
         flags.append(
             f"Residual dent {_value_text(dent, 3, dent_threshold_mm)} mm ≥ detectability "
@@ -217,7 +240,6 @@ def recommend_disposition(
             f"{n_delam} delamination(s) modelled — assess sublaminate "
             "stability and growth under spectrum/limit load."
         )
-    snapshot = result_dict.get("config_snapshot", {})
     if snapshot.get("loading") == "tension":
         if snapshot.get("impact") is not None:
             sized = "the impact energy"
@@ -256,7 +278,11 @@ def recommend_disposition(
         path = "Repair"
         band = "fiber breakage present"
     elif (
-        kd >= KD_USE_AS_IS and dent < dent_threshold_mm and not dent_may_be_visible and n_delam == 0
+        kd >= KD_USE_AS_IS
+        and dent < dent_threshold_mm
+        and not dent_may_be_visible
+        and not may_be_damaged
+        and n_delam == 0
     ):
         path = "Use-As-Is (UAI)"
         band = f"knockdown {kd_txt} ≥ {uai}, no delamination, sub-threshold dent"
@@ -266,6 +292,7 @@ def recommend_disposition(
             damage = [f"{n_delam} delamination(s)"] if n_delam else []
             damage += ["a visible dent"] if dent >= dent_threshold_mm else []
             damage += ["a dent that may be visible"] if dent_may_be_visible else []
+            damage += ["an impact near the onset energy"] if may_be_damaged else []
             band = f"knockdown {kd_txt} ≥ {uai}, but with {' and '.join(damage)}"
         else:
             band = f"{substantiate} ≤ knockdown {kd_txt} < {uai}"
@@ -357,6 +384,7 @@ def build_ncr(
             "projected_damage_area_mm2": result_dict["dpa_mm2"],
             "dent_depth_mm": result_dict["damage"]["dent_depth_mm"],
             "dent_basis": result_dict.get("dent_basis"),
+            "onset_energy_J": result_dict.get("onset_energy_J"),
             "fiber_break_radius_mm": result_dict["damage"]["fiber_break_radius_mm"],
             "n_delaminations": len(result_dict["damage"]["delaminations"]),
             "pristine_transverse_stress_MPa": result_dict.get("pristine_transverse_stress_MPa"),

@@ -378,7 +378,7 @@ def fibre_damage_tai(
 
     The growth is fitted to Portanova's AS4/3501-6 coupons (NASA
     CR-198265, ``validation/datasets/portanova_as4_3501_6_tai.json``: MAE
-    4.0%, in-sample), and the smallest hole (``tai_notch_fraction`` = 0.05,
+    4.3%, in-sample), and the smallest hole (``tai_notch_fraction`` = 0.05,
     with ``wn_d0_mm`` = 1 mm) to Körbelin, Dreiner & Fiedler (2020),
     M21/T800S at 25 J (``korbelin_m21_t800s_tai.json``). The threshold
     depends on the material and is measured for AS4/3501-6 only.

@@ -76,11 +76,12 @@ CANONICAL_RUNS: list[tuple[str, list[str], dict[str, Any]]] = [
             # olsson_alpha 0.0865 and soutis_k_s 4.8: 0.505. Membrane
             # stiffening in the onset energy and the exact Hertz contact
             # energy (onset 14.3 -> 4.2 J; DPA 628 -> 1706 mm^2) with
-            # olsson_alpha 0.0855: 0.382.
-            "knockdown": 0.3818772887019627,
-            "residual_strength_MPa": 229.61772317826598,
+            # olsson_alpha 0.0855: 0.382. The area steps at the onset (issue
+            # #232, olsson_alpha 0.0765; DPA 1706 -> 1937 mm^2): 0.367.
+            "knockdown": 0.367006129610664,
+            "residual_strength_MPa": 220.67589345287797,
             "pristine_strength_MPa": 601.2866697539372,
-            "dpa_mm2": 1705.7309324242271,
+            "dpa_mm2": 1936.6946724481368,
             "tier_used": "empirical",
         },
     ),
@@ -125,11 +126,12 @@ CANONICAL_RUNS: list[tuple[str, list[str], dict[str, Any]]] = [
             # growth stress at interface 12 rises to 303.6 MPa, again a hair
             # under the Soutis bound: 0.505. With the 2D blister energy
             # release rate the growth stress rises above it and the Soutis
-            # bound governs: 0.505 (303.6 -> 303.9 MPa).
-            "knockdown": 0.505411959964827,
-            "residual_strength_MPa": 303.89747426106106,
+            # bound governs: 0.505 (303.6 -> 303.9 MPa). The area steps at
+            # the onset (issue #232; DPA 623 -> 968 mm^2): 0.451.
+            "knockdown": 0.45053526767651064,
+            "residual_strength_MPa": 270.90085070790775,
             "pristine_strength_MPa": 601.2866697539372,
-            "dpa_mm2": 623.454803186882,
+            "dpa_mm2": 968.3466239811015,
             "tier_used": "semi_analytical",
         },
     ),
@@ -168,10 +170,12 @@ CANONICAL_RUNS: list[tuple[str, list[str], dict[str, Any]]] = [
             # hole): 0.805. Then the hole grows with the impact severity
             # (issue #229): 15 J on 1.6 mm is E / h^1.5 = 7.4, far above the
             # tested 4.8, and the hole is cut to the footprint width: 0.163.
-            "knockdown": 0.1633494912900421,
-            "residual_strength_MPa": 182.88063683120106,
+            # olsson_alpha 0.0765 with the step at the onset (issue #232;
+            # DPA 1483 -> 1453 mm^2): 0.165.
+            "knockdown": 0.16508222652536908,
+            "residual_strength_MPa": 184.8205493512456,
             "pristine_strength_MPa": 1119.566613810138,
-            "dpa_mm2": 1483.099134369824,
+            "dpa_mm2": 1452.5316309955222,
             "tier_used": "empirical",
         },
     ),
