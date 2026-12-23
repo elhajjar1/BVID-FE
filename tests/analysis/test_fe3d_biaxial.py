@@ -24,6 +24,7 @@ from bvidfe.failure.laminate_strength import _ply_stresses_per_unit_direction, u
 from bvidfe.failure.larc05 import larc05_index
 from bvidfe.failure.lekhnitskii import biaxial_point_stress_factor
 from bvidfe.failure.tsai_wu import tsai_wu_index
+from tests._area import former_zone
 from tests._tai import small_hole
 
 
@@ -244,7 +245,8 @@ _PINNED_BETA0 = {
 def test_zero_ratio_solves_once_per_mesh(loading, solve_count):
     """beta = 0 runs the uniaxial code: one solve per mesh (damaged and
     undamaged), no transverse basis, no cache, and the uniaxial result."""
-    r = BvidAnalysis(_cfg(loading, 0.0)).run()
+    # The damage zone of the pinned code (issue #235).
+    r = BvidAnalysis(replace(_cfg(loading, 0.0), material=former_zone())).run()
     assert solve_count["n"] == 2
     assert r.biaxial_interaction_factor is None
     assert r.residual_transverse_stress_MPa is None
@@ -454,6 +456,28 @@ def test_basis_cache_keys_on_loading_and_damage(solve_count):
     assert solve_count["n"] == 4 + 4 + 2
 
 
+def test_basis_cache_tells_the_impact_from_a_scan_of_its_damage():
+    """The damage zone's stiffness follows the severity of the impact (issue
+    #235), so an impact and a C-scan with the same damage do not share a
+    damaged solve; the undamaged one they do."""
+    hit = _cfg("compression", impact=ImpactEvent(energy_J=3.0))
+    damage = BvidAnalysis(hit).run().damage
+    scan = replace(hit, impact=None, damage=damage)
+    lam = _lam(hit)
+
+    def solve(cfg, state):
+        return fe_tier._fe3d_cai_first_ply_failure_and_modulus(cfg, state, lam, math.inf)
+
+    uncached = [solve(hit, damage), solve(scan, damage)]
+    assert abs(uncached[0][0] / uncached[1][0] - 1.0) > 0.01
+    with fe_tier.fe3d_basis_cache(max_entries=8) as cache:
+        assert [solve(hit, damage), solve(scan, damage)] == uncached
+        assert len(cache) == 2
+        solve(hit, UNDAMAGED)
+        solve(scan, UNDAMAGED)
+        assert len(cache) == 3
+
+
 def test_basis_cache_tells_ellipses_of_one_count_apart():
     """States with the same number of delaminations, dent and core but
     different ellipses each get their own solve (issue #207: the key was
@@ -500,28 +524,29 @@ def test_basis_cache_tells_ellipses_of_one_count_apart():
 
 # fe3d knockdowns of the 8-ply QI IM7/8552 150 x 100 mm panel at 10 J,
 # 5 mm mesh (the design probe's panel), along the ratio. Recaptured for
-# #205 (uniaxial 0.2773 and 0.7628 before) and for #232 (0.2708 and 0.7611:
-# the damage area at 10 J falls from 992 to 968 mm^2).
+# #205 (uniaxial 0.2773 and 0.7628 before), for #232 (0.2708 and 0.7611:
+# the damage area at 10 J falls from 992 to 968 mm^2) and for #235 (0.2746
+# and 0.7630: the damage zone keeps 0.146 of its stiffness, not 0.13).
 _PINNED_5MM = {
     "compression": [
-        0.31435201178536887,
-        0.3065609966300202,
-        0.274631674862336,
-        0.26052495817769494,
-        0.17371323269649294,
+        0.33058327277425287,
+        0.3237497695475186,
+        0.29067667963366384,
+        0.27789808247822534,
+        0.1867545123554905,
     ],
     "tension": [
-        0.7689868681413033,
-        0.7624650793437981,
-        0.7630199357040658,
-        0.7801428590961745,
-        0.8320030532555132,
+        0.7705053572580688,
+        0.763934508871854,
+        0.7643753502024266,
+        0.78117431116257,
+        0.8327365505272069,
     ],
 }
 # The same panel at 2.5 mm, beta = -1 and +1.
 _PINNED_2_5MM = {
-    "compression": [0.33742048993396934, 0.20214853152208742],
-    "tension": [0.7676082328726459, 0.9205257509640317],
+    "compression": [0.35321737749657117, 0.2167558111309218],
+    "tension": [0.7691894635590932, 0.9213205980987444],
 }
 
 
@@ -544,13 +569,13 @@ def test_pinned_knockdowns_at_5mm(loading, solve_count):
 # grows to the footprint width (issue #229): 5 mm along the ratio, then
 # 2.5 mm at beta = -1 and +1.
 _PINNED_5MM_GROWN_HOLE = [
-    0.21287447500555726,
-    0.2401503299575772,
-    0.27742360037401365,
-    0.33527406069936794,
-    0.4368431023509304,
+    0.2133223005626447,
+    0.24065860709699705,
+    0.27799689758954577,
+    0.3358403816957985,
+    0.4374028133391828,
 ]
-_PINNED_2_5MM_GROWN_HOLE = [0.2141104230099449, 0.48346461311213784]
+_PINNED_2_5MM_GROWN_HOLE = [0.21455147868998184, 0.4841657092464889]
 
 
 @pytest.mark.slow

@@ -95,12 +95,12 @@ in-sample; the calibration did not use the strengths of the other CAI sets:
 
 | Dataset | Material | Coupons | Empirical MAE | Semi-analytical MAE |
 | --- | --- | --- | --- | --- |
-| NCAMP CAM-RP-2010-002 | AS4/8552 [45/0/-45/90]3s, about 30 J | 7 | 1.8% | 1.8% |
+| NCAMP CAM-RP-2010-002 | AS4/8552 [45/0/-45/90]3s, about 30 J | 7 | 2.0% | 2.0% |
 | Lovejoy & Scotti (NASA LaRC 2019) | IM7/8552 quasi-isotropic at 54 J and hard laminate at 68 J | 8 | 8.9% | 8.9% |
 | Hasebe et al. 2025 (not gated) | T800S/3900-2B, 8 layups, 3 hemispheres, a flat-ended impactor and a cone, 80 × 50 mm JIS K 7089 coupons, 2–21 J | 343 | 21.5% | 21.5% |
-| González 2010 thesis, Girona (not gated) | AS4/8552 quasi-isotropic (unclustered and clustered, 32 and 48 plies) and cross-ply, ASTM D7136/D7137, 19–58 J | 19 | 13.3% | 13.3% |
+| González 2010 thesis, Girona (not gated) | AS4/8552 quasi-isotropic (unclustered and clustered, 32 and 48 plies) and cross-ply, ASTM D7136/D7137, 19–58 J | 19 | 13.8% | 13.8% |
 | Sun & Hallett 2017/2018 (not gated) | IM7/8552 quasi-isotropic, plies blocked in pairs or not, 6–20 J | 12 | 5.3% (3.7% unblocked, 7.0% blocked) | 5.3% |
-| Rhead et al. 2011 (not gated) | AS4/8552, three 32-ply laminates at 8 J | 4 | 9.6% | 9.6% |
+| Rhead et al. 2011 (not gated) | AS4/8552, three 32-ply laminates at 8 J | 4 | 9.0% | 9.0% |
 | Poe et al. 1991, NASA (not gated) | AS4/3501-6 quasi-isotropic, 7 mm, 7–61 J | 7 | 11.4%, all too strong | 11.4% |
 | Demuts et al. 1992, US Air Force (not gated) | AS4/3501-6, 48 to 96 plies, 124–136 J (means of 5–8 coupons) | 3 | 33.2%, all too weak | 33.2% |
 | Portanova 1995, NASA (not gated) | AS4/3501-6 uniweave, 32 and 48 plies, 10–85 J (means of 2) | 4 | 5.1% | 5.1% |
@@ -108,15 +108,16 @@ in-sample; the calibration did not use the strengths of the other CAI sets:
 MAE is the mean absolute error between predicted and measured CAI strength.
 For NCAMP and Lovejoy & Scotti the predicted strength is the knockdown
 times the model's pristine strength, and the two errors partly cancel:
-against NCAMP's measured unnotched compression the knockdown MAE is 2.5%
+against NCAMP's measured unnotched compression the knockdown MAE is 4.8%
 and 13.7% (the hard laminate's pristine strength is 11.9% high, its
 knockdown 17.4% low).
-These errors are in-sample: the Soutis constant `soutis_k_s` = 4.8 and the
-default damage-area constant `olsson_alpha` = 0.0765 were fitted to these two
-datasets. Fitted on one dataset alone, `soutis_k_s` predicts the other with
-an MAE of 6.3–9.0%. The sets whose strengths nothing is fitted to give
-4–11% on quasi-isotropic coupons of ASTM size or larger, 5–7% on blocked
-plies, and 23–47% on cross-plies and on laminates thicker than 6 mm with
+These errors are in-sample: the default Soutis constant `soutis_k_s` = 4.8
+and damage-area constant `olsson_alpha` = 0.0765 were fitted to these two
+datasets, and AS4/8552's own (5.5 and 0.054) to NCAMP's strengths and to the
+areas and strengths of González's four unclustered coupons. The coupons whose
+strengths nothing is fitted to give
+4–11% on quasi-isotropic laminates of ASTM size or larger, 5–7% on blocked
+plies, and 21–47% on cross-plies and on laminates thicker than 6 mm with
 visible damage. On the Hasebe coupons the predicted damage area matches the C-scans,
 but the tiers beat a constant knockdown (30.3%) only by 7–9 points: the
 damage-area-based knockdown misses the strong effect of layup.

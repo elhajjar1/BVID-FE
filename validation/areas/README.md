@@ -8,7 +8,7 @@ residual strength per coupon, so they are not validation cases
 
 | File | Source | Used for |
 |---|---|---|
-| `falco_as4_8552_areas.json` | Falcó et al., Compos Struct 287 (2022) 115278, Fig. 5: 25 C-scan areas printed for five AS4/8552 laminates, 10 to 117 J | with the areas in `validation/datasets/`, the size of the step at the onset (`olsson_onset_share`) |
+| `falco_as4_8552_areas.json` | Falcó et al., Compos Struct 287 (2022) 115278, Fig. 5: 25 C-scan areas printed for five AS4/8552 laminates, 10 to 117 J | with the areas in `validation/datasets/`, the size of the step at the onset (`olsson_onset_share`); the 21 coupons that were not perforated, with González et al.'s unclustered ones, AS4/8552's `olsson_alpha`; the 30 J area of the NCAMP layup, `soutis_k_s` and one point of the fe3d damage-zone factor |
 
 Each file gives the material, ply thickness, support window, boundary and
 impactor once, then per laminate its layup, thickness and

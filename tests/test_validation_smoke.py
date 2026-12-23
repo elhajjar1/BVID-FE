@@ -339,7 +339,7 @@ def test_korbelin_tai_dataset_is_advisory_and_fits():
 # energy (J) and strength (MPa) of a coupon, from the table named.
 _OUT_OF_SAMPLE = {
     "sun_hallett_im7_8552_cai": (12, 5.3, (16.0, 185.0)),  # Fig. 2, the largest area
-    "rhead_as4_8552_cai": (4, 9.6, (8.0, 349.0)),  # Table 4, 45 outer
+    "rhead_as4_8552_cai": (4, 9.0, (8.0, 349.0)),  # Table 4, 45 outer
     "poe_as4_3501_6_cai": (7, 11.4, (6.78, 260.0)),  # Table I, D01A
     "demuts_as4_3501_6_cai": (3, 33.2, (123.82, 113.7)),  # Table I, 1,908 N/ply
     "portanova_as4_3501_6_cai": (4, 5.1, (20.87, 200.9)),  # Table A1, 29.136 ksi

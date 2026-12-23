@@ -15,9 +15,9 @@ First-ply failure: one linear static solve of the structured hex mesh
 (:mod:`bvidfe.analysis.fe_mesh`) at a reference end strain along x, scaled
 analytically to the load at which the failure index reaches 1. The damage
 zone (every ply under the union of the delamination footprints) is softened
-in-plane by the material's ``fe3d_zone_inplane_factor`` (default
-``fe_mesh.DAMAGE_ZONE_INPLANE_FACTOR``; the same factor in CAI, TAI and the
-biaxial solves), each element weighted by
+in-plane by ``fe_mesh.zone_inplane_factor`` (the material's
+``fe3d_zone_inplane_factor``, lower for a more severe impact; the same factor
+in CAI, TAI and the biaxial solves), each element weighted by
 the fraction of its area inside the zone, and its elements see the effective
 stress of strain equivalence. The softening acts on the ply compliance
 (``_damaged_stiffness``), so it is positive definite for any factors. In
@@ -85,6 +85,7 @@ from bvidfe.analysis.fe_mesh import (
     element_grid_shape,
     estimate_fe_mesh_size,
     fibre_damage_hole_elements,
+    zone_inplane_factor,
 )
 from bvidfe.core.laminate import Laminate
 from bvidfe.damage.state import DamageState
@@ -1025,8 +1026,9 @@ class Fe3dBasisCache:
     :func:`fe3d_basis_cache` the fe3d entry points look a mesh's basis up
     here before they build the mesh and solve. Entries are keyed by what
     the mesh, its elements and the boundary conditions are built from (the
-    panel, mesh parameters, laminate and damage state, the stiffness model
-    of the loading sense and the reference strain), and hold the mesh, its
+    panel, mesh parameters, laminate and damage state, the stiffness of the
+    damage zone, the stiffness model of the loading sense and the reference
+    strain), and hold the mesh, its
     elements and one or two displacement vectors; the oldest is dropped
     beyond ``max_entries``."""
 
@@ -1099,7 +1101,9 @@ def _fe3d_basis(
     key: tuple = ()
     if cache is not None:
         # Everything the mesh, the elements and the boundary conditions are
-        # built from (not the ratio, the tier or how the damage was given).
+        # built from (not the ratio or the tier). Of how the damage was given
+        # only the zone's stiffness matters, which follows the impact energy
+        # (issue #235).
         key = (
             repr(cfg.panel),
             repr(cfg.mesh),
@@ -1111,6 +1115,7 @@ def _fe3d_basis(
             # Not repr(damage), which gives the number of delaminations but
             # not the ellipses (issue #207).
             repr(astuple(damage)),
+            zone_inplane_factor(cfg) if damage.delaminations else None,
             tension,
             strain_sign,
             strain_cap,

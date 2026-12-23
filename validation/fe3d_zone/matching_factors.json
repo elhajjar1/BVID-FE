@@ -1,0 +1,43 @@
+{
+  "name": "fe3d_zone_matching_factors",
+  "description": "fe3d CAI strength over the measured one at two damage-zone factors, at the measured damage area, and the factor that would match it. Written by validation/fit_fe3d_zone.py; see validation/README.md (fe3d damage-zone factor).",
+  "factors": [
+    0.15,
+    0.25
+  ],
+  "coupons": [
+    {"dataset": "gonzalez_as4_8552_cai", "case": 0, "material": "AS4/8552", "layup": "QI32", "energy_J": 38.6, "thickness_mm": 5.8, "severity": 2.763, "area_mm2": 3045.0, "fe3d_over_measured": [0.8635, 1.1794], "matching_factor": 0.1908},
+    {"dataset": "gonzalez_as4_8552_cai", "case": 1, "material": "AS4/8552", "layup": "QI32", "energy_J": 38.6, "thickness_mm": 5.8, "severity": 2.763, "area_mm2": 2710.0, "fe3d_over_measured": [0.844, 1.1468], "matching_factor": 0.199},
+    {"dataset": "gonzalez_as4_8552_cai", "case": 2, "material": "AS4/8552", "layup": "QI32", "energy_J": 28.6, "thickness_mm": 5.8, "severity": 2.048, "area_mm2": 1989.9, "fe3d_over_measured": [0.9414, 1.2202], "matching_factor": 0.1689},
+    {"dataset": "gonzalez_as4_8552_cai", "case": 3, "material": "AS4/8552", "layup": "QI32", "energy_J": 19.3, "thickness_mm": 5.8, "severity": 1.382, "area_mm2": 1295.0, "fe3d_over_measured": [0.8283, 1.0355], "matching_factor": 0.2308},
+    {"dataset": "gonzalez_as4_8552_cai", "case": 4, "material": "AS4/8552", "layup": "QI32 clustered x2", "energy_J": 38.6, "thickness_mm": 5.8, "severity": 2.763, "area_mm2": 4429.9, "fe3d_over_measured": [0.8561, 1.2001], "matching_factor": 0.1897},
+    {"dataset": "gonzalez_as4_8552_cai", "case": 5, "material": "AS4/8552", "layup": "QI32 clustered x2", "energy_J": 38.6, "thickness_mm": 5.8, "severity": 2.763, "area_mm2": 4114.8, "fe3d_over_measured": [0.8605, 1.2051], "matching_factor": 0.1884},
+    {"dataset": "gonzalez_as4_8552_cai", "case": 6, "material": "AS4/8552", "layup": "QI32 clustered x2", "energy_J": 28.6, "thickness_mm": 5.8, "severity": 2.048, "area_mm2": 3299.9, "fe3d_over_measured": [0.8745, 1.1789], "matching_factor": 0.1887},
+    {"dataset": "gonzalez_as4_8552_cai", "case": 7, "material": "AS4/8552", "layup": "QI32 clustered x2", "energy_J": 19.3, "thickness_mm": 5.8, "severity": 1.382, "area_mm2": 2185.0, "fe3d_over_measured": [0.7648, 0.9869], "matching_factor": 0.2567},
+    {"dataset": "gonzalez_as4_8552_cai", "case": 8, "material": "AS4/8552", "layup": "QI32 clustered x4", "energy_J": 38.6, "thickness_mm": 5.8, "severity": 2.763, "area_mm2": 6270.0, "fe3d_over_measured": [0.875, 1.1376], "matching_factor": 0.1945},
+    {"dataset": "gonzalez_as4_8552_cai", "case": 9, "material": "AS4/8552", "layup": "QI32 clustered x4", "energy_J": 38.6, "thickness_mm": 5.8, "severity": 2.763, "area_mm2": 5930.0, "fe3d_over_measured": [0.9062, 1.1808], "matching_factor": 0.1814},
+    {"dataset": "gonzalez_as4_8552_cai", "case": 10, "material": "AS4/8552", "layup": "QI32 clustered x4", "energy_J": 28.6, "thickness_mm": 5.8, "severity": 2.048, "area_mm2": 5685.9, "fe3d_over_measured": [0.8469, 1.1308], "matching_factor": 0.2012},
+    {"dataset": "gonzalez_as4_8552_cai", "case": 11, "material": "AS4/8552", "layup": "QI32 clustered x4", "energy_J": 19.3, "thickness_mm": 5.8, "severity": 1.382, "area_mm2": 3994.3, "fe3d_over_measured": [0.7608, 1.0836], "matching_factor": 0.2226},
+    {"dataset": "ncamp_as4_8552_cai", "case": 0, "material": "AS4/8552", "layup": "QI 25/50/25", "energy_J": 29.927, "thickness_mm": 4.47, "severity": 3.166, "area_mm2": 2006.3, "fe3d_over_measured": [0.9397, 1.2171], "matching_factor": 0.1696},
+    {"dataset": "sun_hallett_im7_8552_cai", "case": 0, "material": "IM7/8552", "layup": "Ps QI, plies blocked x2", "energy_J": 6.0, "thickness_mm": 4.0, "severity": 0.75, "area_mm2": 814.1, "fe3d_over_measured": [0.7992, 0.9681], "matching_factor": 0.2725},
+    {"dataset": "sun_hallett_im7_8552_cai", "case": 1, "material": "IM7/8552", "layup": "Ps QI, plies blocked x2", "energy_J": 8.0, "thickness_mm": 4.0, "severity": 1.0, "area_mm2": 904.1, "fe3d_over_measured": [0.8703, 1.0456], "matching_factor": 0.2208},
+    {"dataset": "sun_hallett_im7_8552_cai", "case": 2, "material": "IM7/8552", "layup": "Ps QI, plies blocked x2", "energy_J": 10.0, "thickness_mm": 4.0, "severity": 1.25, "area_mm2": 1242.0, "fe3d_over_measured": [0.8122, 1.0134], "matching_factor": 0.2424},
+    {"dataset": "sun_hallett_im7_8552_cai", "case": 3, "material": "IM7/8552", "layup": "Ps QI, plies blocked x2", "energy_J": 12.0, "thickness_mm": 4.0, "severity": 1.5, "area_mm2": 1350.0, "fe3d_over_measured": [0.8411, 1.0554], "matching_factor": 0.2214},
+    {"dataset": "sun_hallett_im7_8552_cai", "case": 4, "material": "IM7/8552", "layup": "Ps QI, plies blocked x2", "energy_J": 14.0, "thickness_mm": 4.0, "severity": 1.75, "area_mm2": 1345.0, "fe3d_over_measured": [0.9186, 1.1523], "matching_factor": 0.1816},
+    {"dataset": "sun_hallett_im7_8552_cai", "case": 5, "material": "IM7/8552", "layup": "Ps QI, plies blocked x2", "energy_J": 16.0, "thickness_mm": 4.0, "severity": 2.0, "area_mm2": 2760.0, "fe3d_over_measured": [0.9791, 1.2974], "matching_factor": 0.1559},
+    {"dataset": "sun_hallett_im7_8552_cai", "case": 6, "material": "IM7/8552", "layup": "Ss QI", "energy_J": 10.0, "thickness_mm": 4.0, "severity": 1.25, "area_mm2": 1186.9, "fe3d_over_measured": [0.7333, 0.9207], "matching_factor": 0.3009},
+    {"dataset": "sun_hallett_im7_8552_cai", "case": 7, "material": "IM7/8552", "layup": "Ss QI", "energy_J": 12.0, "thickness_mm": 4.0, "severity": 1.5, "area_mm2": 1532.9, "fe3d_over_measured": [0.7138, 0.9253], "matching_factor": 0.2913},
+    {"dataset": "sun_hallett_im7_8552_cai", "case": 8, "material": "IM7/8552", "layup": "Ss QI", "energy_J": 14.0, "thickness_mm": 4.0, "severity": 1.75, "area_mm2": 1673.0, "fe3d_over_measured": [0.7368, 0.9602], "matching_factor": 0.2704},
+    {"dataset": "sun_hallett_im7_8552_cai", "case": 9, "material": "IM7/8552", "layup": "Ss QI", "energy_J": 16.0, "thickness_mm": 4.0, "severity": 2.0, "area_mm2": 1709.1, "fe3d_over_measured": [0.7551, 0.9814], "matching_factor": 0.2593},
+    {"dataset": "sun_hallett_im7_8552_cai", "case": 10, "material": "IM7/8552", "layup": "Ss QI", "energy_J": 18.0, "thickness_mm": 4.0, "severity": 2.25, "area_mm2": 2054.0, "fe3d_over_measured": [0.7598, 1.0052], "matching_factor": 0.2476},
+    {"dataset": "sun_hallett_im7_8552_cai", "case": 11, "material": "IM7/8552", "layup": "Ss QI", "energy_J": 20.0, "thickness_mm": 4.0, "severity": 2.5, "area_mm2": 2152.9, "fe3d_over_measured": [0.7855, 1.0507], "matching_factor": 0.2292},
+    {"dataset": "lovejoy_scotti_im7_8552_cai", "case": 0, "material": "IM7/8552", "layup": "QI 25/50/25", "energy_J": 54.233, "thickness_mm": 6.071, "severity": 3.626, "area_mm2": 5191.0, "fe3d_over_measured": [1.0957, 1.4918], "matching_factor": 0.1289},
+    {"dataset": "lovejoy_scotti_im7_8552_cai", "case": 1, "material": "IM7/8552", "layup": "QI 25/50/25", "energy_J": 54.233, "thickness_mm": 6.093, "severity": 3.606, "area_mm2": 5326.4, "fe3d_over_measured": [1.1204, 1.4844], "matching_factor": 0.122},
+    {"dataset": "lovejoy_scotti_im7_8552_cai", "case": 4, "material": "IM7/8552", "layup": "hard 50/40/10", "energy_J": 67.791, "thickness_mm": 7.62, "severity": 3.223, "area_mm2": 6279.3, "fe3d_over_measured": [0.9944, 1.3816], "matching_factor": 0.1513},
+    {"dataset": "lovejoy_scotti_im7_8552_cai", "case": 5, "material": "IM7/8552", "layup": "hard 50/40/10", "energy_J": 67.791, "thickness_mm": 7.61, "severity": 3.229, "area_mm2": 6953.8, "fe3d_over_measured": [0.9738, 1.2981], "matching_factor": 0.1572},
+    {"dataset": "portanova_as4_3501_6_cai", "case": 0, "material": "AS4/3501-6", "layup": "QI 48 plies", "energy_J": 20.87, "thickness_mm": 6.782, "severity": 1.182, "area_mm2": 1758.0, "fe3d_over_measured": [0.7621, 0.9961], "matching_factor": 0.2519},
+    {"dataset": "portanova_as4_3501_6_cai", "case": 1, "material": "AS4/3501-6", "layup": "QI 48 plies", "energy_J": 85.23, "thickness_mm": 6.782, "severity": 4.825, "area_mm2": 3804.0, "fe3d_over_measured": [0.8005, 1.212], "matching_factor": 0.1973},
+    {"dataset": "portanova_as4_3501_6_cai", "case": 2, "material": "AS4/3501-6", "layup": "QI 32 plies", "energy_J": 9.88, "thickness_mm": 4.573, "severity": 1.01, "area_mm2": 755.7, "fe3d_over_measured": [0.7391, 0.922], "matching_factor": 0.3016},
+    {"dataset": "portanova_as4_3501_6_cai", "case": 3, "material": "AS4/3501-6", "layup": "QI 32 plies", "energy_J": 41.03, "thickness_mm": 4.573, "severity": 4.196, "area_mm2": 2373.0, "fe3d_over_measured": [1.0108, 1.3404], "matching_factor": 0.1471}
+  ]
+}

@@ -208,9 +208,9 @@ for `damage`, and raises `ValueError` for an unknown or missing key.
 
 | tier | Runtime | Validation status | Good for |
 |---|---|---|---|
-| `empirical` | Tens of milliseconds | CAI calibrated (`soutis_k_s` and the default `olsson_alpha`) on two measured datasets: MAE 1.8% (NCAMP AS4/8552) and 8.9% (Lovejoy & Scotti IM7/8552); 4–11% on quasi-isotropic coupons of ASTM size or larger whose strengths nothing is fitted to, and 22% on Hasebe et al.'s T800S/3900-2B coupons (not gated; a constant knockdown scores 30%). **TAI**: the hole for the broken fibres grows with the impact energy (`tai_hole_slope_mm`, `tai_energy_threshold`), fitted to NASA's AS4/3501-6 coupons (4.3% in-sample, 4.9% on a thickness left out); 69% too strong on an independent T300/914 cross-ply series; for the presets without tension data the threshold is the AS4/3501-6 value, an assumption on the cautious side. | Energy sweeps, quick screening. Soutis scales with DPA. |
-| `semi_analytical` | About 0.5–3 s (a nonlinear post-buckling solve per candidate interface) | Same datasets: MAE 1.8% and 8.9% (21.5% on Hasebe et al.'s coupons; the Soutis bound governs every coupon of the three). Identical to `empirical` for TAI. | Checking whether delamination growth governs before the Soutis bound; never less conservative than `empirical` for CAI. |
-| `fe3d` | Seconds to a minute (two FE solves; about 4 s for the 8-ply 150×100 mm panel at the default 5 mm mesh, about 20 s at 2.5 mm, longer for thick laminates) | **Qualitative** — the damage-zone stiffness is a material constant, `fe3d_zone_inplane_factor`, fitted in-sample to measured CAI coupons: ×0.13 for IM7/8552 (Lovejoy & Scotti quasi-isotropic and hard, within 5%) and ×0.21 for AS4/8552 (one NCAMP coupon; out of sample 6.0% MAE on the Girona AS4/8552 coupons with their C-scan areas); the other presets take ×0.13, uncalibrated, since no single factor fits both datasets. On the other sets it is not fitted to it is too weak in compression, by 18–21% on average, and ×0.13 does not carry over to a second IM7/8552 laboratory (issue #235). Not run on the measured datasets in CI. **TAI:** the damage zone keeps its fibres in tension (delaminations cut none), and the broken fibres are the closed-form equivalent hole, applied as a notch at the impact site (not meshed): 0.868 against 0.889 on Körbelin et al.'s M21/T800S coupons (MAE 3.6%) and 7.7% on NASA's AS4/3501-6 ones, all on the weak side (both in-sample for the hole), falling with energy 6–11% below the closed-form TAI (0.965 and nearly flat in energy without the hole; 0.335, 62% low, when the zone was softened in every direction) | Stress-field context, damage-through-thickness (CAI). Knockdown falls with damage area but has no notch-size effect. For damage areas below about 1,000 mm² use `MeshParams(in_plane_size_mm=2.5)` or finer: at 5 mm such a zone is under-resolved (knockdown up to about 25% high); at about 1,500 mm² 5 mm is within about 8% of 2 mm. |
+| `empirical` | Tens of milliseconds | CAI calibrated (`soutis_k_s` and the default `olsson_alpha`) on two measured datasets: MAE 2.0% (NCAMP AS4/8552) and 8.9% (Lovejoy & Scotti IM7/8552); 4–11% on quasi-isotropic coupons of ASTM size or larger whose strengths nothing is fitted to, and 22% on Hasebe et al.'s T800S/3900-2B coupons (not gated; a constant knockdown scores 30%). **TAI**: the hole for the broken fibres grows with the impact energy (`tai_hole_slope_mm`, `tai_energy_threshold`), fitted to NASA's AS4/3501-6 coupons (4.3% in-sample, 4.9% on a thickness left out); 69% too strong on an independent T300/914 cross-ply series; for the presets without tension data the threshold is the AS4/3501-6 value, an assumption on the cautious side. | Energy sweeps, quick screening. Soutis scales with DPA. |
+| `semi_analytical` | About 0.5–3 s (a nonlinear post-buckling solve per candidate interface) | Same datasets: MAE 2.0% and 8.9% (21.5% on Hasebe et al.'s coupons; the Soutis bound governs every coupon of the three). Identical to `empirical` for TAI. | Checking whether delamination growth governs before the Soutis bound; never less conservative than `empirical` for CAI. |
+| `fe3d` | Seconds to a minute (two FE solves; about 4 s for the 8-ply 150×100 mm panel at the default 5 mm mesh, about 20 s at 2.5 mm, longer for thick laminates) | **Qualitative** — the damage-zone stiffness is × `fe3d_zone_inplane_factor · (S / 2.5)^−fe3d_zone_severity_exponent` = 0.19 `(S / 2.5)^−0.4`, `S = E / h^1.5` in J/mm^1.5 held within 0.75 to 4.8 (0.19 for a damage state without an impact energy): one rule for every preset, fitted to 33 measured CAI coupons of three materials from five sources (issue #235). At the measured damage areas it is 7.5% off on average on a source left out of the fit; from the impact energy 2.4% (NCAMP) to 15.5% (Lovejoy & Scotti, all too strong) per CAI dataset, 9.7% on average. The run's notes give the factor used. Not run on the measured datasets in CI. **TAI:** the damage zone keeps its fibres in tension (delaminations cut none), and the broken fibres are the closed-form equivalent hole, applied as a notch at the impact site (not meshed): 0.871 against 0.889 on Körbelin et al.'s M21/T800S coupons (MAE 3.6%) and 7.1% on NASA's AS4/3501-6 ones, nearly all on the weak side (both in-sample for the hole), falling with energy 6–11% below the closed-form TAI (0.965 and nearly flat in energy without the hole; 0.335, 62% low, when the zone was softened in every direction) | Stress-field context, damage-through-thickness (CAI). Knockdown falls with damage area but has no notch-size effect. For damage areas below about 1,000 mm² use `MeshParams(in_plane_size_mm=2.5)` or finer: at 5 mm such a zone is under-resolved (knockdown up to about 25% high); at about 1,500 mm² 5 mm is within about 8% of 2 mm. |
 
 ## Knockdown semantics
 
@@ -228,8 +228,9 @@ three tiers** — only the residual-strength numerator differs:
   first-ply failure for TAI, each divided by the same quantity on the
   undamaged panel (capped at 1) and applied to the pristine reference.
   First-ply failure runs on a mesh whose damage zone (the delamination
-  footprints, every ply) is softened in-plane by the material's
-  `fe3d_zone_inplane_factor` (×0.13 by default) with strain-equivalent
+  footprints, every ply) is softened in-plane by a factor that falls with
+  the severity of the impact (×0.31 to ×0.15, ×0.19 without an impact
+  energy; `fe_mesh.zone_inplane_factor`) with strain-equivalent
   strengths, an element partly inside the zone softened by its area
   fraction; in tension only its matrix-dominated moduli and strengths
   are, its fibres staying intact. The failure index is averaged over a 2.5 mm disk in each layer,
@@ -717,9 +718,13 @@ default to `Yt`, `Yc`, `S12`), `nu23` (transverse Poisson ratio of the fe3d
 off by default). The defaults of `soutis_k_s` and `olsson_alpha` are
 calibrated against measured CAI data on the 8552-matrix presets (AS4/8552
 and IM7/8552), and `olsson_alpha` for T800S/3900-2B (0.0605, with
-`olsson_onset_share` = 0) and AS4/3501-6 (0.0393) against measured damage
-areas of those materials. Set `olsson_alpha` and `olsson_onset_share`
-together; treat the others as defaults.
+`olsson_onset_share` = 0), AS4/8552 (0.054) and AS4/3501-6 (0.0393) against
+measured damage areas of those materials. AS4/8552 also has its own
+`soutis_k_s` (5.5), fitted at measured areas. Set `olsson_alpha` and
+`olsson_onset_share` together, and refit `soutis_k_s` when the area changes;
+treat the others as defaults. fe3d's damage-zone factor has two,
+`fe3d_zone_inplane_factor` (0.19) and `fe3d_zone_severity_exponent` (0.4; 0
+for one factor at every impact), fitted to coupons of three materials.
 
 ## Logging
 

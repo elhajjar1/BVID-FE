@@ -76,6 +76,15 @@ def _tests(source):
             )
 
 
+# The scans that show a hole at the centre (caveats of the data file).
+FALCO_PERFORATED = {("181", 30), ("181T", 40), ("252", 60), ("351", 90)}
+
+
+def _falco_coupons():
+    d = json.loads((VALIDATION / "areas/falco_as4_8552_areas.json").read_text())
+    return [(lam["laminate"], E) for lam in d["laminates"] for E, _ in lam["area_mm2_by_energy_J"]]
+
+
 def _areas(sources):
     """Columns: E, E_onset, area per joule at alpha = 1, cap, measured, weight."""
     rows = []
@@ -126,6 +135,36 @@ def test_untoughened_epoxies_take_all_of_the_onset_energy(untoughened):
     # Each material on its own is better off with the step than without.
     for a in untoughened.values():
         assert _misfit(a, 1.0) < _misfit(a, 0.0)
+
+
+def test_as4_8552_alpha_gives_its_measured_areas():
+    """Issue #233: the median predicted / measured area of the two AS4/8552
+    sources, without the clustered plies of Gonzalez et al. and the
+    perforated coupons of Falco et al., is 1 at the card's olsson_alpha
+    (1.4 at the default)."""
+
+    def ratio(a, alpha):
+        E, _, per_J, cap, measured, _ = a.T
+        return np.minimum(alpha * per_J * E, cap) / measured
+
+    gonzalez = _areas(["gonzalez_as4_8552_cai"])[:4]  # QI32; then the clustered ones
+    clustered = _areas(["gonzalez_as4_8552_cai"])[4:]
+    falco = np.array(
+        [
+            r
+            for r, (*_, thickness, E) in zip(_areas(["falco"]), _falco_coupons())
+            if (thickness, E) not in FALCO_PERFORATED
+        ]
+    )
+    assert (len(gonzalez), len(clustered), len(falco)) == (4, 8, 21)
+    alpha = MATERIAL_LIBRARY["AS4/8552"].olsson_alpha
+    both = np.concatenate([gonzalez, falco])
+    assert np.median(ratio(both, alpha)) == pytest.approx(1.0, abs=0.02)
+    assert np.median(ratio(gonzalez, alpha)) == pytest.approx(0.99, abs=0.02)
+    assert np.median(ratio(falco, alpha)) == pytest.approx(1.05, abs=0.02)
+    assert np.median(ratio(both, 0.0765)) == pytest.approx(1.41, abs=0.02)
+    # Blocked plies delaminate more than the law says.
+    assert np.median(ratio(clustered, alpha)) < 0.7
 
 
 def test_interlayer_toughened_t800s_starts_from_zero():

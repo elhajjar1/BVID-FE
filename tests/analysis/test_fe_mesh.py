@@ -71,9 +71,10 @@ def test_mesh_delamination_only_softens_damage_zone_in_plane():
     delaminated interface, in-plane reduced to the damage-zone value in the
     footprint (area-weighted where an element straddles its edge, see
     test_fe3d_inplane_damage.py), 1.0 elsewhere."""
-    from bvidfe.analysis.fe_mesh import DAMAGE_OOP_FACTOR, DAMAGE_ZONE_INPLANE_FACTOR
+    from bvidfe.analysis.fe_mesh import DAMAGE_OOP_FACTOR, zone_inplane_factor
 
     cfg = _simple_config()
+    zone_factor = zone_inplane_factor(cfg)
     ds = DamageState(
         [DelaminationEllipse(1, (10, 5), 8, 4, 0)],
         dent_depth_mm=0.3,
@@ -85,8 +86,8 @@ def test_mesh_delamination_only_softens_damage_zone_in_plane():
     assert np.allclose(mesh.damage_factors[damaged], DAMAGE_OOP_FACTOR)
     softened = mesh.in_plane_damage_factors < 1.0
     assert softened[damaged].all(), "delaminated elements lie in the damage zone"
-    assert np.all(mesh.in_plane_damage_factors >= DAMAGE_ZONE_INPLANE_FACTOR - 1e-12)
-    assert np.isclose(mesh.in_plane_damage_factors, DAMAGE_ZONE_INPLANE_FACTOR).any()
+    assert np.all(mesh.in_plane_damage_factors >= zone_factor - 1e-12)
+    assert np.isclose(mesh.in_plane_damage_factors, zone_factor).any()
     assert not softened.all(), "elements outside the footprint keep full in-plane stiffness"
     # Delaminations and matrix cracks cut no fibres: under tension the zone
     # keeps its fibre-direction stiffness.
@@ -94,8 +95,8 @@ def test_mesh_delamination_only_softens_damage_zone_in_plane():
 
 
 def test_mesh_damage_zone_takes_the_material_factor():
-    """The damage zone's in-plane factor is the material's
-    fe3d_zone_inplane_factor (a preset by name or a custom card);
+    """Without an impact energy the damage zone's in-plane factor is the
+    material's fe3d_zone_inplane_factor (a preset by name or a custom card);
     apply_damage defaults to DAMAGE_ZONE_INPLANE_FACTOR."""
     import dataclasses
 
@@ -110,8 +111,8 @@ def test_mesh_damage_zone_takes_the_material_factor():
     custom = dataclasses.replace(
         MATERIAL_LIBRARY["IM7/8552"], name="t", fe3d_zone_inplane_factor=0.4
     )
-    for material, f in (("IM7/8552", 0.13), ("AS4/8552", 0.21), (custom, 0.4)):
-        cfg = dataclasses.replace(_simple_config(), material=material)
+    for material, f in (("IM7/8552", 0.19), ("AS4/8552", 0.19), (custom, 0.4)):
+        cfg = dataclasses.replace(_simple_config(), material=material, impact=None, damage=ds)
         factors = build_fe_mesh(cfg, ds).in_plane_damage_factors
         assert factors.min() == pytest.approx(f)
         assert np.all((factors >= f - 1e-12) & (factors <= 1.0))

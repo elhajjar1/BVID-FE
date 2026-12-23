@@ -46,6 +46,7 @@ from bvidfe.core.laminate import Laminate
 from bvidfe.core.material import MATERIAL_LIBRARY
 from bvidfe.damage.state import DamageState, DelaminationEllipse
 from bvidfe.impact.mapping import ImpactEvent
+from tests._area import former_zone
 from tests._tai import small_hole
 from tests.analysis._fe3d_fixtures import QI8, impact_cfg
 
@@ -90,12 +91,12 @@ def test_damage_zone_softens_in_plane_stiffness_through_the_thickness():
 
 
 def test_damage_zone_factor_is_the_soft_inclusion_value():
-    """The default, fitted to the Lovejoy & Scotti IM7/8552 quasi-isotropic
-    and hard CAI coupons (see the comment in fe_mesh.py); AS4/8552 has its
-    own, fitted to the NCAMP coupon."""
-    assert DAMAGE_ZONE_INPLANE_FACTOR == pytest.approx(0.13)
-    assert MATERIAL_LIBRARY["IM7/8552"].fe3d_zone_inplane_factor == DAMAGE_ZONE_INPLANE_FACTOR
-    assert MATERIAL_LIBRARY["AS4/8552"].fe3d_zone_inplane_factor == 0.21
+    """One value for every preset, at the reference severity, fitted to 33
+    CAI coupons (tests/analysis/test_fe3d_zone_severity.py)."""
+    assert DAMAGE_ZONE_INPLANE_FACTOR == pytest.approx(0.19)
+    for material in MATERIAL_LIBRARY.values():
+        assert material.fe3d_zone_inplane_factor == DAMAGE_ZONE_INPLANE_FACTOR
+        assert material.fe3d_zone_severity_exponent == 0.4
 
 
 @pytest.mark.parametrize(
@@ -234,7 +235,8 @@ def test_damage_zone_softens_the_ply_compliance():
         np.testing.assert_array_equal(tension[e]._C_global, compression[e]._C_global)
 
 
-# Compression on a small panel with one delamination, pinned. The last change
+# Compression on a small panel with one delamination, pinned at the zone factor
+# 0.13 (the default until issue #235). The last change
 # was issue #205: the zone's compliance is damaged instead of its stiffness
 # terms, and the zone factor is refitted 0.15 -> 0.13 (multiplier 0.09968,
 # FPF 277.4 MPa, knockdown 0.3323 before). _TAI_KNOCKDOWN_BEFORE is from
@@ -249,7 +251,7 @@ _TAI_KNOCKDOWN_BEFORE = 0.3157040508823482
 
 def test_compression_result_of_a_small_panel_is_pinned():
     damage = DamageState([_SMALL_ELLIPSE], dent_depth_mm=0.3)
-    cfg = _small_cfg("compression", damage)
+    cfg = _small_cfg("compression", damage, former_zone())
     lam = Laminate(MATERIAL_LIBRARY["IM7/8552"], [0, 90, 0, 90], 0.2)
     mesh, elements, _ = ft._fe3d_preflight(cfg, damage, lam)
     u_ref = ft._reference_displacement(cfg, mesh, elements, -1, 0.05)
