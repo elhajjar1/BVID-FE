@@ -60,7 +60,9 @@ def test_datasets_and_their_errors_are_the_validation_run_s(av, tl):
     # The rounded MAEs of validation/README.md.
     maes = {d.name: round(d.mae, 1) for d in tl.datasets}
     assert maes["ncamp_as4_8552_cai"] == 1.5 and maes["hasebe_t800s_3900_2b_cai"] == 21.5
-    assert maes["portanova_as4_3501_6_tai"] == 4.1  # 92.4 before issue #229
+    # 92.4 before issue #229; 4.1 until the card took NASA's toughness (#231).
+    assert maes["portanova_as4_3501_6_tai"] == 4.0
+    assert maes["poe_as4_3501_6_cai"] == 12.4  # 27.9 before issue #231
     assert tl.n_coupons == 424
 
 

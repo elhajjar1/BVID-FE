@@ -177,6 +177,24 @@ All notable changes to BVID-FE are documented in this file.
 
 ### Results change
 
+- **Every AS4/3501-6 result changes** (issue #231, see *Fixed*): the
+  preset takes NASA's measured interlaminar toughness, `G_Ic` 0.26 -> 0.082
+  and `G_IIc` 1.0 -> 0.555 N/mm, and an `olsson_alpha` of 0.048 (was the
+  default 0.0855) fitted with it to measured damage areas. The other
+  presets are untouched.
+  - Damage starts at a lower energy and load: the onset energy falls by
+    about 40% and the threshold load by a quarter (7.0 mm quasi-isotropic
+    plate on a clamped 127 mm opening: 6.9 -> 4.0 J and 13.4 -> 10.0 kN).
+  - The damage area per joule above the onset is the same, so areas grow
+    by the earlier onset: 1450 -> 1644 mm^2 at 21 J on 6.8 mm, 0 -> 258
+    mm^2 at 6.8 J on 7.0 mm.
+  - CAI and TAI follow the area and footprint. On the measured sets:
+    `poe_as4_3501_6_cai` 27.9% -> 12.4%, `portanova_as4_3501_6_cai` 3.6%
+    -> 5.3%, `demuts_as4_3501_6_cai` 35.1% -> 36.6%,
+    `portanova_as4_3501_6_tai` 4.1% -> 4.0%.
+  - `semi_analytical` and `fe3d` also use the toughness in their
+    delamination-growth stress, which falls for this material; on the
+    measured sets the Soutis bound still governs every coupon.
 - **Predicted dents rise for AS4/8552 and AS4/3501-6 past their
   fibre-failure knee** (issue #237, see *Fixed*): past an impact severity
   `E / h^1.5` of 2.0 and 1.0 J/mm^1.5. No strength changes: no tier uses a
@@ -188,12 +206,12 @@ All notable changes to BVID-FE are documented in this file.
   |---|---|---|---|---|
   | AS4/8552, before | 0.12 | 0.21 | 0.28 | 0.36 |
   | AS4/8552, now | 0.12 | 0.22 | 0.69 | 2.21 (the `h / 2` cap) |
-  | AS4/3501-6, before | 0.10 | 0.20 | 0.27 | 0.36 |
-  | AS4/3501-6, now | 0.11 | 0.56 | 1.62 | 2.21 (the cap) |
+  | AS4/3501-6, before | 0.13 | 0.22 | 0.29 | 0.37 |
+  | AS4/3501-6, now | 0.13 | 0.58 | 1.63 | 2.21 (the cap) |
   | IM7/8552 | 0.12 | 0.21 | 0.28 | 0.36, now a lower bound |
 
-  The sweeps' tables gain a `dent_basis` column, and a run past the knee
-  one note.
+  (AS4/3501-6 on its card as changed above, issue #231.) The sweeps'
+  tables gain a `dent_basis` column, and a run past the knee one note.
 - **TAI results fall wherever the impact breaks fibres, in every tier**
   (issue #229, see *Fixed*). CAI does not change. Knockdowns at 5 / 10 /
   20 / 30 J, 150 x 100 mm IM7/8552 panels of 0.152 mm plies:
@@ -372,6 +390,29 @@ All notable changes to BVID-FE are documented in this file.
 
 ### Fixed
 
+- **The AS4/3501-6 preset's interlaminar toughness was 2-3 times NASA's
+  measured values** (issue #231), generic numbers without a source.
+  - Now `G_Ic` = 0.082 and `G_IIc` = 0.555 N/mm, the mixed-mode bending fit
+    of Reeder et al. (AIAA 2002-1746, Fig. 2), checked on the page.
+  - `olsson_alpha` is refitted with it to the 22 measured damage areas on
+    this material (Poe et al., Portanova, Demuts et al.): 0.048, median
+    predicted / measured 1.00 (0.84 before, 1.78 with the measured
+    toughness and the old constant).
+  - The onset moves to where the tests put it. Poe et al.'s 6.78 J impact,
+    which left 806 mm^2 and took half the strength, was 1% below the
+    predicted onset and so predicted undamaged (+93%); it is now 18% too
+    strong. The threshold load on that plate is 10.0 kN against a measured
+    7.1-7.5 kN (13.4 kN before): still 1.4 times too high.
+  - The TAI hole constants and the dent knee, both fitted on this card,
+    were re-checked and are kept (they refit to 11.29 / 0.845 and 1.12).
+  - Not fixed: the area still starts from zero at the onset (issue #232)
+    and follows the energy alone (issue #233), and thick laminates with
+    visible damage are still about 37% too weak. T700/2510 and T800/epoxy
+    keep generic toughnesses.
+- `validation/plot_validation.py --fe3d` failed on Portanova's 48-ply
+  tension coupons unless `BVIDFE_FE3D_MAX_DOF` was exported beforehand: it
+  set the variable after `bvidfe` had read it. It now raises the cap of
+  the loaded module (`raise_fe3d_cap`).
 - **Predicted dents were 2.4 to 18 times too shallow once fibres fail
   under the impactor, so visible damage was reported as barely visible**
   (issue #237).
@@ -384,7 +425,7 @@ All notable changes to BVID-FE are documented in this file.
     coefficient 0.27 mm. Typical error on them 2.7x -> 1.5x; 1.3-1.7x on
     a laminate left out of the fit.
   - AS4/3501-6 takes the same coefficient with a knee of 1.0, fitted to
-    the nominal dents of Portanova's panels: 3.6x -> 1.3x.
+    the nominal dents of Portanova's panels: 3.5x -> 1.3x.
   - Over the eight sources of hemispherical dents checked, dents of
     0.30 mm or more predicted under 0.30 mm: 27 of 47 -> 4 of 47. Dents
     under 0.30 mm predicted over it: 1 of 249, as before.

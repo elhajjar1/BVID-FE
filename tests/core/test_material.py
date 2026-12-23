@@ -100,6 +100,43 @@ def test_t800s_3900_2b_constants_match_their_sources():
     assert m.olsson_alpha == 0.0605
 
 
+def test_as4_3501_6_toughness_is_nasas_measured_fit():
+    """Issue #231: the mixed-mode fit of Reeder et al. (AIAA 2002-1746,
+    Fig. 2), G_c = 0.082 + 0.473 (G_shear / G_T)^1.75 kJ/m^2. The card had
+    0.26 and 1.0, generic values 2-3 times these."""
+    m = MATERIAL_LIBRARY["AS4/3501-6"]
+    assert m.G_Ic == 0.082
+    assert m.G_IIc == pytest.approx(0.082 + 0.473)
+    # Fitted with that toughness to the measured damage areas on this
+    # material (validation/README.md); the area per joule is as before.
+    assert m.olsson_alpha == 0.048
+    assert m.olsson_alpha / m.G_IIc == pytest.approx(0.0855 / 1.0, rel=0.02)
+
+
+def test_as4_3501_6_onset_on_poes_plate():
+    """Poe et al.'s 7.0 mm [45/0/-45/90]6s plate on a clamped 127 mm square
+    opening: static indentation brackets the first delamination at 7.1-7.5
+    kN, and an impact of 6.78 J left 806 mm^2 of damage. Threshold load 10.0
+    kN and onset 4.0 J with the measured toughness (13.4 kN and 6.9 J, above
+    that impact, with the generic one)."""
+    from dataclasses import replace
+
+    from bvidfe.core.geometry import ImpactorGeometry, PanelGeometry
+    from bvidfe.core.laminate import Laminate
+    from bvidfe.impact.olsson import onset_energy, threshold_load
+
+    pan, imp = PanelGeometry(127.0, 127.0, boundary="clamped"), ImpactorGeometry(12.7)
+    layup = [45, 0, -45, 90] * 6 + [90, -45, 0, 45] * 6
+    m = MATERIAL_LIBRARY["AS4/3501-6"]
+    lam = Laminate(m, layup, 7.0 / 48)
+    assert threshold_load(lam, pan, imp) == pytest.approx(9963, rel=2e-3)
+    assert onset_energy(lam, pan, imp) == pytest.approx(3.98, abs=0.02)
+    old = Laminate(replace(m, G_Ic=0.26, G_IIc=1.0), layup, 7.0 / 48)
+    assert threshold_load(old, pan, imp) == pytest.approx(13373, rel=2e-3)
+    assert onset_energy(old, pan, imp) == pytest.approx(6.85, abs=0.02)
+    assert onset_energy(lam, pan, imp) < 6.78 < onset_energy(old, pan, imp)
+
+
 def test_as4_8552_derived_constants():
     import math
 

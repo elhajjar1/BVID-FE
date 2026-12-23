@@ -20,7 +20,7 @@ below give the details.
 
 ### Empirical tier in brief
 
-For CAI, the Soutis knockdown (after Soutis & Curtis 1996) scales the pristine strength by `1 / (1 + k_s·(DPA/A_ref)^m)`, where DPA is the projected damage area and `A_ref` = 15,000 mm² is the area of the 150 × 100 mm ASTM D7137 coupon (`SOUTIS_REFERENCE_AREA_MM2`). The reference area is fixed because impact damage is a local notch: it used to be the analysed panel's area, which sent the knockdown to 1 as the panel grew. The material constants `soutis_k_s` and `soutis_m` default to 4.8 and 0.5 for every preset; `k_s` = 4.8 is fitted to the two gated measured CAI datasets (see [`validation/README.md`](https://github.com/elhajjar1/BVID-FE/blob/main/validation/README.md)). For TAI, the fibre damage is treated as an equivalent circular hole. Delaminations cut no fibres, so below a threshold of the impact severity `E / h^1.5` the hole is `tai_notch_fraction` (0.05) times the width of the delamination footprint across the load; above it the hole grows with `E / h^1.5`, up to that width (`tai_hole_slope_mm`, `tai_energy_threshold`). A damage state given without an impact energy takes its hole from its dent depth. The Whitney-Nuismer point-stress criterion gives its notched strength, with the orthotropic stress concentration `Kt_inf` from Lekhnitskii, a material characteristic distance `wn_d0_mm` (1 mm) and Tan's (1988) orthotropic finite-width correction for the panel width. The growth is fitted to one measured dataset (Portanova 1995, AS4/3501-6: 4.1% in-sample, 4.8% on a thickness left out) and the smallest hole to one condition (Körbelin et al. 2020); the threshold of the presets without tension data is the AS4/3501-6 value, an assumption on the cautious side. On 150 × 100 mm IM7/8552 panels the TAI knockdown is 0.90 / 0.46 / 0.38 at 10 / 20 / 30 J on a 32-ply QI laminate (CAI 0.59 / 0.41 / 0.34) and 0.39 at 10 J on a 16-ply one (CAI 0.49). Both models are closed-form.
+For CAI, the Soutis knockdown (after Soutis & Curtis 1996) scales the pristine strength by `1 / (1 + k_s·(DPA/A_ref)^m)`, where DPA is the projected damage area and `A_ref` = 15,000 mm² is the area of the 150 × 100 mm ASTM D7137 coupon (`SOUTIS_REFERENCE_AREA_MM2`). The reference area is fixed because impact damage is a local notch: it used to be the analysed panel's area, which sent the knockdown to 1 as the panel grew. The material constants `soutis_k_s` and `soutis_m` default to 4.8 and 0.5 for every preset; `k_s` = 4.8 is fitted to the two gated measured CAI datasets (see [`validation/README.md`](https://github.com/elhajjar1/BVID-FE/blob/main/validation/README.md)). For TAI, the fibre damage is treated as an equivalent circular hole. Delaminations cut no fibres, so below a threshold of the impact severity `E / h^1.5` the hole is `tai_notch_fraction` (0.05) times the width of the delamination footprint across the load; above it the hole grows with `E / h^1.5`, up to that width (`tai_hole_slope_mm`, `tai_energy_threshold`). A damage state given without an impact energy takes its hole from its dent depth. The Whitney-Nuismer point-stress criterion gives its notched strength, with the orthotropic stress concentration `Kt_inf` from Lekhnitskii, a material characteristic distance `wn_d0_mm` (1 mm) and Tan's (1988) orthotropic finite-width correction for the panel width. The growth is fitted to one measured dataset (Portanova 1995, AS4/3501-6: 4.0% in-sample, 4.6% on a thickness left out) and the smallest hole to one condition (Körbelin et al. 2020); the threshold of the presets without tension data is the AS4/3501-6 value, an assumption on the cautious side. On 150 × 100 mm IM7/8552 panels the TAI knockdown is 0.90 / 0.46 / 0.38 at 10 / 20 / 30 J on a 32-ply QI laminate (CAI 0.59 / 0.41 / 0.34) and 0.39 at 10 J on a 16-ply one (CAI 0.49). Both models are closed-form.
 
 ### Semi-analytical tier in brief
 
@@ -105,6 +105,16 @@ also bounds the delamination footprint (step 5).
    5.5 kN, predicted 1.11× and 1.51×), which the single-delamination
    formula does not see. `P_c` does not depend on the panel or the
    impactor.
+
+   On AS4/3501-6 the threshold is high against static indentation, where
+   the first delamination is read off a slow load-displacement curve: 1.4
+   times the 7.1–7.5 kN that brackets it on Poe et al.'s 7.0 mm plate
+   (10.0 kN), and 1.1 to 1.5 times the first load drop of Kwon & Sankar's
+   three 32-ply laminates. That is with the toughness NASA measured for
+   this material (`G_IIc` = 0.555 N/mm; issue #231). With the generic 1.0
+   the card had it was 1.8 times and 1.5 to 2.1 times, and an impact that
+   left 806 mm² of damage on Poe's plate was below the predicted onset
+   (`validation/README.md`, *AS4/3501-6: measured toughness*).
 
    The onset energy is the energy the plate and the contact store when
    the load reaches `P_c` (`impact/olsson.py:onset_energy`):
@@ -223,7 +233,12 @@ also bounds the delamination footprint (step 5).
     to Hasebe et al.'s quasi-isotropic laminates struck by the 12.7 mm
     hemisphere; over the 329 of their 343 specimens with a measured area
     the median predicted / measured area is 1.03× (per-layup medians
-    0.77–1.26×, the highest on the thinnest cross-ply, c8). Both were
+    0.77–1.26×, the highest on the thinnest cross-ply, c8). AS4/3501-6
+    has 0.048, fitted with NASA's measured toughness (`G_IIc` = 0.555
+    N/mm) to 22 measured areas from three sources (median 1.00; 0.93, 1.25
+    and 0.77 per source; issue #231): `α / G_IIc`, the area per joule, is
+    within 1% of what the card's earlier pair gave (0.0855 and 1.0 N/mm),
+    so what the measured toughness changes is the onset. The first two were
     refitted when the threshold load of step 1 was corrected (they were
     0.078 and 0.047 with an onset energy about 10× too low; most test
     energies are 5–20× the onset, so `α` absorbed most of the error), and
@@ -348,7 +363,7 @@ also bounds the delamination footprint (step 5).
    | Preset | `dent_knee_severity` | `dent_fibre_coeff_mm` | Basis |
    |---|---|---|---|
    | AS4/8552 | 2.0 | 0.27 | fitted to Falcó et al. |
-   | AS4/3501-6 | 1.0 | 0.27 | the knee fitted to the nominal dents of Portanova's panels (0.13, 1.0 and 2.5 mm), with the AS4/8552 coefficient: 1.3× typically, 3.6× without |
+   | AS4/3501-6 | 1.0 | 0.27 | the knee fitted to the nominal dents of Portanova's panels (0.13, 1.0 and 2.5 mm), with the AS4/8552 coefficient: 1.3× typically, 3.5× without |
    | IM7/8552 | 3.65 | 0 | Lovejoy & Scotti's dents reach 3.63 on the first term alone (1.01×): no knee up to there |
    | T800S/3900-2B | 3.6 | 0 | Hasebe et al.'s reach 3.58 likewise (0.99×) |
    | T700/2510, T800/epoxy, the default | 1.0 | 0 | no dent data: the earliest knee measured |
@@ -536,24 +551,32 @@ model in brackets:
 
 | Plies (mm) | Nominal dent (mm) | E (J) | E / h^1.5 | Measured | Fixed 5% hole | Grown hole |
 |---|---|---|---|---|---|---|
-| 48 (6.78) | 0.13 | 20.9 | 1.18 | 0.647 | 0.794 (+23%) | 0.674 (+4%) |
+| 48 (6.78) | 0.13 | 20.9 | 1.18 | 0.647 | 0.779 (+20%) | 0.674 (+4%) |
 | 48 (6.78) | 1.0 | 53.0 | 3.00 | 0.372 | 0.669 (+80%) | 0.372 (0%) |
 | 48 (6.78) | 2.5 | 85.2 | 4.83 | 0.282 | 0.669 (+138%) | 0.284 (+1%) |
-| 32 (4.57) | 0.13 | 9.9 | 1.01 | 0.778 | 0.880 (+13%) | 0.841 (+8%) |
-| 32 (4.57) | 1.0 | 25.4 | 2.60 | 0.391 | 0.758 (+94%) | 0.394 (+1%) |
-| 32 (4.57) | 2.5 | 41.0 | 4.20 | 0.306 | 0.695 (+127%) | 0.314 (+3%) |
-| 24 (3.43) | 0.13 | 7.4 | 1.17 | 0.748 | 0.906 (+21%) | 0.683 (−9%) |
-| 24 (3.43) | 1.0 | 18.0 | 2.84 | 0.349 | 0.803 (+130%) | 0.380 (+9%) |
-| 24 (3.43) | 2.5 | 28.6 | 4.51 | 0.314 | 0.743 (+137%) | 0.300 (−4%) |
-| 16 (2.34) | 0.13 | 4.1 | 1.14 | 0.731 | 0.951 (+30%) | 0.707 (−3%) |
-| 16 (2.34) | 1.0 | 10.1 | 2.82 | 0.378 | 0.872 (+131%) | 0.381 (+1%) |
-| 16 (2.34) | 2.5 | 16.1 | 4.51 | 0.287 | 0.819 (+185%) | 0.304 (+6%) |
+| 32 (4.57) | 0.13 | 9.9 | 1.01 | 0.778 | 0.865 (+11%) | 0.841 (+8%) |
+| 32 (4.57) | 1.0 | 25.4 | 2.60 | 0.391 | 0.751 (+92%) | 0.394 (+1%) |
+| 32 (4.57) | 2.5 | 41.0 | 4.20 | 0.306 | 0.690 (+126%) | 0.314 (+3%) |
+| 24 (3.43) | 0.13 | 7.4 | 1.17 | 0.748 | 0.892 (+19%) | 0.683 (−9%) |
+| 24 (3.43) | 1.0 | 18.0 | 2.84 | 0.349 | 0.795 (+128%) | 0.380 (+9%) |
+| 24 (3.43) | 2.5 | 28.6 | 4.51 | 0.314 | 0.737 (+135%) | 0.300 (−4%) |
+| 16 (2.34) | 0.13 | 4.1 | 1.14 | 0.731 | 0.939 (+28%) | 0.707 (−3%) |
+| 16 (2.34) | 1.0 | 10.1 | 2.82 | 0.378 | 0.864 (+129%) | 0.381 (+1%) |
+| 16 (2.34) | 2.5 | 16.1 | 4.51 | 0.287 | 0.813 (+183%) | 0.300 (+4%) |
+
+The table and the two bullets after it are on today's AS4/3501-6 card,
+which has taken NASA's measured toughness since the rule was fitted (issue
+#231). That moves the predicted footprints, which bound the hole, by a few
+percent, and the fitted constants not at all (they were 11.25 and 0.845
+then, with 92.4% and 4.1% for the two columns). The comparisons with other
+rules and the width sensitivity below date from the fit.
 
 - **The fit:** least squares on the logarithm of the twelve knockdowns
-  gives 11.25 and 0.845. The mean absolute error falls from 92.4% to 4.1%,
-  with no bias left at any dent level (+0.1%, +2.6% and +1.3%).
+  gives 11.29 and 0.845; 11.25 and 0.85 are used. The mean absolute error
+  falls from 90.8% to 4.0%, with no bias left at any dent level (+0.1%,
+  +2.6% and +0.9%).
 - **Left-out checks:** predicting each thickness from the other three gives
-  4.8%, and each dent level from the other two 11.2%.
+  4.6%, and each dent level from the other two 9.7%.
 - **Why `h^1.5`:** it is the exponent that brings the four thicknesses onto
   one line. Left free it fits 1.45. `E / h` leaves 12.5%, and a hole
   proportional to the footprint width 10.2%.
@@ -1821,6 +1844,7 @@ rows equal the runs one by one with four solves for five ratios.
   either dataset alone it predicts the other within 5.0–8.8%, so expect
   errors of that order on a new material or layup. The default
   `olsson_alpha` (0.0855) is fitted to Lovejoy & Scotti's C-scan areas, the
+  AS4/3501-6 value (0.048) to Poe's, Portanova's and Demuts' areas, the
   T800S/3900-2B value (0.0605) and the impactor shape and diameter factors
   to Hasebe et al.'s, and `dent_beta` and `dent_gamma` to both datasets'
   measured dents. The other calibration constants (`soutis_m`,
@@ -1831,7 +1855,10 @@ rows equal the runs one by one with four solves for five ratios.
   material-specific coupon test data before use in certification.
 - **Material presets.** AS4/8552 and T800S/3900-2B cite their sources in
   `src/bvidfe/core/material.py`; IM7/8552 cites NCAMP for Xt only and
-  calls the rest generic values. AS4/3501-6, T700/2510 and T800/epoxy
+  calls the rest generic values. AS4/3501-6 cites NASA for its
+  interlaminar toughness (Reeder et al. 2002: 0.082 and 0.555 N/mm; issue
+  #231) and its `olsson_alpha` is fitted to 22 measured damage areas; its
+  elastic constants and strengths are generic. T700/2510 and T800/epoxy
   have no cited source.
 - Validation covers CAI, and TAI on two materials (M21/T800S at one
   condition, and AS4/3501-6), and fe3d is not run on the measured datasets
@@ -1862,8 +1889,8 @@ rows equal the runs one by one with four solves for five ratios.
   [Biaxial loading](#biaxial-loading).
 - **The TAI model is calibrated on one material** (issue #229). The
   growth of the fibre-damage hole with `E / h^1.5` is fitted to
-  Portanova's AS4/3501-6 coupons (4.1% in-sample; 4.8% on a thickness
-  left out, 11.2% on a dent level left out), and the smallest hole to one
+  Portanova's AS4/3501-6 coupons (4.0% in-sample; 4.6% on a thickness
+  left out, 9.7% on a dent level left out), and the smallest hole to one
   condition on M21/T800S (Körbelin et al. 2020). What is not covered:
   - **Other materials.** The threshold at which fibres start to break
     differs by material: AS4/3501-6 0.85, M21/T800S 2.9 or more. AS4/8552,
@@ -2033,7 +2060,7 @@ rows equal the runs one by one with four solves for five ratios.
     and 62.2% with the zone cut in tension). This is partly in-sample:
     the hole size uses `tai_notch_fraction`, fitted to the same coupons,
     and only the zone around it is fitted elsewhere (on CAI), so fe3d TAI
-    is no better validated than the closed-form TAI. On Portanova's twelve AS4/3501-6 cases fe3d scores 7.9%, all on the weak side (75.3% too strong with the 5% hole), against 4.1% for the closed form they are fitted with. The notch scales
+    is no better validated than the closed-form TAI. On Portanova's twelve AS4/3501-6 cases fe3d scores 8.0%, all on the weak side (75.3% too strong with the 5% hole), against 4.0% for the closed form they are fitted with. The notch scales
     every stress component of the elements under the hole by the
     laminate-level factor, an approximation of the ply stresses at a hole
     edge. A damage state with its own fibre-break core
@@ -2165,8 +2192,8 @@ rows equal the runs one by one with four solves for five ratios.
 - `fe3d` CAI ignores whole-panel buckling (CAI fixtures carry anti-buckling
   guides). A slender panel without guides can buckle well below the
   reported residual.
-- **Calibration range.** `soutis_k_s` and the default `olsson_alpha` are calibrated on two CAI datasets (AS4/8552 and IM7/8552, 24- to 40-ply laminates impacted at 30–68 J): `soutis_k_s` on their strengths, `olsson_alpha` on Lovejoy & Scotti's C-scan areas. The predicted damage area is within 14% of every Lovejoy & Scotti C-scan (in-sample) and at a median 1.03× of Hasebe et al.'s, but on Hasebe et al.'s coupons the knockdown still misses the effect of layup. The sets nothing is fitted to (Sun & Hallett, Rhead et al., Poe et al., Demuts et al., Portanova) score 4–17% on quasi-isotropic coupons of ASTM size or larger above the damage onset, and 20–50% on blocked plies and on 6–13 mm laminates. The AS4/3501-6 preset is uncalibrated and its toughness is 2–3 times NASA's measured values (issue #231); T700/2510 and T800/epoxy have no measured residual-strength comparison. Sources and candidate datasets are in [`validation/README.md`](https://github.com/elhajjar1/BVID-FE/blob/main/validation/README.md).
-- **The onset energy uses a single-term large-deflection plate law**, `P = k_b w + k_m w³`: one assumed mode per edge condition, the membrane coefficient for a central impact used at every impact point, and edges free to slide in-plane on a simply supported panel (held on a clamped one). It is 0.8 J on an 8-ply, 3.3 J on a 16-ply and 5.7 J on a 24-ply 150 × 100 mm IM7/8552 panel, and 1.2 J on an 8-ply 300 × 200 mm one (29 J with the linear plate). The threshold load is checked against measured threshold loads only on 4–6 mm quasi-isotropic laminates, and no measured onset energy is checked (see [Impact-to-damage mapping](#impact-to-damage-mapping)).
+- **Calibration range.** `soutis_k_s` and the default `olsson_alpha` are calibrated on two CAI datasets (AS4/8552 and IM7/8552, 24- to 40-ply laminates impacted at 30–68 J): `soutis_k_s` on their strengths, `olsson_alpha` on Lovejoy & Scotti's C-scan areas. The predicted damage area is within 14% of every Lovejoy & Scotti C-scan (in-sample) and at a median 1.03× of Hasebe et al.'s, but on Hasebe et al.'s coupons the knockdown still misses the effect of layup. The sets whose strengths nothing is fitted to (Sun & Hallett, Rhead et al., Poe et al., Demuts et al., Portanova) score 4–12% on quasi-isotropic coupons of ASTM size or larger, and 20–50% on blocked plies and on 6–13 mm laminates. The AS4/3501-6 preset carries NASA's measured toughness and an `olsson_alpha` fitted to the measured areas of the last three (issue #231), with nothing in its strength model fitted to them; T700/2510 and T800/epoxy have generic toughnesses and no measured residual-strength comparison. Sources and candidate datasets are in [`validation/README.md`](https://github.com/elhajjar1/BVID-FE/blob/main/validation/README.md).
+- **The onset energy uses a single-term large-deflection plate law**, `P = k_b w + k_m w³`: one assumed mode per edge condition, the membrane coefficient for a central impact used at every impact point, and edges free to slide in-plane on a simply supported panel (held on a clamped one). It is 0.8 J on an 8-ply, 3.3 J on a 16-ply and 5.7 J on a 24-ply 150 × 100 mm IM7/8552 panel, and 1.2 J on an 8-ply 300 × 200 mm one (29 J with the linear plate). The threshold load is checked against measured threshold loads on 4–7 mm quasi-isotropic laminates only (within 14% on three drop-weight series; 1.1 to 1.5 times too high on two static-indentation series on AS4/3501-6), and the onset energy against one impact (see [Impact-to-damage mapping](#impact-to-damage-mapping)).
 
 <!-- Damage severity heatmap: moved from README.md (issue #175). -->
 

@@ -340,9 +340,9 @@ def test_korbelin_tai_dataset_is_advisory_and_fits():
 _OUT_OF_SAMPLE = {
     "sun_hallett_im7_8552_cai": (12, 11.9, (16.0, 185.0)),  # Fig. 2, the largest area
     "rhead_as4_8552_cai": (4, 9.5, (8.0, 349.0)),  # Table 4, 45 outer
-    "poe_as4_3501_6_cai": (7, 27.9, (6.78, 260.0)),  # Table I, D01A
-    "demuts_as4_3501_6_cai": (3, 35.1, (123.82, 113.7)),  # Table I, 1,908 N/ply
-    "portanova_as4_3501_6_cai": (4, 3.6, (20.87, 200.9)),  # Table A1, 29.136 ksi
+    "poe_as4_3501_6_cai": (7, 12.4, (6.78, 260.0)),  # Table I, D01A
+    "demuts_as4_3501_6_cai": (3, 36.6, (123.82, 113.7)),  # Table I, 1,908 N/ply
+    "portanova_as4_3501_6_cai": (4, 5.3, (20.87, 200.9)),  # Table A1, 29.136 ksi
 }
 
 
@@ -350,8 +350,10 @@ _OUT_OF_SAMPLE = {
 @pytest.mark.filterwarnings("ignore:Target DPA")
 @pytest.mark.parametrize("dataset", _OUT_OF_SAMPLE)
 def test_out_of_sample_datasets_are_advisory_and_score_as_documented(dataset):
-    """Nothing is fitted to them, so a change of the score is a change of
-    the model, to be documented with it."""
+    """Nothing in the strength model is fitted to them, so a change of the
+    score is a change of the model, to be documented with it. (The damage
+    areas of the three AS4/3501-6 sets are in the fit of that card's
+    olsson_alpha, issue #231.)"""
     v = _load_validator()
     n, mae, known = _OUT_OF_SAMPLE[dataset]
     _, cases, meta = v.load_dataset(v.DATASET_DIR / f"{dataset}.json")
@@ -361,7 +363,9 @@ def test_out_of_sample_datasets_are_advisory_and_score_as_documented(dataset):
     df = v.run_dataset(cases, "empirical")
     assert (df["error_pct"]).abs().mean() == pytest.approx(mae, abs=0.05)
     readme = (v.DATASET_DIR.parent / "README.md").read_text(encoding="utf-8")
-    assert f"| {mae}% | {mae}% | Out of sample |" in readme
+    # "Out of sample", or "Out of sample for the strength; ..." where the
+    # set's damage areas are in a fit.
+    assert f"| {mae}% | {mae}% | Out of sample" in readme
 
 
 # At 85 J the predicted damage fills the 127 x 76 mm window, with a warning.
@@ -369,7 +373,9 @@ def test_out_of_sample_datasets_are_advisory_and_score_as_documented(dataset):
 def test_tension_after_impact_fits_the_coupons_its_hole_is_fitted_to():
     """Issue #229: with the hole a fixed 5% of the footprint width the model
     was 13-30% too strong at barely visible damage and 80-185% above it (MAE
-    92.4%). The hole now grows with E / h^1.5; these coupons are in-sample."""
+    92.4%). The hole now grows with E / h^1.5; these coupons are in-sample.
+    4.1% when fitted; 4.0% since the card took NASA's toughness (issue #231),
+    which moved the footprints a little and the constants not at all."""
     v = _load_validator()
     _, cases, meta = v.load_dataset(v.DATASET_DIR / "portanova_as4_3501_6_tai.json")
     assert not meta["gate"] and meta["gate_note"].startswith("In-sample")
@@ -377,20 +383,22 @@ def test_tension_after_impact_fits_the_coupons_its_hole_is_fitted_to():
     assert (85.23, 237.7) in [(c.impact_energy_J, c.measured_strength_MPa) for c in cases]
     df = v.run_dataset(cases, "empirical")
     error = 100 * (df["predicted_MPa"] / df["measured_MPa"] - 1)
-    assert error.abs().mean() == pytest.approx(4.1, abs=0.05)
+    assert error.abs().mean() == pytest.approx(4.0, abs=0.05)
     assert error.abs().max() < 10.0
     bvid = df["note"].str.contains("(BVID)", regex=False)
     assert bvid.sum() == 4
     # No level is left with a bias: barely visible, then the two above it.
     assert abs(error[bvid].mean()) < 3.0 and abs(error[~bvid].mean()) < 3.0
     readme = (v.DATASET_DIR.parent / "README.md").read_text(encoding="utf-8")
-    assert "| 4.1% | 4.1% | In-sample for the TAI hole growth" in readme
+    assert "| 4.0% | 4.0% | In-sample for the TAI hole growth" in readme
 
 
 @pytest.mark.filterwarnings("ignore:Target DPA")
 def test_the_fixed_hole_fraction_reproduces_the_old_over_prediction():
     """With the growth switched off (slope 0) the model is the one before
-    issue #229, and its documented error on the same coupons."""
+    issue #229, and its error on the same coupons: 90.8% (11 to 183% too
+    strong) on today's card, 92.4% (13 to 185%) on the card of that time,
+    whose toughness and olsson_alpha issue #231 changed."""
     from dataclasses import replace
 
     from bvidfe.core.material import MATERIAL_LIBRARY
@@ -404,8 +412,42 @@ def test_the_fixed_hole_fraction_reproduces_the_old_over_prediction():
     finally:
         MATERIAL_LIBRARY["AS4/3501-6"] = card
     error = 100 * (df["predicted_MPa"] / df["measured_MPa"] - 1)
+    assert error.abs().mean() == pytest.approx(90.8, abs=0.05)
+    assert (round(error.min()), round(error.max())) == (11, 183)
+    old = replace(card, G_Ic=0.26, G_IIc=1.0, olsson_alpha=0.0855, tai_hole_slope_mm=0.0)
+    MATERIAL_LIBRARY["AS4/3501-6"] = old
+    try:
+        df = v.run_dataset(cases, "empirical")
+    finally:
+        MATERIAL_LIBRARY["AS4/3501-6"] = card
+    error = 100 * (df["predicted_MPa"] / df["measured_MPa"] - 1)
     assert error.abs().mean() == pytest.approx(92.4, abs=0.05)
     assert (round(error.min()), round(error.max())) == (13, 185)
+
+
+# At 85 J the predicted damage fills the 127 x 76 mm window, with a warning.
+@pytest.mark.filterwarnings("ignore:Target DPA")
+def test_as4_3501_6_damage_areas_are_what_its_alpha_is_fitted_to():
+    """Issue #231: olsson_alpha of the AS4/3501-6 card (0.048) puts the
+    median predicted / measured damage area at 1.00 over the 22 measured
+    areas on that material (Poe 7, Portanova 12, Demuts 3), and no impact
+    with measured damage is below the onset any more."""
+    import statistics
+
+    v = _load_validator()
+    ratios = {}
+    for stem in ("poe", "portanova", "demuts"):
+        name = f"{stem}_as4_3501_6_{'tai' if stem == 'portanova' else 'cai'}"
+        _, cases, _ = v.load_dataset(v.DATASET_DIR / f"{name}.json")
+        df = v.run_dataset(cases, "empirical")
+        measured = [c.measured_dpa_mm2 for c in cases]
+        assert all(m and m > 0 for m in measured)
+        ratios[stem] = [p / m for p, m in zip(df["predicted_dpa_mm2"], measured)]
+    every = [r for rs in ratios.values() for r in rs]
+    assert len(every) == 22 and min(every) > 0
+    assert statistics.median(every) == pytest.approx(1.0, abs=0.03)
+    per_source = {k: round(statistics.median(rs), 2) for k, rs in ratios.items()}
+    assert per_source == {"poe": 0.93, "portanova": 1.25, "demuts": 0.77}
 
 
 def _is_d7137_coupon(c):

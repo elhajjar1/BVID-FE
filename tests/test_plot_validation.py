@@ -33,6 +33,22 @@ def test_ncamp_unnotched_points(pv):
     assert ratio.between(0.8, 1.2).all()
 
 
+def test_fe3d_cap_is_raised_after_import(pv, monkeypatch):
+    """fe3d's size cap is resolved when bvidfe is imported, so the script
+    lifts the module's value: setting BVIDFE_FE3D_MAX_DOF from inside the
+    script came too late, and --fe3d failed on Portanova's 48-ply tension
+    coupons (152,000 degrees of freedom)."""
+    from bvidfe.analysis import fe_tier
+
+    monkeypatch.setattr(fe_tier, "FE3D_MAX_DOF", 150_000)
+    pv.raise_fe3d_cap()
+    assert fe_tier.FE3D_MAX_DOF == pv.FE3D_DOF_CAP == 160_000
+    # A higher cap, from the environment, is kept.
+    monkeypatch.setattr(fe_tier, "FE3D_MAX_DOF", 500_000)
+    pv.raise_fe3d_cap()
+    assert fe_tier.FE3D_MAX_DOF == 500_000
+
+
 def test_limits_cover_every_point(pv):
     import pandas as pd
 

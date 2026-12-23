@@ -407,7 +407,7 @@ def test_falco_constants_are_the_least_squares_fit():
 def test_portanova_nominal_dents():
     """Out of the Falco fit but for the knee: Portanova's AS4/3501-6 panels
     (NASA CR-198265), three damage levels per thickness at nominal dents of
-    0.005, 0.04 and 0.10 in. 1.32x typically with the second regime (3.6x
+    0.005, 0.04 and 0.10 in. 1.32x typically with the second regime (3.5x
     without), and all eight panels at 1.0 and 2.5 mm predicted visible
     (five were predicted below 0.30 mm)."""
     v = _validator()
@@ -438,7 +438,7 @@ def test_portanova_nominal_dents():
     assert all(p >= 0.30 for p, nominal in new if nominal >= 1.0)
     assert all(p < 0.30 for p, nominal in new if nominal < 0.30)
     old = pairs(dataclasses.replace(m, dent_fibre_coeff_mm=0.0))
-    assert _typical_factor(old) == pytest.approx(3.59, abs=0.15)
+    assert _typical_factor(old) == pytest.approx(3.50, abs=0.1)
     assert sum(p < 0.30 for p, nominal in old if nominal >= 1.0) == 5
 
 
