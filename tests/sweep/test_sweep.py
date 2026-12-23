@@ -239,6 +239,7 @@ def test_sweep_column_schema_is_deterministic():
         "dpa_mm2",
         "dent_mm",
         "dent_basis",
+        "first_growth_MPa",
         "n_delaminations",
         "tier_used",
         "error",
@@ -292,7 +293,7 @@ _RESULT_NUMERIC = ["knockdown", "residual_MPa", "pristine_MPa", "dpa_mm2", "dent
 def _assert_failed_row(row, match):
     import math
 
-    for col in _RESULT_NUMERIC:
+    for col in (*_RESULT_NUMERIC, "first_growth_MPa"):
         assert math.isnan(row[col])
     assert row["n_delaminations"] == 0
     assert row["tier_used"] == "" and row["dent_basis"] == ""

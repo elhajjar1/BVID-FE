@@ -938,7 +938,7 @@ axis of its 45° ellipse, off the short span that buckles.
   that stress. On all 964 interfaces of 61 damage states (one in six of
   the measured coupons and three panels at 2–30 J) the 2D growth stress was
   at or above its bound, and the result was the full minimum.
-- A `semi_analytical` CAI run takes about 0.5–3 s, against tens of
+- A `semi_analytical` CAI run takes about 0.5–3 s with first growth, against tens of
   milliseconds with the strip. The slowest are films that snap.
 
 **Before the 2D blister**, `G` was the straight-sided (1D) strip's,
@@ -983,10 +983,10 @@ against 0.576 at 5 J). Neither its 16-ply [0/45/−45/90]4 panel nor any
 measured coupon is governed by growth.
 
 **The growth channel is unvalidated, and on the validation data it no
-longer acts.** An outside check on 18 specimens with one embedded
-delamination puts the growth stress at about twice the measured one
-(issue #230), probably because the model compares the energy release rate
-averaged along the front, not its peak, with the toughness. On the NCAMP
+longer acts.** It asks when the whole front grows. On 18 specimens with one
+planted delamination that is about twice the stress at which growth was
+seen; [first growth](#first-growth-of-a-delamination) below is closer, and
+is reported beside the strength (issue #230). On the NCAMP
 and Lovejoy & Scotti validation cases (`validation/datasets/`), the two
 gated measured datasets, Soutis governs every coupon, by a wide margin:
 
@@ -1002,6 +1002,112 @@ now governs none, so the semi-analytical tier scores the empirical
 21.5%. With the strip, growth governed 176 coupons and made them worse:
 28.6% against 23.9% for the empirical tier on those coupons, and 24.0%
 over the whole set. Before issue #132 it governed 256 coupons.
+
+### First growth of a delamination
+
+A buckled delamination does not grow all round at once. The energy release
+rate peaks where the film's edge carries the largest moment and force,
+usually at the sides of a delamination under uniaxial compression, at up to
+three times the average that the growth stress above uses. So the model
+also gives the stress at which the first point of the front can grow
+(`first_growth_stress`, `weakest_first_growth`; issue #230). `run()` reports
+the lowest over the delaminations as `AnalysisResults.first_growth_stress_MPa`,
+for `semi_analytical` and `fe3d` in compression, and in tension under a
+lateral compression.
+
+**It is not a strength**, and it does not enter the knockdown (see below).
+It is a limit only where no growth is allowed.
+
+**The rate at a point of the front.** The film is clamped there, so its
+deflection and in-plane displacement vary only across the front. What the
+front lets go of when it moves is the edge's bending and membrane strain
+energy,
+
+```text
+G = ½ κ·D*·κ + ½ e·A·e
+```
+
+with `κ` the curvature and `e` the membrane strain against the flat film,
+both from the same post-buckled solution. Averaged with the weights of an
+elliptical growth, it gives back `G_a`, `G_b` and `G_ab` above, which come
+from the derivative of the film's energy instead.
+
+**The mode mix at that point.** The bending part is a normal moment `M`.
+The membrane part is a normal force `T` with no strain along the front, and
+a tearing rest (mode III). For a thin film on a thick substrate of the same
+material (Suo & Hutchinson 1990), with `ω` = 52.1°,
+
+```text
+G_I = (m sin ω − p cos ω)²,   m = ±√(bending part),  p = ±√(½ T² / A_nn)
+```
+
+where `m` is positive when the moment opens the front and `p` when the
+film pulls inwards, as a compressed film does once it is let go. `G_I` is
+zero when the bracket is negative: the faces are then pressed together. The
+rest of `G` is shear. A film can grow where
+
+```text
+G = G_Ic + (G_IIc − G_Ic) ((G_II + G_III) / G)²
+```
+
+the Benzeggagh-Kenane toughness at that point's own mode mix. Nothing is
+fitted, and the front is checked every degree. Reeder et al. (2002) use the
+same criterion with a nonlinear shell finite element model, which predicts
+their growth loads within 10%.
+
+Checks, pinned in `tests/analysis/test_first_growth.py`:
+
+- the average of the local rate against the energy derivative: equal to
+  0.5% of the larger rate at a basis degree of 12, on films with
+  bending-stretching and shear coupling. At the default degree of 8 they
+  can differ by 10% of it, and the first-growth stress is converged to 3%
+  (1% on average over the specimens below);
+- the side of an 8:1 ellipse against the straight-sided blister: `G` to 2%
+  and the shear share to 0.02 of Hutchinson & Suo's (1992) phase angle, at
+  2, 4 and 8 times the buckling stress;
+- the axisymmetric blister: the same rate and mix all round;
+- the search over the interfaces, which skips those whose lower bound is
+  above the best found, against solving them all.
+
+**Against tests** (`validation/growth/`): 18 specimens with one planted
+delamination, loaded in compression until it grew, each with the ply card
+its source prints. Predicted over measured growth stress, mean and range:
+
+| Source | Specimens | First growth | Whole front |
+|---|---|---|---|
+| Butler et al. (2012), T700/M21 | 8 | 1.54 (1.19–1.87) | 2.08 (1.60–2.70) |
+| Peck & Springer (1989), T300/976 | 8 | 1.46 (1.33–1.71) | 2.14 (1.54–2.51) |
+| Reeder et al. (2002), AS4/3501-6 | 2 (three panels each) | 1.22 (1.14–1.29) | 2.03 (1.96–2.10) |
+
+Over all of them it is 1.45 times the measured stress, against 2.07.
+**So growth may start at 0.53 to 0.88 of the predicted stress**, and the
+notes, the nonconformance report and the app say so. What is left over is
+not explained, and depends on the toughness:
+
+- Reeder's is the only one measured in mixed mode on the tested material,
+  and there the prediction is closest.
+- Butler's `G_IIc` is an input of their model. At half of it the mean is
+  1.32.
+- Peck's is second-hand. With the 0.2 to 0.3 in·lbf/in² that the report
+  itself assumes, the mean is 0.85 to 0.97.
+- The model leaves out contact, the residual stress of the cure and the
+  give of the substrate.
+
+**Why it is not used as a strength.** On the 64 measured compression coupons
+besides Hasebe et al.'s, 18 carried more than their predicted first-growth
+stress, up to 1.5 times it (Portanova's 32-ply coupon at 9.9 J), and by the
+tests above growth may start earlier still. A film two to four plies deep
+that starts to peel leaves the rest of a 24- to 48-ply laminate its load,
+and Reeder et al. saw their delaminations grow stably as the load rose. Taken as
+a bound on the strength it would move the mean error on those coupons from
+10.0% to 12.0%, all on the weak side: Portanova from 5% to 15%, Sun &
+Hallett from 5% to 10%, González et al. from 13% to 15%, against a gain of
+half a point on Poe et al. The gated datasets would not change.
+
+On the panels above the lowest first-growth stress is 0.55 to 0.91 times the
+lowest whole-front one, and often below the residual strength: on the 8-ply
+IM7/8552 panel at 5 J it is 210 MPa against a strength of 323 MPa. Damage
+that small may grow long before the panel fails.
 
 ## 3D FE tier
 
@@ -1850,7 +1956,9 @@ rows equal the runs one by one with four solves for five ratios.
   (as `lekhnitskii_kt_infinity` does) and keeps the uniaxial finite-width
   correction.
 - **semi_analytical growth** keeps an elliptical front and the fixed thin-film mode mix, as uniaxially; the uniaxial
-  growth channel is itself effectively unvalidated. The whole-panel
+  growth channel is itself effectively unvalidated. The first-growth
+  stress is reported along the same load ray, with no biaxial test behind
+  it. The whole-panel
   buckling in the note keeps the uniaxial clamped and free panel factors,
   and a free edge that carries σy is not free.
 - **fe3d damage zone by the sense of σx.** The zone is softened as for
@@ -1954,6 +2062,11 @@ rows equal the runs one by one with four solves for five ratios.
   With the straight-sided strip, growth governed 176 of Hasebe et al.'s
   343 coupons and raised the error (28.6% against 23.9% on those
   coupons); see [Semi-analytical tier](#semi-analytical-tier).
+- **A delamination may start to grow well below the residual strength.**
+  The knockdown does not show it; `AnalysisResults.first_growth_stress_MPa`
+  does. That stress is itself 1.45 times the measured one on 18 planted
+  delaminations (1.14 to 1.87 times), and no test on impact damage checks
+  it. See [First growth](#first-growth-of-a-delamination).
 - **The dent depth is an empirical fit with a factor-of-1.7 scatter, and
   past the fibre-failure knee it is measured for two materials only.**
   `dent_beta` and `dent_gamma` are fitted to two datasets (IM7/8552 and

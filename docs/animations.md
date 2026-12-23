@@ -219,7 +219,7 @@ mesh: 0.26 s at 5 and at 2.5 mm, 0.30 s at 5,200 faces.
 </video>
 
 *Preview: 1920 × 1080, 30 fps, 10 s, 0.6 MB. The MP4 the command writes is
-about 1.5 MB.*
+about 1.6 MB.*
 
 ```bash
 bvidfe-animate blister --material IM7/8552 \
@@ -234,7 +234,9 @@ The model part takes about 5 s, then about 0.3 s per frame.
 In compression the `semi_analytical` tier lets a delamination grow when
 the thinner sublaminate over it, buckled into a blister, releases the
 delamination toughness `G_c` (see [Physics models](physics_models.md#semi-analytical-tier)). The
-clip loads the panel from zero to that growth stress. It shows the
+clip loads the panel from zero to that growth stress, and marks on the way
+the stress at which the first point of the delamination's front can grow
+([first growth](physics_models.md#first-growth-of-a-delamination)). It shows the
 weakest delamination, the one whose growth stress is lowest and which
 `bvidfe` reports; `--interface N` shows another delaminated interface.
 The film is always `semi_analytical`'s, so `--tier` is not an option. It
@@ -249,7 +251,9 @@ What the frame shows:
   printed factor; the plan is to scale. The colour is the height, light
   where the film is flat. The dashed outline is the delamination front,
   where the film stays clamped; the part the blister hides is not drawn.
-  It turns red when the delamination grows. A film on the back face is
+  Past first growth, red dots mark the points of it that grow first (one
+  may be hidden behind the blister). It turns red when the whole front
+  grows. A film on the back face is
   seen from behind, where an ellipse at 30° appears at −30°; the title
   says so.
 - **Left, below**: a section through the centre along the axis that
@@ -259,7 +263,7 @@ What the frame shows:
   and the minor axis (`G_b`), and the largest over every direction, which
   sets the growth, against `G_c`, the blister's peak height
   against the film thickness, and the film and the tier's results: the
-  buckling and growth stresses, and the residual strength with the bound
+  buckling, first-growth and growth stresses, and the residual strength with the bound
   that sets it.
 - **Top**: the laminate stress |σx|, rising frame by frame, and the
   interface.

@@ -1,0 +1,128 @@
+{
+  "name": "reeder_as4_3501_6_growth",
+  "kind": "measured",
+  "reference": "J.R. Reeder, K. Song, P.B. Chunchu, D.R. Ambur, 'Postbuckling and growth of delaminations in composite plates subjected to axial compression', AIAA 2002-1746 (2002), NTRS 20030005487.",
+  "obtained": "PRINTED: layup, ply thickness and elastic constants (p. 2, Table 1), 254 x 123 mm panel with 114 mm between the knife edges (p. 3), 64 mm circle of 13 um Teflon under ply 4 or ply 5 (pp. 2-4), toughness G_c = 0.082 + 0.473 ((G_II + G_III)/G)^1.75 kJ/m2 (Fig. 2, p. 3). FIGURE: panel load at buckling and at growth, Fig. 8 (p. 6), tops of the bars and ends of the scatter bars on a 300 dpi image, +-0.3 kN; each is the mean of three panels. The stress is the load over 123 x 3.24 mm.",
+  "checks": "Fig. 2 and Fig. 8 compared again with 110 dpi page images.",
+  "caveats": [
+    "Only the two flat configurations are listed; the source also tested four curved ones.",
+    "BVID-FE uses a Benzeggagh-Kenane exponent of 2, not the 1.75 fitted here.",
+    "The buckling loads scatter by 23% and are well above the source's own linear analysis, which it puts down to adhesion of the insert and imperfections."
+  ],
+  "material": "AS4/3501-6",
+  "ply_card": {
+    "E11_GPa": 127.557,
+    "E22_GPa": 11.375,
+    "G12_GPa": 5.998,
+    "nu12": 0.3,
+    "G_Ic": 0.082,
+    "G_IIc": 0.555
+  },
+  "ply_thickness_mm": 0.135,
+  "panel_mm": [
+    254,
+    123
+  ],
+  "cases": [
+    {
+      "label": "flat, interface 4/5",
+      "layup_deg": [
+        -45,
+        45,
+        90,
+        0,
+        -45,
+        45,
+        90,
+        0,
+        -60,
+        60,
+        -15,
+        15,
+        15,
+        -15,
+        60,
+        -60,
+        0,
+        90,
+        45,
+        -45,
+        0,
+        90,
+        45,
+        -45
+      ],
+      "interface_index": 3,
+      "major_mm": 32.0,
+      "minor_mm": 32.0,
+      "orientation_deg": 0,
+      "replicates": 3,
+      "measured_buckling_kN": 48.2,
+      "measured_buckling_range_kN": [
+        41.0,
+        57.9
+      ],
+      "measured_growth_kN": 54.4,
+      "measured_growth_range_kN": [
+        50.2,
+        59.5
+      ],
+      "measured_buckling_MPa": [
+        120.9
+      ],
+      "measured_growth_MPa": [
+        136.5
+      ]
+    },
+    {
+      "label": "flat, interface 5/6",
+      "layup_deg": [
+        -45,
+        45,
+        90,
+        0,
+        -45,
+        45,
+        90,
+        0,
+        -60,
+        60,
+        -15,
+        15,
+        15,
+        -15,
+        60,
+        -60,
+        0,
+        90,
+        45,
+        -45,
+        0,
+        90,
+        45,
+        -45
+      ],
+      "interface_index": 4,
+      "major_mm": 32.0,
+      "minor_mm": 32.0,
+      "orientation_deg": 0,
+      "replicates": 3,
+      "measured_buckling_kN": 49.4,
+      "measured_buckling_range_kN": [
+        35.4,
+        56.0
+      ],
+      "measured_growth_kN": 55.5,
+      "measured_growth_range_kN": [
+        53.1,
+        57.4
+      ],
+      "measured_buckling_MPa": [
+        124.0
+      ],
+      "measured_growth_MPa": [
+        139.3
+      ]
+    }
+  ]
+}

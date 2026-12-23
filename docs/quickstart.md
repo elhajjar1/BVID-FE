@@ -78,10 +78,12 @@ BVID Analysis Results
   dpa_mm2                : 1936.7
   dent_depth_mm          : 0.219  (lower bound)
   n_delaminations        : 15
+  first_growth_stress_MPa: 296.2 (interface 1; not a strength)
   E11_MPa                : 62434 pristine, residual not modelled by this tier
   E22_MPa                : 62434 pristine, residual not modelled by this tier
   G12_MPa                : 23885 pristine, residual not modelled by this tier
   notes:
+    - First growth: the delamination at interface 1 is predicted to start growing at 296.2 MPa, above the residual strength of 220.7 MPa, but it may start lower, from 157.0 MPa. Planted delaminations in tests started to grow at 0.53 to 0.88 of the predicted stress. Growth is not failure: measured impact coupons carried up to 1.5 times it. Where no growth is allowed, substantiate it by test.
     - Dent: at least 0.22 mm, a lower bound. E / h^1.5 = 5.27 J/mm^1.5 is past 3.65, where fibre failure under the impactor can set in, and no dent past it is measured for IM7/8552. On the two materials tested there (AS4/8552, AS4/3501-6) the measured dents of 1 mm or more are 2.4 to 18 times this law. The damage may be visible.
 ```
 
@@ -98,7 +100,11 @@ and the knockdown is 1. That energy is good to about a factor of 2, and the
 damage steps to several hundred mm² at it, so within that factor (1.6 to
 6.5 J here) `result.notes` says so: a panel reported undamaged there may
 be delaminated. The weakest sublaminate here grows its delamination at
-about 385 MPa (interface 0). The per-interface ellipses are in
+about 385 MPa (interface 0). That is the whole front; a first point of a
+delamination can grow at about 296 MPa (interface 1,
+`result.first_growth_stress_MPa`), which is a limit where no growth is
+allowed but not a strength
+(see [First growth](physics_models.md#first-growth-of-a-delamination)). The per-interface ellipses are in
 `result.damage.delaminations`, the governing interface in
 `result.critical_sublaminate`, and the runtime notes in `result.notes`.
 

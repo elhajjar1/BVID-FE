@@ -100,6 +100,23 @@ def test_last_keyframe_is_exactly_at_the_end_stress(s_cr, s_end):
     assert keys[-1] == s_end and np.all(np.diff(keys) > 0)
 
 
+def test_first_growth_is_on_the_front_before_the_whole_front_grows(tl):
+    f = tl.film
+    g = f.first_growth
+    assert f.sigma_cr_MPa < f.sigma_first_MPa == g.stress_MPa < f.sigma_g_MPa
+    assert g.interface_index == f.interface_index
+    before = [kf for kf in tl.keyframes if not blister.started(tl, kf)]
+    assert before and all(kf.sigma_MPa < f.sigma_first_MPa for kf in before)
+    # Two opposite points of the drawn front, at the angle the model gives
+    # (measured the other way round for a film seen from behind).
+    x, y = blister.first_growth_points(tl)
+    assert (x[1], y[1]) == pytest.approx((-x[0], -y[0]))
+    fx, fy = blister._front(tl, 721)
+    assert np.hypot(fx - x[0], fy - y[0]).min() < 0.01 * f.a_mm
+    angle = np.degrees(np.arctan2(y[0], x[0])) * (-1 if f.side == "back" else 1)
+    assert np.tan(np.radians(angle)) == pytest.approx(np.tan(np.radians(g.front_angle_deg)))
+
+
 def test_schedule_maps_frames_onto_keyframes(tl):
     f = tl.film
     assert tl.stress_at(0.0) == 0.0
@@ -286,6 +303,20 @@ def test_numbers_on_screen_are_the_model_s(tl):
     assert any(s.startswith("Flat: below the film's buckling stress") for s in texts)
     _, texts = _render(tl, 0.6)
     assert any(s.startswith("Buckled: the film lifts off") for s in texts)
+
+
+def test_frame_says_when_the_front_can_start_to_grow(tl):
+    first = f"{tl.film.sigma_first_MPa:.1f} MPa"
+    row = f"{first} (0.53 to 0.88 of it in tests)"
+    ts = np.linspace(0.0, 1.0, 101)
+    t = next(t for t in ts if blister.started(tl, tl.keyframe_at(t)))
+    _, before = _render(tl, float(ts[ts < t][-1]))
+    assert row in before and "first point can grow " in before
+    assert not any(s.startswith("Past ") for s in before)
+    _, after = _render(tl, float(t))
+    assert any(s.startswith(f"Past {first} the front can start to grow") for s in after)
+    _, end = _render(tl, 1.0)
+    assert any("average G reaches G_c" in s for s in end)
 
 
 def test_frame_labels_the_caveats_and_scales(tl):

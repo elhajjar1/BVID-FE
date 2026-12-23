@@ -118,6 +118,7 @@ These errors are in-sample: `soutis_k_s` and the default `olsson_alpha` were fit
 - On Hasebe et al.'s coupons the damage area matches the C-scans, but the damage-area-based knockdown misses the effect of layup.
 - `fe3d` is qualitative: a component-wise stiffness reduction instead of cohesive surfaces, with a damage-zone factor per material (0.13 for IM7/8552 and the uncalibrated presets, 0.21 for AS4/8552) fitted in-sample to three CAI coupons. Its "LaRC05" is a quadratic Hashin-type index, not full LaRC05.
 - The delamination growth stress is a thin-film estimate (the post-buckled elliptical film on a rigid substrate), and the Soutis bound governs every coupon of the measured datasets, so the growth channel is unvalidated.
+- **A delamination may start to grow below the residual strength.** `AnalysisResults.first_growth_stress_MPa` (`semi_analytical` and `fe3d`) gives the predicted stress, with a note. In tests on 18 planted delaminations growth started at 0.53 to 0.88 of it. It is not a strength (measured impact coupons carried up to 1.5 times it) and does not enter the knockdown (issue #230).
 
 The full list, with numbers, is in [Physics Models → Limitations](https://elhajjar1.github.io/BVID-FE/physics_models/#limitations).
 

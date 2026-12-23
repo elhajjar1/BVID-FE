@@ -194,6 +194,18 @@
         }
       ]
     },
+    "first_growth_interface": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "first_growth_stress_MPa": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
     "knockdown": {
       "type": "number"
     },

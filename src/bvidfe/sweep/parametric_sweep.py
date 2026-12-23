@@ -38,7 +38,9 @@ Each returns a ``pandas.DataFrame`` with the swept input first
 ``ply_thickness_mm``) followed by ``knockdown``, ``residual_MPa``,
 ``pristine_MPa``, ``dpa_mm2``, ``dent_mm``, ``dent_basis``
 (``AnalysisResults.dent_basis``: ``"lower_bound"`` marks a dent that may be
-several times deeper), ``n_delaminations``, ``tier_used`` and ``error`` (NaN
+several times deeper), ``first_growth_MPa``
+(``AnalysisResults.first_growth_stress_MPa``, not a strength; NaN where it is
+``None``), ``n_delaminations``, ``tier_used`` and ``error`` (NaN
 on success). A failed point keeps ``n_delaminations = 0`` and ``dent_basis =
 tier_used = ""`` with NaN numbers. With
 ``csv_path`` the frame is also written as CSV (no index). Each impact
@@ -132,6 +134,9 @@ def _result_row(result: AnalysisResults) -> dict:
         "dpa_mm2": result.dpa_mm2,
         "dent_mm": result.damage.dent_depth_mm,
         "dent_basis": result.dent_basis or "",
+        "first_growth_MPa": (
+            math.nan if result.first_growth_stress_MPa is None else result.first_growth_stress_MPa
+        ),
         "n_delaminations": len(result.damage.delaminations),
         "tier_used": result.tier_used,
     }
@@ -147,6 +152,7 @@ def _nan_row() -> dict:
         "dpa_mm2": math.nan,
         "dent_mm": math.nan,
         "dent_basis": "",
+        "first_growth_MPa": math.nan,
         "n_delaminations": 0,
         "tier_used": "",
     }
@@ -197,6 +203,7 @@ _RESULT_COLS = (
     "dpa_mm2",
     "dent_mm",
     "dent_basis",
+    "first_growth_MPa",
     "n_delaminations",
     "tier_used",
     "error",
@@ -478,7 +485,8 @@ def sweep_transverse_ratios(
     The columns are ``transverse_stress_ratio``, then the other sweeps'
     (``knockdown``, ``residual_MPa`` and ``pristine_MPa``, which are
     ``|sigma_x|`` at failure along the load ray, ``dpa_mm2``, ``dent_mm``,
-    ``dent_basis``, ``n_delaminations``, ``tier_used``), then
+    ``dent_basis``, ``first_growth_MPa``, ``n_delaminations``,
+    ``tier_used``), then
     ``residual_sigma_y_MPa`` and
     ``pristine_sigma_y_MPa`` (the signed sigma_y at damaged and pristine
     failure, ``AnalysisResults.residual_transverse_stress_MPa`` and

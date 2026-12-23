@@ -57,6 +57,10 @@ from bvidfe.analysis.fe_tier import (  # noqa: E402
     FE3DSizeError,
     enable_stderr_logging,
 )
+from bvidfe.analysis.semi_analytical import (  # noqa: E402
+    FIRST_GROWTH_CARRIED_MAX,
+    FIRST_GROWTH_TESTED_RANGE,
+)
 from bvidfe.core.geometry import ImpactorGeometry, PanelGeometry  # noqa: E402
 from bvidfe.core.material import MATERIAL_LIBRARY  # noqa: E402
 from bvidfe.damage.io import (  # noqa: E402
@@ -1350,7 +1354,8 @@ with st.sidebar:
             "the stress at which the weakest buckled sublaminate grows its "
             "delamination (2D blister); TAI as empirical, except under a "
             "lateral compression (σy/σx < 0), where a buckled film can also "
-            "grow. About 0.5-3 s.\n\n"
+            "grow. About 0.5-3 s. Also gives the stress at which a "
+            "delamination starts to grow, which is not a strength.\n\n"
             "Both closed-form tiers: CAI calibrated on measured NCAMP "
             "AS4/8552 and Lovejoy & Scotti IM7/8552 coupons, about 6-9% "
             "error when fitted on one dataset and checked on the other. TAI: "
@@ -1717,6 +1722,19 @@ with tabs[0]:
                     help="fe3d's damaged over undamaged panel axial modulus, applied to "
                     "the CLT modulus. Unvalidated: no stiffness measurement backs it.",
                 )
+        first_growth = result_dict.get("first_growth_stress_MPa")
+        if first_growth is not None:
+            low, high = FIRST_GROWTH_TESTED_RANGE
+            st.metric(
+                "First delamination growth (not a strength)",
+                f"{first_growth:.1f} MPa",
+                help=f"The stress at which the delamination at interface "
+                f"{result_dict['first_growth_interface']} is predicted to start growing. "
+                f"Planted delaminations in tests started to grow at {low:g} to {high:g} of the "
+                "predicted stress. Impacted coupons carried up to "
+                f"{FIRST_GROWTH_CARRIED_MAX:g} times it before they failed, so it is a limit "
+                "only where no growth is allowed.",
+            )
         if result_dict.get("biaxial_interaction_factor") is not None:
             beta = payload["config"].transverse_stress_ratio
             st.warning(

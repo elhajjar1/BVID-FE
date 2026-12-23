@@ -1,0 +1,294 @@
+{
+  "name": "butler_t700_m21_growth",
+  "kind": "measured",
+  "reference": "R. Butler, A.T. Rhead, W. Liu, N. Kontis, 'Compressive strength of delaminated aerospace composites', Phil. Trans. R. Soc. A 370 (2012) 1759-1779, doi:10.1098/rsta.2011.0339 (accepted manuscript, University of Bath repository).",
+  "obtained": "PRINTED: layups and delaminated interface (Table 1, manuscript p. 12), far-field axial strain at buckling and at first propagation (Table 2, p. 14), ply properties, ply thickness and insert (section 3, pp. 11-12). Eight coupons of 16 plies, 210 x 100 mm, with a 39 mm PTFE circle, behind an anti-buckling guide with an 85 mm opening. One coupon per laminate; where the table gives a range both ends are listed.",
+  "checks": "Layups and strains compared again with the text of Tables 1 and 2.",
+  "caveats": [
+    "G_IIc 1.55 N/mm is an input of the source's finite element model, not a measurement.",
+    "The buckling strain of the coupons with buckling_adhesion was delayed by adhesion of the insert (the source's asterisk).",
+    "Propagation is the buckle seen outside a 39 mm circle on the image, so growth had already covered some distance.",
+    "The [0/90_2] coupon was loaded twice; the first loading is listed (1250 microstrain at buckling on the second)."
+  ],
+  "material": "T700GC/M21",
+  "ply_card": {
+    "E11_GPa": 136,
+    "E22_GPa": 8.9,
+    "G12_GPa": 4.5,
+    "nu12": 0.35,
+    "G_Ic": 0.55,
+    "G_IIc": 1.55
+  },
+  "ply_thickness_mm": 0.25,
+  "panel_mm": [
+    210,
+    100
+  ],
+  "cases": [
+    {
+      "label": "[0_2]",
+      "layup_deg": [
+        0,
+        0,
+        45,
+        -45,
+        90,
+        45,
+        -45,
+        90,
+        90,
+        -45,
+        45,
+        90,
+        -45,
+        45,
+        0,
+        0
+      ],
+      "interface_index": 1,
+      "major_mm": 19.5,
+      "minor_mm": 19.5,
+      "orientation_deg": 0,
+      "buckling_adhesion": true,
+      "measured_buckling_microstrain": [
+        1250
+      ],
+      "measured_growth_microstrain": [
+        3540
+      ]
+    },
+    {
+      "label": "[45_2]",
+      "layup_deg": [
+        45,
+        45,
+        -45,
+        -45,
+        90,
+        0,
+        90,
+        0,
+        0,
+        90,
+        0,
+        90,
+        -45,
+        -45,
+        45,
+        45
+      ],
+      "interface_index": 1,
+      "major_mm": 19.5,
+      "minor_mm": 19.5,
+      "orientation_deg": 0,
+      "buckling_adhesion": false,
+      "measured_buckling_microstrain": [
+        1200,
+        1620
+      ],
+      "measured_growth_microstrain": [
+        6310,
+        7050
+      ]
+    },
+    {
+      "label": "[45/-45]",
+      "layup_deg": [
+        45,
+        -45,
+        0,
+        0,
+        -45,
+        90,
+        45,
+        90,
+        90,
+        45,
+        90,
+        -45,
+        0,
+        0,
+        -45,
+        45
+      ],
+      "interface_index": 1,
+      "major_mm": 19.5,
+      "minor_mm": 19.5,
+      "orientation_deg": 0,
+      "buckling_adhesion": true,
+      "measured_buckling_microstrain": [
+        3010
+      ],
+      "measured_growth_microstrain": [
+        6700
+      ]
+    },
+    {
+      "label": "[90/0/90]",
+      "layup_deg": [
+        90,
+        0,
+        90,
+        45,
+        -45,
+        45,
+        -45,
+        0,
+        0,
+        -45,
+        45,
+        -45,
+        45,
+        90,
+        0,
+        90
+      ],
+      "interface_index": 2,
+      "major_mm": 19.5,
+      "minor_mm": 19.5,
+      "orientation_deg": 0,
+      "buckling_adhesion": true,
+      "measured_buckling_microstrain": [
+        2630,
+        3250
+      ],
+      "measured_growth_microstrain": [
+        3950,
+        4260
+      ]
+    },
+    {
+      "label": "[0/90_2]",
+      "layup_deg": [
+        0,
+        90,
+        90,
+        45,
+        -45,
+        45,
+        -45,
+        0,
+        0,
+        -45,
+        45,
+        -45,
+        45,
+        90,
+        90,
+        0
+      ],
+      "interface_index": 2,
+      "major_mm": 19.5,
+      "minor_mm": 19.5,
+      "orientation_deg": 0,
+      "buckling_adhesion": false,
+      "measured_buckling_microstrain": [
+        2340
+      ],
+      "measured_growth_microstrain": [
+        3700,
+        4280
+      ]
+    },
+    {
+      "label": "[90_2/0]",
+      "layup_deg": [
+        90,
+        90,
+        0,
+        45,
+        -45,
+        45,
+        -45,
+        0,
+        0,
+        -45,
+        45,
+        -45,
+        45,
+        0,
+        90,
+        90
+      ],
+      "interface_index": 2,
+      "major_mm": 19.5,
+      "minor_mm": 19.5,
+      "orientation_deg": 0,
+      "buckling_adhesion": true,
+      "measured_buckling_microstrain": [
+        2800,
+        3730
+      ],
+      "measured_growth_microstrain": [
+        3730
+      ]
+    },
+    {
+      "label": "[0_2/90]",
+      "layup_deg": [
+        0,
+        0,
+        90,
+        45,
+        -45,
+        45,
+        -45,
+        90,
+        90,
+        -45,
+        45,
+        -45,
+        45,
+        90,
+        0,
+        0
+      ],
+      "interface_index": 2,
+      "major_mm": 19.5,
+      "minor_mm": 19.5,
+      "orientation_deg": 0,
+      "buckling_adhesion": false,
+      "measured_buckling_microstrain": [
+        1060,
+        1470
+      ],
+      "measured_growth_microstrain": [
+        2650
+      ]
+    },
+    {
+      "label": "[0/45]",
+      "layup_deg": [
+        0,
+        45,
+        0,
+        -45,
+        90,
+        45,
+        -45,
+        90,
+        90,
+        -45,
+        45,
+        90,
+        -45,
+        0,
+        45,
+        0
+      ],
+      "interface_index": 1,
+      "major_mm": 19.5,
+      "minor_mm": 19.5,
+      "orientation_deg": 0,
+      "buckling_adhesion": false,
+      "measured_buckling_microstrain": [
+        400,
+        600
+      ],
+      "measured_growth_microstrain": [
+        2500,
+        2700
+      ]
+    }
+  ]
+}

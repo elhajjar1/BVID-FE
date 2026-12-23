@@ -196,6 +196,18 @@ class AnalysisResults:
         (:data:`bvidfe.impact.mapping.ONSET_ENERGY_SCATTER`); an impact
         within that range adds a note. ``None`` when the damage state was
         supplied.
+    first_growth_stress_MPa : float, optional
+        Laminate stress (``|sigma_x|``, MPa) at which a delamination starts
+        to grow somewhere on its front
+        (:func:`~bvidfe.analysis.semi_analytical.weakest_first_growth`). It
+        is not a strength and does not enter the knockdown: it is often
+        below ``residual_strength_MPa``. Planted delaminations grew at 0.53
+        to 0.88 of it. semi_analytical and fe3d, in compression and in
+        tension with a lateral compression; ``None`` otherwise, and when no
+        delamination can grow.
+    first_growth_interface : int, optional
+        The interface that grows first; it can differ from
+        ``critical_sublaminate``. ``None`` with the stress.
 
     With ``beta != 0`` the strength fields are ``|sigma_x|`` at failure
     along the proportional load ray ``(sigma_x, sigma_y) = lambda * (s, s *
@@ -263,6 +275,11 @@ class AnalysisResults:
     #: Predicted onset energy (J) of the impact, at or below which no damage
     #: is predicted; ``None`` for a supplied damage state.
     onset_energy_J: Optional[float] = None
+    #: Laminate stress (MPa) at which a delamination starts to grow, not a
+    #: strength; ``None`` for the empirical tier and where nothing can grow.
+    first_growth_stress_MPa: Optional[float] = None
+    #: The interface that grows first; ``None`` with the stress.
+    first_growth_interface: Optional[int] = None
 
     def __repr__(self) -> str:
         return (
@@ -289,6 +306,11 @@ class AnalysisResults:
             + ("  (lower bound)" if self.dent_basis == "lower_bound" else ""),
             f"  n_delaminations        : {len(self.damage.delaminations)}",
         ]
+        if self.first_growth_stress_MPa is not None:
+            lines.append(
+                f"  first_growth_stress_MPa: {self.first_growth_stress_MPa:.1f} "
+                f"(interface {self.first_growth_interface}; not a strength)"
+            )
         for name in ("E11", "E22", "G12"):
             pristine = getattr(self, f"pristine_{name}_MPa")
             if pristine is None:
@@ -333,7 +355,8 @@ class AnalysisResults:
         ``E11_knockdown`` and the same for ``E22`` and ``G12``) and the three
         biaxial fields (``pristine_transverse_stress_MPa``,
         ``residual_transverse_stress_MPa``, ``biaxial_interaction_factor``)
-        and ``dent_basis`` and ``onset_energy_J``, ``None`` as ``null``.
+        and ``dent_basis``, ``onset_energy_J``, ``first_growth_stress_MPa``
+        and ``first_growth_interface``, ``None`` as ``null``.
         ``field_results`` is left out. ``damage`` is
         :func:`~bvidfe.damage.io.damage_state_to_dict`, the schema-v1.0
         C-scan layout with ``schema_version``, so it can be saved and read
@@ -364,6 +387,8 @@ class AnalysisResults:
             "biaxial_interaction_factor",
             "dent_basis",
             "onset_energy_J",
+            "first_growth_stress_MPa",
+            "first_growth_interface",
         ):
             out[key] = getattr(self, key)
         return out
