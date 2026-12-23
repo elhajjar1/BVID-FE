@@ -11,6 +11,12 @@ from typing import ContextManager, Union
 from bvidfe._diagnostics import record_warnings, reemit, warn
 from bvidfe._types import LoadingMode
 from bvidfe.analysis.config import AnalysisConfig
+from bvidfe.analysis.fe_mesh import (
+    ZONE_REFERENCE_SEVERITY,
+    ZONE_TESTED_SEVERITY,
+    zone_inplane_factor,
+    zone_severity,
+)
 from bvidfe.analysis.fe_tier import (
     _fe3d_tai_growth,
     fe3d_basis_cache,
@@ -472,6 +478,24 @@ def _first_growth_note(first: FirstGrowth, residual_MPa: float) -> str | None:
     )
 
 
+def _fe3d_zone_note(config: AnalysisConfig) -> str:
+    """``AnalysisResults.notes`` entry of fe3d's damage-zone factor (issue
+    #235)."""
+    note = f"fe3d damage zone: in-plane stiffness x {zone_inplane_factor(config):.3g}"
+    severity = zone_severity(config)
+    low, high = ZONE_TESTED_SEVERITY
+    if severity is None:
+        return note + (
+            f", the value at an impact severity E / h^1.5 of {ZONE_REFERENCE_SEVERITY:g} "
+            "J/mm^1.5: the damage state comes without an impact energy. fe3d is then too "
+            "weak for a light impact and too strong for a severe one"
+        )
+    note += f", for an impact severity E / h^1.5 of {severity:.2f} J/mm^1.5"
+    if not low <= severity <= high:
+        note += f" (held at the end of the tested range, {low:g} to {high:g})"
+    return note
+
+
 def _fe3d_growth_note(growth: SublaminateGrowth, transverse_stress_ratio: float) -> str:
     """``AnalysisResults.notes`` entry of fe3d's delamination growth
     channel; on a biaxial run also the film axis."""
@@ -785,6 +809,8 @@ class BvidAnalysis:
         ]
         E11_knockdown, stiffness_note = _fe3d_stiffness(Ex_damaged, Ex_undamaged, "compression")
         notes.append(stiffness_note)
+        if damage.delaminations:
+            notes.append(_fe3d_zone_note(cfg))
         critical_interface = None
         sigma_growth = _growth_stress(growth)
         if growth is not None and math.isfinite(sigma_growth):
@@ -851,6 +877,8 @@ class BvidAnalysis:
         ]
         E11_knockdown, stiffness_note = _fe3d_stiffness(Ex_damaged, Ex_undamaged, "tension")
         notes.append(stiffness_note)
+        if damage.delaminations:
+            notes.append(_fe3d_zone_note(cfg))
         hole = tai_fibre_damage_hole(cfg, damage, lam)
         if hole is not None:
             size = (

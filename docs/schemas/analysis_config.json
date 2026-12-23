@@ -213,6 +213,9 @@
         "fe3d_zone_inplane_factor": {
           "type": "number"
         },
+        "fe3d_zone_severity_exponent": {
+          "type": "number"
+        },
         "fiber_break_E_threshold": {
           "type": "number"
         },

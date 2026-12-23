@@ -22,10 +22,10 @@ stiffness is positive definite for any factors in (0, 1]:
 
   - `in_plane_damage_factors[e]`   — in-plane factor in (0, 1]. Scales
                                      E11, E22 and G12 in compression,
-                                     E22 and G12 in tension. Reduced to the
-                                     material's fe3d_zone_inplane_factor
-                                     (default DAMAGE_ZONE_INPLANE_FACTOR)
-                                     through
+                                     E22 and G12 in tension. Reduced to
+                                     zone_inplane_factor (the material's
+                                     factor, lower for a more severe
+                                     impact) through
                                      the thickness inside the union of
                                      the delamination footprints (the
                                      damage zone), interpolated by the
@@ -104,14 +104,16 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import List, cast
+from typing import List, Optional, cast
 
 import numpy as np
 
 from bvidfe._diagnostics import warn
 from bvidfe.analysis.config import AnalysisConfig, MeshParams
+from bvidfe.core.laminate import _normalise_ply_thicknesses
 from bvidfe.core.material import MATERIAL_LIBRARY
 from bvidfe.damage.state import DamageState, DelaminationEllipse
+from bvidfe.impact.dent_model import impact_severity
 
 # Out-of-plane stiffness fraction at delaminated interfaces. Representative
 # of the post-delamination through-thickness / transverse-shear modulus
@@ -126,32 +128,35 @@ DAMAGE_OOP_FACTOR = 0.05
 DAMAGE_FIBER_BREAK_INPLANE_FACTOR = 0.30
 
 # In-plane stiffness fraction of the damage zone (soft inclusion over the
-# projected damage area, every ply). It is a material property,
-# OrthotropicMaterial.fe3d_zone_inplane_factor, which build_fe_mesh reads
-# from the config's material; this is its default (apply_damage's too).
-# Its strengths drop with it (strain
+# projected damage area, every ply), at the reference impact severity
+# ZONE_REFERENCE_SEVERITY, and of a damage state without an impact energy. It
+# is OrthotropicMaterial.fe3d_zone_inplane_factor; this is its default
+# (apply_damage's too). The zone's strengths drop with it (strain
 # equivalence, see fe_tier._failure_stress_material). Under tension it
 # scales only the matrix-dominated terms: the fibre-direction stiffness,
 # and so the fibre tension strength, stay intact (fiber_tension_factors).
-# Error of the fe3d strength against the measured CAI (5 mm mesh, the
-# delaminations kept inside the ASTM D7136 impact window) on three coupons:
-# the first NCAMP AS4/8552 [45/0/-45/90]3s one, the first Lovejoy & Scotti
-# IM7/8552 [45/0/-45/90]4s one and their first 40-ply hard laminate:
-#   0.11: -29.4%, -4.7%, -12.8%    0.13: -23.4%, +4.2%, -4.5%
-#   0.15: -17.4%, +12.8%, +3.7%    0.17: -11.5%, +20.3%, +11.6%
-# First-ply failure sets all three. No single factor fits both materials:
-# NCAMP wants 0.210, the Lovejoy & Scotti coupons 0.120 and 0.141. The
-# Girona AS4/8552 coupons (gonzalez_as4_8552_cai, with their C-scan areas)
-# want about 0.2 too, and neither energy per thickness nor the dent splits
-# the two families, so the factor was made a material constant: the AS4/8552
-# card takes 0.21, fitted to the NCAMP coupon alone (Girona out of sample: 6.0%
-# MAE with the C-scan areas, 20.8% at 0.13), and IM7/8552 this default. A
-# second IM7/8552 laboratory (Sun & Hallett) wants 0.20-0.25 on its unblocked
-# laminate, so it does not follow the material after all (issue #235). The
-# other presets take the default uncalibrated. The values before issue #205 (0.219 and 0.15) were fitted to
-# a zone softer than its factor (see the module docstring). See
-# validation/README.md (fe3d damage-zone factor) for the history.
-DAMAGE_ZONE_INPLANE_FACTOR = 0.13
+#
+# The factor falls with the severity S = E / h^1.5 of the impact
+# (zone_inplane_factor; issue #235). Fitted to the factor at which fe3d (5 mm
+# mesh, delaminations kept inside the impact window) gives the measured CAI
+# strength of 33 coupons at their C-scan area: Gonzalez et al. 12 and NCAMP
+# 1 (AS4/8552; NCAMP at Falco et al.'s area for its layup), Sun & Hallett 12
+# and Lovejoy & Scotti 4 (IM7/8552), Portanova 4 (AS4/3501-6). Log least
+# squares: 0.189 at 2.5 J/mm^1.5 and an exponent of 0.39; 90% intervals
+# 0.18-0.20 and 0.29-0.51. It falls within each laboratory that varied the
+# energy. The mean error at measured areas is 6.5% (7.5% on a laboratory left
+# out of the fit), against 12.8% for the best single factor left out the same
+# way and 14.3% with the values before, one per material: 0.21 for AS4/8552
+# and 0.13, fitted to Lovejoy & Scotti, for the others. Lovejoy & Scotti come
+# out 12% too strong: the severity explains part of their low factors, 0.12 to
+# 0.16, not all of it. See validation/README.md (fe3d damage-zone factor),
+# validation/fit_fe3d_zone.py and validation/fe3d_zone/.
+DAMAGE_ZONE_INPLANE_FACTOR = 0.19
+
+# Severity (J/mm^1.5) at which the material's factor holds, and the range of
+# the fitted coupons: the factor is held at its value there outside it.
+ZONE_REFERENCE_SEVERITY = 2.5
+ZONE_TESTED_SEVERITY = (0.75, 4.8)
 
 # Sub-sampling grid (per side) for the fraction of an element's area inside
 # the damage zone. A binary centroid test moved whole elements in or out of
@@ -436,14 +441,32 @@ def fibre_damage_hole_elements(
     return hit
 
 
-def material_zone_inplane_factor(config: AnalysisConfig) -> float:
-    """The damage zone's in-plane factor of ``config``'s material
-    (``OrthotropicMaterial.fe3d_zone_inplane_factor``; a preset name is
-    looked up in ``MATERIAL_LIBRARY``)."""
+def zone_severity(config: AnalysisConfig) -> Optional[float]:
+    """Severity ``E / h ** 1.5`` (J/mm^1.5) of ``config``'s impact, ``None``
+    for a damage state without an impact energy."""
+    if config.impact is None:
+        return None
+    h = float(sum(_normalise_ply_thicknesses(config.ply_thickness_mm, len(config.layup_deg))))
+    return impact_severity(config.impact.energy_J, h)
+
+
+def zone_inplane_factor(config: AnalysisConfig) -> float:
+    """The damage zone's in-plane factor for ``config``: its material's
+    ``fe3d_zone_inplane_factor`` times ``(S / ZONE_REFERENCE_SEVERITY) **
+    -fe3d_zone_severity_exponent``, at most 1, with ``S`` the severity of
+    the impact held within ``ZONE_TESTED_SEVERITY`` (issue #235). Without an
+    impact energy (a C-scan) it is ``fe3d_zone_inplane_factor`` itself. A
+    preset name is looked up in ``MATERIAL_LIBRARY``."""
     material = config.material
     if isinstance(material, str):
         material = MATERIAL_LIBRARY[material]
-    return float(material.fe3d_zone_inplane_factor)
+    factor = float(material.fe3d_zone_inplane_factor)
+    severity = zone_severity(config)
+    if severity is None or material.fe3d_zone_severity_exponent == 0:
+        return factor
+    low, high = ZONE_TESTED_SEVERITY
+    ratio = min(max(severity, low), high) / ZONE_REFERENCE_SEVERITY
+    return min(1.0, factor * ratio**-material.fe3d_zone_severity_exponent)
 
 
 def apply_damage(
@@ -455,8 +478,8 @@ def apply_damage(
 
     Out-of-plane reduction of the elements of the two plies bounding a
     delaminated interface whose centroid lies in its ellipse; in-plane
-    reduction to ``zone_inplane_factor`` (the material's
-    ``fe3d_zone_inplane_factor``, which ``build_fe_mesh`` passes; default
+    reduction to ``zone_inplane_factor`` (``build_fe_mesh`` passes
+    :func:`zone_inplane_factor` of the config; default
     ``DAMAGE_ZONE_INPLANE_FACTOR``) of every element overlapping any
     ellipse (the damage zone, all plies),
     interpolated by the fraction of its area inside the zone; then
@@ -583,8 +606,7 @@ def build_fe_mesh(config: AnalysisConfig, damage: DamageState) -> FeMesh:
     thickness from ``z = 0`` (ply 0) upwards, at the resolution of
     ``config.mesh`` (``MeshParams()`` when ``None``); ``damage`` sets the
     per-element damage factors (see the module docstring), the damage
-    zone's in-plane one from ``config.material``'s
-    ``fe3d_zone_inplane_factor``. The
+    zone's in-plane one from :func:`zone_inplane_factor`. The
     damage-independent skeleton of the last mesh is cached, so a sweep
     that changes only the damage rebuilds only the factors.
 
@@ -606,4 +628,4 @@ def build_fe_mesh(config: AnalysisConfig, damage: DamageState) -> FeMesh:
         # for the whole run; this bounds memory to one mesh).
         _SKELETON_CACHE.clear()
         _SKELETON_CACHE[sig] = skeleton
-    return apply_damage(skeleton, damage, material_zone_inplane_factor(config))
+    return apply_damage(skeleton, damage, zone_inplane_factor(config))

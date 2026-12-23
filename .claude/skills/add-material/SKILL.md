@@ -57,8 +57,9 @@ unless the user has material-specific calibration data. The
 `soutis_k_s` default (4.8) is calibrated on the measured CAI datasets in
 `validation/datasets/`, and the `olsson_alpha` default (0.0765) on Lovejoy &
 Scotti's IM7/8552 C-scan areas; do not override either per material
-without measured data for that material (CAI strengths for `soutis_k_s`,
-C-scan damage areas for `olsson_alpha`, as for T800S/3900-2B and
+without measured data for that material (CAI strengths at measured damage
+areas for `soutis_k_s`, C-scan damage areas for `olsson_alpha`, as for
+AS4/8552, which has both, T800S/3900-2B and
 AS4/3501-6, whose value was fitted together with its measured `G_IIc`: the
 area scales with `olsson_alpha / G_IIc`, so change the two together, and fit
 `olsson_alpha` with the material's `olsson_onset_share`: 1 (default) for an

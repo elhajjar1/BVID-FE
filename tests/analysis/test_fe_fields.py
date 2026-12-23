@@ -45,7 +45,7 @@ from bvidfe.failure.larc05 import larc05_index_batch
 from bvidfe.failure.puck import puck_index_batch
 from bvidfe.failure.tsai_wu import tsai_wu_index_batch
 from bvidfe.solver.assembler import assemble_global_stiffness
-from tests._area import area_from_zero
+from tests._area import area_from_zero, former_zone
 from tests.analysis._fe3d_fixtures import QI8, impact_cfg
 
 REPO = Path(__file__).resolve().parents[2]
@@ -61,9 +61,10 @@ SMALL_DAMAGE = DamageState(
 
 
 def _small_cfg(loading: str, beta: float = 0.0) -> AnalysisConfig:
-    """8-ply QI IM7/8552, 40 x 30 mm, 2.5 mm mesh, ``SMALL_DAMAGE``."""
+    """8-ply QI IM7/8552, 40 x 30 mm, 2.5 mm mesh, ``SMALL_DAMAGE``, with the
+    damage zone of the pinned code (issue #235)."""
     return AnalysisConfig(
-        material="IM7/8552",
+        material=former_zone(),
         layup_deg=QI8,
         ply_thickness_mm=0.152,
         panel=PanelGeometry(40.0, 30.0),
@@ -75,7 +76,8 @@ def _small_cfg(loading: str, beta: float = 0.0) -> AnalysisConfig:
     )
 
 
-# The impact-driven cases keep the damage area of the pinned code (issue #232).
+# The impact-driven cases keep the damage area and the damage zone of the
+# pinned code (issues #232 and #235).
 _CAI, _TAI = (
     impact_cfg(loading, energy_J, area_from_zero())
     for loading, energy_J in (("compression", 10.0), ("tension", 20.0))

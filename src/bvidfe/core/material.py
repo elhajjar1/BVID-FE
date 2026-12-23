@@ -59,10 +59,11 @@ class OrthotropicMaterial:
         Fraction of the impact energy that delaminates, once the impact is
         past the onset energy: ``DPA = olsson_alpha * (E - (1 -
         olsson_onset_share) * E_onset) / G_IIc``. Default 0.0765 (fitted to
-        Lovejoy & Scotti's IM7/8552 C-scan areas); 0.0605 for T800S/3900-2B
-        (with ``olsson_onset_share`` = 0) and 0.0393 for AS4/3501-6, each
-        fitted to measured areas on that material. Fitted together with
-        ``olsson_onset_share``: change the two together.
+        Lovejoy & Scotti's IM7/8552 C-scan areas); 0.054 for AS4/8552,
+        0.0393 for AS4/3501-6 and 0.0605 for T800S/3900-2B (with
+        ``olsson_onset_share`` = 0), each fitted to measured areas on that
+        material. Fitted together with ``olsson_onset_share``: change the
+        two together.
     dent_beta, dent_gamma : float
         Dent depth ``d = dent_beta * (E - E_onset) ** dent_gamma`` (mm, E in
         J) for a hemispherical impactor, times an impactor-shape factor
@@ -91,8 +92,10 @@ class OrthotropicMaterial:
     soutis_k_s, soutis_m : float
         Soutis CAI knockdown ``1 / (1 + k_s (DPA / A_ref) ** m)``, see
         :func:`bvidfe.failure.soutis_openhole.soutis_cai`. Defaults 4.8
-        (calibrated on the NCAMP AS4/8552 and Lovejoy & Scotti IM7/8552 CAI
-        data) and 0.5.
+        (calibrated on Lovejoy & Scotti's IM7/8552 and, with its former
+        damage area, NCAMP's AS4/8552 CAI data) and 0.5. ``soutis_k_s`` is
+        5.5 for AS4/8552, fitted at measured damage areas (issue #233): it
+        belongs to that card's ``olsson_alpha``.
     wn_d0_mm : float
         Whitney-Nuismer characteristic distance (mm) of the TAI model;
         default 1.0.
@@ -131,10 +134,16 @@ class OrthotropicMaterial:
         ply under the delamination footprints, a soft inclusion), ``0 < f
         <= 1``, see :mod:`bvidfe.analysis.fe_mesh`. In compression it
         scales E11, E22 and G12 of the zone's plies, in tension only E22
-        and G12. Default 0.13 (``fe_mesh.DAMAGE_ZONE_INPLANE_FACTOR``),
-        fitted to Lovejoy & Scotti's IM7/8552 CAI coupons; 0.21 for
-        AS4/8552, fitted to one NCAMP coupon. The other presets keep the
-        default, which is not calibrated for them.
+        and G12. The value at an impact severity ``E / h ** 1.5`` of 2.5
+        J/mm^1.5, and that of a damage state without an impact energy (a
+        C-scan). Default 0.19 (``fe_mesh.DAMAGE_ZONE_INPLANE_FACTOR``),
+        fitted to 33 measured CAI coupons of three materials (issue #235).
+    fe3d_zone_severity_exponent : float
+        fe3d only: how fast that factor falls with the severity ``S`` of the
+        impact, ``f = fe3d_zone_inplane_factor * (S / 2.5) ** -n``, ``n >=
+        0``, with ``S`` held within the tested 0.75 to 4.8 J/mm^1.5
+        (``fe_mesh.zone_inplane_factor``). Default 0.4, same fit. 0 gives
+        one factor for every impact.
     nu23 : float, optional
         Transverse (2-3) Poisson's ratio of the 3D compliance; ``None``
         resolves (``nu23_resolved``) to ``E22 / (2 G23) - 1``, the value G23
@@ -204,7 +213,9 @@ class OrthotropicMaterial:
     # that steps at the onset (issue #232), where 4.7 is 0.06 points better
     # and the measured areas ask for 4.9 to 5.2. Fitted on NCAMP alone (4.7)
     # it predicts Lovejoy & Scotti at 9.0%; on Lovejoy & Scotti alone (5.2),
-    # NCAMP at 6.3%.
+    # NCAMP at 6.3%. AS4/8552 has its own area constant and k_s since issue
+    # #233 (see its card), so 4.8 now rests on Lovejoy & Scotti alone, which
+    # it fits within 0.6 points of their own optimum.
     soutis_k_s: float = 4.8
     soutis_m: float = 0.5
     wn_d0_mm: float = 1.0
@@ -233,12 +244,11 @@ class OrthotropicMaterial:
     # ``nu23_resolved``); set it when nu23 is measured independently of G23.
     nu23: Optional[float] = None
     # fe3d damage zone: in-plane stiffness fraction of every ply under the
-    # delamination footprints (fe_mesh.apply_damage). The default is
-    # fe_mesh.DAMAGE_ZONE_INPLANE_FACTOR, fitted to Lovejoy & Scotti's
-    # IM7/8552 coupons (within 5%); see the comment there and validation/README.md
-    # (fe3d damage-zone factor). AS4/8552 sets its own value. After the
-    # older fields, so positional construction is unchanged.
-    fe3d_zone_inplane_factor: float = 0.13
+    # delamination footprints (fe_mesh.apply_damage), at the reference impact
+    # severity. The default is fe_mesh.DAMAGE_ZONE_INPLANE_FACTOR; see the
+    # comment there and validation/README.md (fe3d damage-zone factor). After
+    # the older fields, so positional construction is unchanged.
+    fe3d_zone_inplane_factor: float = 0.19
     # TAI hole against the impact (issue #229): diameter = tai_hole_slope_mm x
     # (E / h^1.5 - tai_energy_threshold), E in J and h in mm, no smaller than
     # tai_notch_fraction x the footprint width and no larger than that width.
@@ -284,6 +294,11 @@ class OrthotropicMaterial:
     # T800S/3900-2B areas want 0 (best 0.09), see that preset. See
     # validation/README.md (Damage area at the onset).
     olsson_onset_share: float = 1.0
+    # fe3d's damage-zone factor against the impact severity S = E / h^1.5
+    # (issue #235): fe3d_zone_inplane_factor * (S / 2.5)^-n. A more severe
+    # impact leaves less stiffness in the zone. See
+    # fe_mesh.DAMAGE_ZONE_INPLANE_FACTOR for the fit.
+    fe3d_zone_severity_exponent: float = 0.4
 
     def __post_init__(self) -> None:
         # Every numeric field goes through bvidfe._validation so that NaN,
@@ -327,6 +342,7 @@ class OrthotropicMaterial:
             "dent_knee_severity",
             "dent_fibre_coeff_mm",
             "olsson_onset_share",
+            "fe3d_zone_severity_exponent",
         ):
             require_non_negative(getattr(self, k), f"{cls}.{k}")
         for k in ("dent_gamma", "soutis_m", "wn_d0_mm", "tai_dent_exponent"):
@@ -488,11 +504,7 @@ MATERIAL_LIBRARY: dict[str, OrthotropicMaterial] = {
     # LaRC03 transverse shear strength from Yc at a 53 deg fracture plane
     # (Davila, Camanho & Rose, J Compos Mater 39, 2005). G_Ic and G_IIc are the
     # IM7/8552 values (same 8552 matrix), as Gonzalez et al. (Compos Struct 94,
-    # 2012) use for AS4/8552. fe3d_zone_inplane_factor is fitted to the first
-    # NCAMP coupon alone (fe3d at the default 5 mm mesh matches its measured
-    # CAI at 0.2096; 0.21 is 0.1% high), so the Girona AS4/8552 coupons
-    # (validation/datasets/gonzalez_as4_8552_cai.json) are out of sample: 6.0%
-    # MAE with their C-scan areas, 20.8% at the default 0.13.
+    # 2012) use for AS4/8552.
     "AS4/8552": OrthotropicMaterial(
         name="AS4/8552",
         E11=127300,
@@ -510,7 +522,18 @@ MATERIAL_LIBRARY: dict[str, OrthotropicMaterial] = {
         G_Ic=0.28,
         G_IIc=0.79,
         rho=1.59e-6,
-        fe3d_zone_inplane_factor=0.21,
+        # Damage area (issue #233): the median predicted / measured area is 1
+        # at 0.0539 over Falco et al.'s 21 unperforated coupons (Compos Struct
+        # 287, 2022, 115278, Fig. 5; 0.0513 alone) and Gonzalez et al.'s four
+        # without clustered plies (Compos Struct 94, 2012; 0.0547 alone). It
+        # was 1.41 at the default 0.0765. Clustered plies delaminate more:
+        # theirs ask for 0.089 (pairs) and 0.141 (fours).
+        olsson_alpha=0.054,
+        # The strength constant at measured areas: 5.7 on NCAMP's seven
+        # coupons, with Falco et al.'s area for the same layup (2,011 mm^2 at
+        # 30 J; NCAMP reports none), and 5.2 on Gonzalez et al.'s four.
+        # Between the two; at the default 4.8 NCAMP is 11.7% too strong there.
+        soutis_k_s=5.5,
         # Dent knee and coefficient: log least squares on the 40 dents of
         # Falco et al. (Compos Struct 287, 2022, 115278, Fig. 2(a)), five
         # AS4/8552 laminates of 2.9 to 6.3 mm struck at 6 to 70 J (2.00 and

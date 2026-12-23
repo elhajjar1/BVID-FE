@@ -7,13 +7,13 @@ composite-after-impact test data.
 
 | Dataset | Material | Loading | Cases | Target MAE | Empirical | Semi-analytical | Calibration role |
 |---|---|---|---|---|---|---|---|
-| `ncamp_as4_8552_cai` | AS4/8552 | CAI | 7 | 15% | 1.8% | 1.8% | In-sample for `soutis_k_s` (pooled fit) and the AS4/8552 fe3d zone factor (coupon #0); damage area out of sample |
-| `lovejoy_scotti_im7_8552_cai` | IM7/8552 | CAI | 8 | 15% | 8.9% | 8.9% | In-sample for `soutis_k_s`, `olsson_alpha` (areas) and the IM7/8552 (default) fe3d zone factor (QI #0, hard #4) |
+| `ncamp_as4_8552_cai` | AS4/8552 | CAI | 7 | 15% | 2.0% | 2.0% | In-sample for the AS4/8552 `soutis_k_s` (at another laboratory's area for its layup) and, one coupon, for the fe3d zone factor; damage area out of sample |
+| `lovejoy_scotti_im7_8552_cai` | IM7/8552 | CAI | 8 | 15% | 8.9% | 8.9% | In-sample for the default `soutis_k_s` and `olsson_alpha` (areas); 4 of its coupons are in the fit of the fe3d zone factor |
 | `hasebe_t800s_3900_2b_cai` (not gated) | T800S/3900-2B | CAI | 343 | 15% | 21.5% | 21.5% | Areas in-sample (T800S `olsson_alpha`, impactor shape and diameter factors); strengths not fitted |
 | `korbelin_m21_t800s_tai` (not gated) | M21/T800S (T800S/3900-2B card) | TAI | 5 | 15% | 3.5% | 3.5% | In-sample for `tai_notch_fraction` (the smallest TAI hole) and for the T800S/3900-2B `tai_energy_threshold` |
-| `gonzalez_as4_8552_cai` (reported, not gated) | AS4/8552 | CAI | 19 | 15% | 13.3% | 13.3% | Out of sample for the strength; areas as for Sun & Hallett's |
+| `gonzalez_as4_8552_cai` (reported, not gated) | AS4/8552 | CAI | 19 | 15% | 13.8% | 13.8% | Its four coupons without clustered plies are in the fit of the AS4/8552 `olsson_alpha` (areas) and `soutis_k_s`, 12 in the fit of the fe3d zone factor; the rest out of sample |
 | `sun_hallett_im7_8552_cai` (not gated) | IM7/8552 | CAI | 12 | 15% | 5.3% | 5.3% | Out of sample for the strength; its damage areas helped to set `olsson_onset_share` |
-| `rhead_as4_8552_cai` (not gated) | AS4/8552 | CAI | 4 | 15% | 9.6% | 9.6% | Out of sample |
+| `rhead_as4_8552_cai` (not gated) | AS4/8552 | CAI | 4 | 15% | 9.0% | 9.0% | Out of sample |
 | `poe_as4_3501_6_cai` (not gated) | AS4/3501-6 | CAI | 7 | 15% | 11.4% | 11.4% | Out of sample for the strength; its damage areas are in the fit of the card's `olsson_alpha` |
 | `demuts_as4_3501_6_cai` (not gated) | AS4/3501-6 | CAI | 3 means | 15% | 33.2% | 33.2% | Out of sample for the strength; areas as above |
 | `portanova_as4_3501_6_cai` (not gated) | AS4/3501-6 | CAI | 4 means | 15% | 5.1% | 5.1% | Out of sample for the strength; areas as above |
@@ -22,8 +22,9 @@ composite-after-impact test data.
 
 These are the MAEs `validate_bvid_public.py` prints (rounded). Three
 things the gate does not show:
-- **The gated strength MAEs are in-sample.** `soutis_k_s` = 4.8 is the
-  pooled optimum over NCAMP and Lovejoy & Scotti, so both gated MAEs are
+- **The gated strength MAEs are in-sample.** `soutis_k_s` = 4.8 was the
+  pooled optimum over NCAMP and Lovejoy & Scotti, and AS4/8552's 5.5 is
+  fitted to NCAMP and González et al., so both gated MAEs are
   in-sample; the fair measure is the cross-dataset check under
   [Calibration of `soutis_k_s`](#calibration-of-soutis_k_s) (6.3–9.0%).
   Hasebe et al.'s strengths are not fitted, but the model is known to
@@ -78,11 +79,9 @@ energy. The report does not give the impactor mass or tup, so the ASTM
 D7136 standard values (5.5 kg, 0.625 in hemispherical) are used, and the
 plate is impacted on the standard's 125 × 75 mm support window
 (`impact_panel_*`), which also confines the predicted delaminations. It
-reports no dent depth or damage area. The fe3d tier gives 178.7 MPa on
-the first coupon (0.6% high), to which the AS4/8552 damage-zone factor is
-fitted (see below; 0.1% high when it was fitted, before the damage area
-stepped at the onset, issue #232). On the other six it scores 2.1% MAE.
-At about 20 s per coupon it is not run in CI.
+reports no dent depth or damage area. The fe3d tier scores 2.4% MAE on the
+seven coupons (+2.0% bias; 180.2 against 177.6 MPa on the first). At about
+20 s per coupon it is not run in CI.
 
 **`lovejoy_scotti_im7_8552_cai`** is measured data: Lovejoy & Scotti, NASA
 LaRC 2019 (NTRS 20200002432), Tables 1 and 4. It has the eight standard-ply
@@ -106,8 +105,9 @@ a single ply thickness.
 ### fe3d damage-zone factor
 
 fe3d softens the in-plane stiffness of every ply under the damage
-footprint by a factor, now the material's `fe3d_zone_inplane_factor`
-(see *One factor per material* below). It was an unfitted 0.30. With
+footprint by a factor that falls with the severity of the impact (see *The factor
+follows the severity of the impact* below; this section keeps the history
+that led to it). It was an unfitted 0.30. With
 the energy-balance damage area the zone shrank, and 0.30 put the
 quasi-isotropic coupons 30–36% high. A first sweep on three coupons (error
 of the fe3d strength against the measured CAI), with the delaminations
@@ -191,9 +191,7 @@ elongated ellipses at 22.5°; with the near-round footprints of the
 corrected template the two families part. Which part of the model
 separates them (material, thickness, energy or damage area: 2,783 mm² on
 the NCAMP coupon against 5,269 and 6,542 mm²) could not be told from
-these two datasets. The Girona AS4/8552 coupons below settle as much of
-it as one more dataset can: the factor follows the material (or the
-lab), not the energy. fe3d takes about 20 s on the 24-ply NCAMP coupon
+these two datasets. fe3d takes about 20 s on the 24-ply NCAMP coupon
 and about 45 s on the 40-ply hard laminate (5 mm mesh).
 
 **A corrected zone, and a refit (issue #205).** The zone above scaled
@@ -233,7 +231,7 @@ the template grows self-similarly until its width reaches the 75 mm
 impact window at about 4,200 mm². Beyond that, all further area goes
 along the load direction, which lowers the flank concentration. fe3d on
 the NCAMP coupon therefore gives a knockdown with a minimum at the cap
-(at its factor, 0.21):
+(at a fixed factor of 0.21):
 
 | Damage area (mm²) | 1,400 | 2,783 | 3,500 | 4,200 | 5,269 | 6,023 |
 |---|---|---|---|---|---|---|
@@ -264,9 +262,9 @@ factor 0.15.
 - **What would decide it:** measured damage widths from large-area ASTM
   C-scans, and an energy series on a single laminate and coupon. The
   Girona AS4/8552 coupons below are such a series, with C-scan areas.
-  Their clustered laminates need no damage wider than the window, and no
-  severity law strong enough to split the two families, so the factor is
-  now per material.
+  Their clustered laminates need no damage wider than the window. With two
+  more laboratories the severity turned out to matter
+  ([below](#fe3d-damage-zone-factor), issue #235).
 - **What is not adopted:**
   - Bounding the footprint by the coupon edges (with the factor refitted
     to 0.22) brings back the area dependence. It scores NCAMP +0.2%,
@@ -276,204 +274,104 @@ factor 0.15.
   - Softening only the plies bounding a delamination gives no size
     effect in 3D.
 
-**One factor per material.** The factor is now a material constant,
-`OrthotropicMaterial.fe3d_zone_inplane_factor`, and
-`DAMAGE_ZONE_INPLANE_FACTOR` (0.13) is its default:
+**The factor follows the severity of the impact (issue #235).** From then
+until issue #235 the factor was a material constant: 0.21 for AS4/8552, fitted
+to the first NCAMP coupon, and 0.13 for the others, fitted to Lovejoy &
+Scotti's IM7/8552 coupons. A second IM7/8552 laboratory, Sun & Hallett, did
+not agree: fe3d was 25% too weak on its unblocked laminate. Nor did Portanova's
+AS4/3501-6 coupons, 20% too weak. The factor is now
 
-| Material | Factor | Fitted on | Error at the fit |
+```text
+f = 0.19 (S / 2.5)^−0.4,    S = E / h^1.5 in J/mm^1.5, held within 0.75 to 4.8
+```
+
+for every preset: `fe3d_zone_inplane_factor` (`DAMAGE_ZONE_INPLANE_FACTOR`) at
+the reference severity 2.5, and `fe3d_zone_severity_exponent`. `S` is the
+severity that the dent and the TAI hole already use. A damage state without an
+impact energy (a C-scan) takes 0.19. A run's notes say which factor it used.
+
+*The fit.* `validation/fit_fe3d_zone.py` finds the factor f\* at which fe3d (5 mm
+mesh) gives each coupon's measured strength **at its measured damage area**, so
+that errors of the area law stay out of it: the predicted delaminations are
+scaled to the C-scan area, inside the impact window, and f\* is interpolated
+between runs at 0.15 and 0.25. NCAMP reports no area; its first coupon takes
+the one Falcó et al. measured on the same layup. Poe et al.'s coupons are above
+fe3d's size cap. The records are in `validation/fe3d_zone/matching_factors.json`,
+and `tests/analysis/test_fe3d_zone_severity.py` repeats the fit: 0.189 and
+0.39 by log least squares over 33 coupons (90% intervals 0.18–0.20 and
+0.29–0.51).
+
+| Set | n | `S` | f\* | Before | Rule | Rule, set left out | One factor, set left out |
+|---|---|---|---|---|---|---|---|
+| González et al., AS4/8552 | 12 | 1.4–2.8 | 0.169–0.257 | 6.1% (+3.2%) | 3.6% (+0.5%) | 3.7% (+0.3%) | 4.6% (−3.5%) |
+| NCAMP #0, AS4/8552 | 1 | 3.2 | 0.170 | 11.4% (+11.4%) | 1.0% (+1.0%) | 0.9% (+0.9%) | 7.2% (+7.2%) |
+| Sun & Hallett, IM7/8552 | 12 | 0.75–2.5 | 0.156–0.301 | 24.4% (−24.4%) | 8.6% (−1.6%) | 8.7% (−2.5%) | 13.4% (−12.1%) |
+| Lovejoy & Scotti, IM7/8552 | 4 | 3.2–3.6 | 0.122–0.157 | 5.9% (−3.8%) | 11.7% (+11.7%) | 16.6% (+16.6%) | 25.5% (+25.5%) |
+| Portanova, AS4/3501-6 | 4 | 1.0–4.8 | 0.147–0.302 | 23.8% (−23.8%) | 7.4% (−5.5%) | 7.4% (−6.7%) | 13.4% (−7.0%) |
+| Mean of the sets | | | | 14.3% | 6.5% | 7.5% | 12.8% |
+
+(MAE and bias of fe3d at the measured area.)
+
+- **It is not the material.** Each of the three that has two sets or a range
+  of energies spans much the same f\*.
+- **It holds within a laboratory.** On the same laminate and rig f\* falls as
+  the energy rises: 0.301 to 0.229 from 10 to 20 J on Sun & Hallett's
+  unblocked laminate, 0.302 to 0.147 from 10 to 41 J on Portanova's 32 plies.
+  The exponent is 0.29 on González's coupons, 0.17 on Sun & Hallett's and
+  0.33 on Portanova's, against 0.39 between them all.
+- **It does not explain all of Lovejoy & Scotti.** Their impacts are among the
+  most severe, and their low factors are what fixed 0.13; the severity
+  accounts for part of that. Their quasi-isotropic laminate wants 0.12 to
+  0.13 where the rule gives 0.16.
+- **This replaces an earlier conclusion.** With González's series alone the
+  exponent (0.28 on `E / h`) was judged too weak to matter, because it could
+  not reach Lovejoy & Scotti. Two more laboratories show that it does matter,
+  and that Lovejoy & Scotti are the exception.
+- **The thickness exponent is not resolved.** `E / h` and `E / h²` fit about as
+  well (left-out errors within about a point); 1.5 is kept because the dent and
+  the TAI hole use it.
+
+*From the impact energy*, with the predicted damage areas (all coupons, 5 mm
+mesh; AS4/8552 also with its new area constant, [below](#as48552-its-own-area-and-strength-constants)):
+
+| Dataset | n | Before | Now |
 |---|---|---|---|
-| AS4/8552 | 0.21 | NCAMP #0 alone | +0.1% (177.9 MPa) |
-| IM7/8552 (the default) | 0.13 | Lovejoy & Scotti QI #0 and hard #4 | +4.2%, −4.5% |
-| AS4/3501-6, T700/2510, T800S/3900-2B, T800/epoxy | 0.13 | nothing (uncalibrated) | – |
+| `ncamp_as4_8552_cai` | 7 | 1.9% (0.0%) | 2.4% (+2.0%) |
+| `lovejoy_scotti_im7_8552_cai` | 8 | 7.2% (+0.4%) | 15.5% (+15.5%) |
+| `gonzalez_as4_8552_cai` | 19 | 11.4% (−1.1%) | 12.2% (+4.6%) |
+| `rhead_as4_8552_cai` | 4 | 20.9% (−20.9%) | 11.6% (−5.9%) |
+| `sun_hallett_im7_8552_cai` | 12 | 19.5% (−18.9%) | 8.9% (+2.7%) |
+| `portanova_as4_3501_6_cai` | 4 | 19.8% (−18.1%) | 7.4% (+0.4%) |
+| Mean of the CAI sets | | 13.5% | 9.7% |
+| `portanova_as4_3501_6_tai` | 12 | 7.7% (−7.7%) | 7.1% (−6.8%) |
+| `korbelin_m21_t800s_tai` | 5 | 3.6% (−2.2%) | 3.6% (−1.8%) |
 
-(0.219 and 0.15 before issue #205.) The AS4/8552 value is fitted to the
-NCAMP coupon alone, so that the Girona coupons test it out of sample.
-fe3d at 5 mm on NCAMP #0 is linear in the factor: 175.3, 177.9 and
-180.4 MPa at 0.205, 0.21 and 0.215. It matches the measured 177.65 MPa at
-0.2096.
-- **What a third digit is worth:** nothing. NCAMP's seven coupons span
-  171–182 MPa, and the factor that matches each spans 0.199–0.215.
-- **NCAMP's other six coupons** (same lab and laminate, out of sample for
-  fe3d): 1.6% MAE at 0.21, against 22.7% at 0.13.
+- **Lovejoy & Scotti get worse**, 15.5% too strong: 21.6% on the
+  quasi-isotropic laminate and 9.5% on the hard one. The former factor was
+  fitted to them.
+- **Laminates with blocked plies are too strong** from the impact energy:
+  17% and 20% on González's pairs and fours and 12% on Sun & Hallett's pairs.
+  At their measured areas they are within 1% and 2% on average on González's:
+  the area law does not see ply blocking, and gives them too little damage.
+- **In tension** the zone scales the matrix-dominated moduli only, and the
+  hole for the broken fibres sets the strength, so little changes. The rule is
+  not fitted to tension.
 
-**The IM7/8552 value does not carry over to a second laboratory** (issue
-#235). Lovejoy & Scotti was the only IM7/8552 CAI source when the factor was
-fitted, so the material and the lab were confounded. Sun & Hallett's twelve
-IM7/8552 coupons (`sun_hallett_im7_8552_cai`, 4 mm, 6–20 J; fe3d at 5 mm
-with the predicted damage) want the AS4/8552 value:
-
-| Laminate | E (J) | C-scan / predicted (mm²) | Measured (MPa) | fe3d at 0.13 | fe3d at 0.21 | f\* |
-|---|---|---|---|---|---|---|
-| unblocked | 10 | 1,187 / 624 | 282.8 | 235.0 (−16.9%) | 275.8 (−2.5%) | 0.224 |
-| unblocked | 12 | 1,533 / 837 | 270.1 | 219.6 (−18.7%) | 263.1 (−2.6%) | 0.223 |
-| unblocked | 14 | 1,673 / 1,051 | 258.8 | 209.4 (−19.1%) | 250.6 (−3.2%) | 0.226 |
-| unblocked | 16 | 1,709 / 1,264 | 254.2 | 190.3 (−25.2%) | 234.3 (−7.8%) | 0.246 |
-| unblocked | 18 | 2,054 / 1,477 | 234.2 | 180.7 (−22.9%) | 227.5 (−2.9%) | 0.221 |
-| unblocked | 20 | 2,153 / 1,691 | 220.4 | 179.2 (−18.7%) | 227.2 (+3.1%) | 0.199 |
-| paired plies | 6 | 814 / 194 | 311.1 | 273.8 (−12.0%) | 313.3 (+0.7%) | 0.206 |
-| paired plies | 8 | 904 / 407 | 283.9 | 254.1 (−10.5%) | 292.8 (+3.1%) | 0.192 |
-| paired plies | 10 | 1,242 / 621 | 265.8 | 249.6 (−6.1%) | 290.0 (+9.1%) | 0.162 |
-| paired plies | 12 | 1,350 / 834 | 252.3 | 237.0 (−6.0%) | 280.8 (+11.3%) | 0.158 |
-| paired plies | 14 | 1,345 / 1,047 | 231.3 | 212.0 (−8.4%) | 255.4 (+10.4%) | 0.166 |
-| paired plies | 16 | 2,760 / 1,261 | 185.0 | 202.9 (+9.7%) | 246.9 (+33.5%) | 0.097 |
-
-- **Unblocked laminate:** MAE 20.2% at 0.13, 3.7% at 0.21. f\*, the factor
-  that matches a coupon, is 0.199–0.246, as on NCAMP and Girona.
-- **Paired plies:** 8.8% at 0.13, 11.4% at 0.21. The predicted damage area is
-  half the measured one, so these mix two errors.
-- **All twelve:** 14.5% at 0.13, 7.5% at 0.21.
-
-So the factor does not follow the material: Lovejoy & Scotti's coupons are
-the odd ones out, and nothing tested so far explains why. IM7/8552 keeps
-0.13 until that is settled. fe3d strengths remain qualitative: each value
-rests on one or two coupons from one lab.
-
-**The Girona AS4/8552 energy series** (`gonzalez_as4_8552_cai`; not run in
-CI):
-- **Runs:** fe3d at the default 5 mm mesh against the model's pristine
-  strength (543.2 MPa), on the 12 L02–L04 coupons that have C-scan areas.
-- **Damage with the C-scan area:** the predicted template is re-scaled
-  by `distribute_damage` to the measured area, kept inside the 125 × 75 mm
-  window, with the predicted dent and core (no core on these coupons).
-- **Pristine:** the ratios below cancel it. Against NCAMP's measured
-  25/50/25 unnotched strength (560.7 MPa) every factor would be about 0.01
-  lower.
-- **What governs:** first-ply failure, on every run.
-
-| Coupon | E (J) | C-scan (mm²) | Measured (MPa) | fe3d at 0.13 | fe3d at 0.21 | f\* |
-|---|---|---|---|---|---|---|
-| L02-S01 | 38.6 | 3,045 | 160.3 | 128.0 (−20.2%) | 169.1 (+5.4%) | 0.193 |
-| L02-S02 | 38.6 | 2,710 | 170.7 | 133.4 (−21.8%) | 175.3 (+2.7%) | 0.201 |
-| L02-S04 | 28.6 | 1,990 | 177.6 | 156.8 (−11.7%) | 197.3 (+11.1%) | 0.171 |
-| L02-S05 | 19.3 | 1,295 | 229.3 | 180.0 (−21.5%) | 218.8 (−4.6%) | 0.232 |
-| L03-S01 | 38.6 | 4,430 | 153.4 | 120.5 (−21.5%) | 163.3 (+6.4%) | 0.192 |
-| L03-S02 | 38.6 | 4,115 | 156.9 | 123.9 (−21.1%) | 167.8 (+7.0%) | 0.190 |
-| L03-S04 | 28.6 | 3,300 | 172.4 | 139.9 (−18.9%) | 182.6 (+5.9%) | 0.191 |
-| L03-S05 | 19.3 | 2,185 | 231.0 | 165.8 (−28.2%) | 208.1 (−9.9%) | 0.253 |
-| L04-S01 | 38.6 | 6,270 | 169.0 | 138.3 (−18.1%) | 177.0 (+4.8%) | 0.193 |
-| L04-S02 | 38.6 | 5,930 | 167.2 | 141.3 (−15.5%) | 180.4 (+7.9%) | 0.183 |
-| L04-S04 | 28.6 | 5,686 | 177.6 | 140.4 (−21.0%) | 180.6 (+1.7%) | 0.204 |
-| L04-S05 | 19.3 | 4,000 | 181.0 | 125.4 (−30.8%) | 173.3 (−4.3%) | 0.223 |
-
-f\* is the factor at which fe3d matches the measured strength, linear in
-the factor through the two runs. It is 0.183–0.201 at 38.6 J, 0.171–0.204 at
-28.6 J and 0.223–0.253 at 19.3 J. NCAMP #0 gives 0.210, and the Lovejoy &
-Scotti coupons 0.120 and 0.141 (from the sweep above). The two AS4/8552
-labs agree to about 10%, at two thicknesses, from 3.3 to 6.7 J/mm, and
-with areas below and above the window cap.
-
-With a fixed factor, fe3d reproduces the shape of the data. In the ratios
-below the pristine strength cancels. First, the energy trend:
-kd(E) / kd(38.6 J), with 38.6 J the mean of S01 and S02:
-
-| Laminate | Energy | Measured | fe3d at 0.13 | fe3d at 0.21 | Empirical (Soutis) |
-|---|---|---|---|---|---|
-| L02 | 28.6 J | 1.073 | 1.200 | 1.146 | 1.128 |
-| L02 | 19.3 J | 1.385 | 1.377 | 1.271 | 1.286 |
-| L03 | 28.6 J | 1.111 | 1.145 | 1.103 | 1.095 |
-| L03 | 19.3 J | 1.489 | 1.357 | 1.257 | 1.257 |
-| L04 | 28.6 J | 1.056 | 1.004 | 1.010 | 1.027 |
-| L04 | 19.3 J | 1.077 | 0.897 | 0.970 | 1.167 |
-
-- **L02 and L03:** area alone, at a fixed factor, gives the direction
-  and most of the size of the measured fall with energy. At 0.21, fe3d
-  has 74% (L02) and 57% (L03) of the log-rise from 38.6 to 19.3 J; no
-  severity term is needed for it.
-- **L04-S05 (4,000 mm²)** sits at fe3d's minimum at the window cap, so
-  fe3d gives no rise there. The thesis singles that coupon out as low.
-- **L02-S04** (28.6 J, one coupon) is weaker than the trend in every
-  column.
-
-Second, ply clustering at constant energy (38.6 J): kd(L0x) / kd(L02),
-means of S01 and S02:
-
-| Ratio | C-scan area ratio | Measured | fe3d, C-scan, 0.13 | fe3d, C-scan, 0.21 | fe3d, predicted, 0.21 | Empirical, C-scan |
-|---|---|---|---|---|---|---|
-| L03/L02 | 1.48 | 0.938 | 0.935 | 0.961 | 1.123 | 0.871 |
-| L04/L02 | 2.12 | 1.016 | 1.070 | 1.038 | 1.250 | 0.764 |
-
-- **With the C-scan areas:** the clustered laminates double the damage
-  area at nearly constant CAI. fe3d reproduces this within 3% at
-  0.21 (within 5% at 0.13), because the area above the window cap goes into length along
-  the load, which is benign. An area law (the empirical tier's Soutis
-  knockdown, same areas) gives L04 25% low.
-- **With the predicted damage, fe3d's ratios are 20% and 23% high** (24%
-  and 31% at 0.13). The cause is the damage mapping, not fe3d:
-  - The template gives all three laminates the same area at 38.6 J
-    (3,670 mm²), against C-scans of 2,877, 4,272 and 6,100 mm².
-  - It also gives the clustered ones narrower footprints: 70.9, 67.8 and
-    66.7 mm across the load. The C-scan areas give 61–65, 72–75 and
-    75 mm, the window cap.
-  - The impact mapping does not see ply clustering. That is a separate
-    issue.
-
-**No severity law.** The factor could instead follow damage severity,
-the energy per thickness (6.7 J/mm on NCAMP, 8.9 J/mm on Lovejoy &
-Scotti) or the dent. Girona rules out a law strong enough to split the
-two families:
-- **Energy per thickness:** a power law fitted on Girona's C-scan coupons,
-  f = 0.188 (E/h / 6.67 J/mm)^(−p), gives p = 0.28 ± 0.08 (f\* against
-  log E/h: r = −0.76). All of it comes from the 19.3 J coupons; from
-  28.6 to 38.6 J, p ≈ 0 (−0.07).
-- **The split would need p = 1.65** (to the mean of the two Lovejoy &
-  Scotti factors, 0.131), 17 standard errors away. From NCAMP's
-  0.21 at 6.69 J/mm that law gives 0.35 at 28.6 J and 0.67 at 19.3 J on
-  Girona, against f\* means of 0.189 and 0.236.
-- **The measured dent** does not organise f\* (r = −0.23 over the 7
-  coupons with a dent). Girona's dent jumps from 0.21 to 0.84 mm between
-  28.6 and 38.6 J (L02-S04 against L02-S02), presumably with fibre
-  damage, while the mean f\* stays at 0.189–0.192.
-- **A law fitted on Girona alone** scores 2.7% in-sample, against 4.1%
-  for the best constant (0.193): under two points, near the 2.1%
-  replicate floor, all from three coupons, and it cannot reach Lovejoy &
-  Scotti.
-
-What is left is the material, or the lab: AS4/8552 on two labs wants
-about 0.19–0.21 (0.24 at Girona's lowest energy), IM7/8552 on one lab
-0.12–0.14.
-
-**Out of sample, before and after** (5 mm; Girona is fitted to nothing).
-The rows with the predicted damage are on the damage areas of before issue
-#232; at 0.21 on today's they are 6.3% (−6.3%) on L02, 12.8% (+11.5%) on
-L03 and L04, 14.3% (−14.3%) on L06, 10.4% (−10.4%) on L05, 11.4% (−1.1%)
-over Girona and 2.1% (−0.1%) on NCAMP #1–6:
-
-| Set | n | Damage | MAE (bias) at 0.13 | MAE (bias) at 0.21 |
-|---|---|---|---|---|
-| Girona L02 | 4 | C-scan | 18.8% (−18.8%) | 6.0% (+3.7%) |
-| Girona L03 | 4 | C-scan | 22.4% (−22.4%) | 7.3% (+2.3%) |
-| Girona L04 | 4 | C-scan | 21.3% (−21.3%) | 4.7% (+2.5%) |
-| Girona L02–L04 | 12 | C-scan | 20.8% (−20.8%) | 6.0% (+2.8%) |
-| Girona L02 | 4 | predicted | 27.2% (−27.2%) | 4.5% (−4.3%) |
-| Girona L03, L04 | 8 | predicted | 9.8% (−9.6%) | 15.3% (+14.6%) |
-| Girona L06 cross-ply | 4 | predicted | 40.5% (−40.5%) | 12.9% (−12.9%) |
-| Girona L05 48-ply | 3 | predicted | 30.2% (−30.2%) | 9.1% (−9.1%) |
-| Girona, all | 19 | predicted | 23.1% (−23.1%) | 11.5% (+1.1%) |
-| NCAMP #1–6 | 6 | predicted | 22.7% (−22.7%) | 1.6% (+1.1%) |
-
-Before issue #205, at 0.219, the same rows were 5.3% (+1.1%) on Girona
-L02–L04 with the C-scan areas, 11.5% (0.0%) on all of Girona and 1.4%
-(+0.9%) on NCAMP #1–6. The corrected zone is a consistent material, not a
-better fit.
-
-- **Clustered L03 and L04, predicted damage:** they get worse, 9.8% →
-  15.3%. At 0.13, two errors cancel: the template's too-small,
-  too-narrow footprint and the too-soft zone. At 0.21 only the mapping
-  error above is left.
-- **Cross-ply L06 and 48-ply L05** stay low, by 13% and 9% (no C-scan
-  areas).
-- **NCAMP #1–6** (same lab and laminate as the fit) are 1.6%. Their f\*
-  is 0.199–0.215.
-
-The factor is fitted at the default 5 mm mesh. At 2.5 mm the knockdowns
-with the C-scan areas are 6.3% (L02-S01) and 6.7% (L02-S05) lower, and
-their ratio holds (1.288 against 1.294 at 5 mm; measured 1.430).
+*What fe3d does with a measured area, at any fixed factor* (González's
+laminates): it gives most of the fall in strength with energy, and the
+near-constant strength of the clustered laminates, whose area doubles beyond
+the impact window's width, within 3%. An area law, as in the closed-form tiers,
+puts the most clustered one 25% low. The factor is fitted at the default 5 mm
+mesh; at 2.5 mm the knockdowns are 6 to 7% lower on two of these coupons.
 
 ### Calibration of `soutis_k_s`
 
 The empirical CAI knockdown is `1 / (1 + k_s (DPA/A_ref)^m)`, with
 `A_ref` = 15,000 mm², the 150 × 100 mm ASTM D7137 coupon. `m` = 0.5 has
-been kept; `soutis_k_s` has been calibrated twice.
+been kept; `soutis_k_s` has been calibrated twice, and AS4/8552 has had its
+own value since issue #233 ([5.5](#as48552-its-own-area-and-strength-constants)).
+The scans below are from before that, with 4.8 and one damage-area constant for
+both materials.
 
 **2.5 to 3.5.** `soutis_k_s` was an uncalibrated 2.5, which overpredicted
 the Lovejoy & Scotti strengths by 29–56% although the undamaged strength
@@ -502,8 +400,8 @@ too low; see *4.7 to 4.8* below):
   6.1 mm coupons at the same 8.9 J/mm. The predicted areas became
   5,304 mm² (quasi-isotropic) and 6,616 mm² (hard), against 5,190–5,740
   and 6,260–7,530 mm² measured. NCAMP reports no damage area, so its
-  predicted area (about 2,900 mm², was about 6,650 mm²) is an independent
-  prediction.
+  predicted area (about 2,900 mm² then, was about 6,650 mm²; 2,050 mm² since
+  issue #233) is an independent prediction.
 - The knockdown scales the damage area by the fixed coupon area instead of
   the analysed panel's. The panel area sent the knockdown to 1 as the
   panel grew, although impact damage is a local notch, and over-penalised
@@ -607,10 +505,13 @@ measured areas. Put in place of the predicted ones, they ask for a median
 Poe et al. and Portanova) on laminates without blocked plies, so a run
 from a C-scan is on average up to 10% too strong on those. NCAMP reports no
 area; Falcó et al.'s 2,011 mm² on the same laminate at 30 J would ask for
-5.7 (issue #233).
+5.7. Issue #233 followed that for AS4/8552
+([below](#as48552-its-own-area-and-strength-constants)). 4.8 now stands
+for the other materials on Lovejoy & Scotti alone, whose own optimum (5.2,
+8.4%) is half a point better.
 
 The in-sample numbers flatter the model. The fair measure is
-cross-dataset:
+cross-dataset (with one area constant for both):
 - `k_s` fitted on NCAMP alone (4.7) predicts Lovejoy & Scotti at 9.0% MAE.
 - `k_s` fitted on Lovejoy & Scotti alone (5.2) predicts NCAMP at 6.3%.
 
@@ -763,7 +664,7 @@ one layup and one thickness, and with the footprint fixed by the window
 it constrains only `f · w / d₀`. The previous TAI model, a hole of the
 whole damage area in an infinite plate, gave 0.380 here (MAE 57.2%).
 
-The fe3d tier gives 0.868 here (907.3 MPa against 884–1014 MPa, MAE
+The fe3d tier gives 0.871 here (910.9 MPa against 884–1014 MPa, MAE
 3.6%, 5 mm mesh). In tension its damage zone keeps its fibre-direction
 stiffness and strength (delaminations and matrix cracks cut no fibres)
 and loses only its matrix-dominated moduli, and the broken fibres are
@@ -771,7 +672,7 @@ the closed-form equivalent hole (1.5 mm across here, below the mesh),
 applied as a Whitney-Nuismer notch on the stress of the elements under
 it. The result is therefore partly in-sample: the hole size uses
 `tai_notch_fraction`, fitted to these coupons; only the zone around it
-(fitted on CAI) is out of sample, and it costs little here (0.868
+(fitted on CAI) is out of sample, and it costs little here (0.871
 against the closed form's 0.875). Without the hole fe3d gave 0.965 (MAE
 9.0%): the zone's matrix cracking alone, nearly flat in energy. Before
 the zone kept its fibres, it was softened in every direction in tension
@@ -926,19 +827,20 @@ thesis applies in-situ factors to it), Yc 200 against 268 MPa and S12 78
 against 92 MPa. E11 (128.0 against 127.3 GPa), ν23 (0.45), G_Ic (0.28),
 G_IIc (0.79 N/mm) and the density agree.
 
-Scores (MAE, signed bias, `soutis_k_s` = 4.8; nothing is fitted to this
-dataset). "Measured area" puts the C-scan area in place of the predicted
+Scores (MAE, signed bias, AS4/8552's constants of issue #233, which L02's
+areas and strengths helped to fit; nothing is fitted to the other
+laminates). "Measured area" puts the C-scan area in place of the predicted
 one; "vs NCAMP pristine" is the knockdown error against NCAMP's measured
 25/50/25 unnotched compression (560.7 MPa; the model gives 543.2 MPa):
 
 | Laminate | n | h (mm) | Empirical MAE (bias) | Semi-analytical MAE | Predicted / C-scan area | Bias with measured area | Knockdown bias vs NCAMP pristine | One scale per laminate |
 |---|---|---|---|---|---|---|---|---|
-| L02 quasi-isotropic | 4 | 5.8 | 5.0% (−5.0%) | 5.0% | 1.40× | +5.3% | −1.9% | 1.01 |
-| L03 clustered ×2 | 4 | 5.8 | 5.2% (−1.2%) | 5.2% | 0.86× | −5.9% | +1.9% | 0.98 |
-| L04 clustered ×4 | 4 | 5.8 | 5.5% (+0.1%) | 5.5% | 0.55× | −19.3% | +3.3% | 1.00 |
-| L06 cross-ply | 4 | 6.8 | 30.2% (+30.2%) | 30.2% | no C-scan | – | no pristine | 0.76 |
-| L05 quasi-isotropic, 48 plies | 3 | 8.8 | 22.7% (−22.7%) | 22.7% | no C-scan | – | −20.2% | 1.29 |
-| All | 19 | | 13.3% (max 32.3%) | 13.3% (max 32.3%) | | | | 3.6% MAE |
+| L02 quasi-isotropic | 4 | 5.8 | 4.6% (−2.5%) | 4.6% | 0.99× | −3.7% | +0.6% | 0.98 |
+| L03 clustered ×2 | 4 | 5.8 | 6.8% (+1.3%) | 6.8% | 0.61× | −14.5% | +4.6% | 0.95 |
+| L04 clustered ×4 | 4 | 5.8 | 5.3% (+2.6%) | 5.3% | 0.39× | −27.2% | +5.9% | 0.98 |
+| L06 cross-ply | 4 | 6.8 | 33.6% (+33.6%) | 33.6% | no C-scan | – | no pristine | 0.74 |
+| L05 quasi-isotropic, 48 plies | 3 | 8.8 | 20.6% (−20.6%) | 20.6% | no C-scan | – | −18.0% | 1.26 |
+| All | 19 | | 13.8% (max 35.9%) | 13.8% (max 35.9%) | | | | 3.6% MAE |
 
 The replicate floor (coupons at the same laminate and energy) is 2.1%
 over 10 coupons. Which channel governs: in the semi-analytical tier the
@@ -947,27 +849,26 @@ straight-sided strip's energy release rate, before the 2D blister,
 delamination growth governed 3: L03 at 28.6 and 19.3 J and L06 at
 19.3 J, making L03 at 19.3 J worse, −17% against −8%, and the other two
 3–4 points better; semi-analytical MAE 14.4%.) fe3d at the default 5 mm
-mesh scores 11.4% MAE on all 19 coupons with the predicted damage, and
-6.0% on the 12 with C-scan areas (20.8% at the default 0.13). The AS4/8552 damage-zone factor is fitted
-to one NCAMP coupon, so these are out of sample. First-ply failure
+mesh scores 12.2% MAE on all 19 coupons with the predicted damage, and
+3.6% on the 12 with C-scan areas, which are in the fit of its zone factor
+(3.7% when they are left out of it). First-ply failure
 governs every run, and fe3d is not run in CI.
-- L02-S01: 155.3 against 160.3 MPa (−3.1%).
-- L06-S01: 151.2 against 166.2 MPa (−9.0%).
-- L05 at 38.6 J: 154.0 against 206.0 MPa (−25.2%).
+- L02-S01: 165.8 against 160.3 MPa (+3.4%).
+- L06-S01: 153.6 against 166.2 MPa (−7.6%).
+- L05 at 38.6 J: 186.8 against 206.0 MPa (−9.3%).
 
-See *fe3d damage-zone factor* above for the energy trend and clustering
-with the C-scan areas.
+See *fe3d damage-zone factor* above for fe3d with the C-scan areas.
 
 The per-layup pattern:
-- **Clustering.** The 5.8 mm laminates score within 5–6%, but for the
+- **Clustering.** The 5.8 mm laminates score within 5–7%, but for the
   wrong reason. The predicted area is the same for all three
-  (3,774 mm² at 38.6 J) while the C-scans grow from 3,022 to 3,955 and
+  (2,664 mm² at 38.6 J) while the C-scans grow from 3,022 to 3,955 and
   6,158 mm² as the plies are clustered, and the CAI strength does not
   change (the papers' conclusion). With the measured area, the
-  knockdown of L04 is 19% too low. L04-S05 (19.3 J, +11.0%) is the one
+  strength of L04 is 27% too low. L04-S05 (19.3 J, +13.7%) is the one
   coupon the thesis singles out as low.
-- **Cross-ply.** The model keeps too much strength: 30.2% high, one
-  scale of 0.76 fits all four coupons (1.1%). The measured CAI of L06
+- **Cross-ply.** The model keeps too much strength: 33.6% high, one
+  scale of 0.74 fits all four coupons (1.2%). The measured CAI of L06
   is the same as L02's (166–167 against 160–171 MPa at 38.6 J), while
   the model's pristine strength is 749 against 543 MPa and its
   knockdowns nearly equal. This agrees with Hasebe et al., whose
@@ -1048,7 +949,7 @@ the first data on the AS4/3501-6 card.
 | Dataset | What it tests | MAE (bias) |
 |---|---|---|
 | `sun_hallett_im7_8552_cai` | A second IM7/8552 laboratory; ply blocking | 11.9% (+11.7%) when added; 5.3% (+1.7%) now |
-| `rhead_as4_8552_cai` | A third AS4/8552 laboratory; stacking sequence | 9.5% (−2.5%) when added; 9.6% (−6.4%) now |
+| `rhead_as4_8552_cai` | A third AS4/8552 laboratory; stacking sequence | 9.5% (−2.5%) when added; 9.0% (−4.5%) now |
 | `poe_as4_3501_6_cai` | Onset energy; 7 mm laminate, 6.8–61 J | 27.9% (+27.9%) when added; 11.4% (+11.4%) now |
 | `demuts_as4_3501_6_cai` | Thickness, 6–13 mm, 124–136 J | 35.1% (−35.1%) when added; 33.2% (−33.2%) now |
 | `portanova_as4_3501_6_cai` | 4.6 and 6.8 mm, barely visible and visible damage | 3.6% (+0.2%) when added; 5.1% (+0.9%) now |
@@ -1065,13 +966,13 @@ The two closed-form tiers are identical on all of them. What they show:
 
 - **Quasi-isotropic laminates without blocked plies are predicted within
   4–11% on average**: 3.7% on Sun & Hallett's sublaminate-scaled laminate,
-  5.1% on Portanova's, 6% on Rhead's control, 11.4% on Poe's seven
+  5.1% on Portanova's, 9% on Rhead's control, 11.4% on Poe's seven
   coupons (all too strong, by 2% at 6.8 J to 19% at 13.6 J).
 - **The model does not follow the stacking order.** Rhead's three laminates
   hold the same plies and were struck at the same 8 J. Their measured
-  strengths run from 244 to 349 MPa, the predicted one is 260 MPa on all
-  three: 6% too strong on the control, 26% too weak with ±45° plies
-  outermost, 3% too weak with 90° plies outermost.
+  strengths run from 244 to 349 MPa, the predicted one is 265 MPa on all
+  three: 9% too strong on the control, 24% too weak with ±45° plies
+  outermost, 1% too weak with 90° plies outermost.
 - **Ply blocking.** Sun & Hallett's laminate with plies in pairs is
   predicted 7% too strong (20% before issue #232). The model does not see
   the blocking: its area is the same for both laminates, about 0.8 of the
@@ -1097,13 +998,14 @@ The two closed-form tiers are identical on all of them. What they show:
   a fixed 5% of the damage width, and these data need 8–18% at barely
   visible damage and over 30% above it. The hole now grows with the impact
   and is fitted to these cases: see [TAI hole growth](#tai-hole-growth).
-- **fe3d is too weak in compression on all three sets it was run on** (5 mm
-  mesh): MAE 19.5% (bias −18.9%) on Sun & Hallett's coupons (14.5% before
-  issue #232 made their areas larger), 20.9% (−20.9%) on Rhead's and 19.8%
-  (−18.1%) on Portanova's CAI cases. On their TAI cases it was 75.3% too
-  strong with the fixed hole and is 7.7% too weak with the grown one. Its damage-zone factor does not carry over
-  from Lovejoy & Scotti to a second IM7/8552 laboratory (issue #235, and
-  [One factor per material](#fe3d-damage-zone-factor)). Poe's and Demuts'
+- **fe3d was about 20% too weak in compression on all three sets it was run
+  on** (5 mm mesh), which is what showed that its damage-zone factor does not
+  follow the material (issue #235, and
+  [fe3d damage-zone factor](#fe3d-damage-zone-factor)). With the factor that
+  follows the severity: 8.9% (+2.7%) on Sun & Hallett's coupons, 11.6%
+  (−5.9%) on Rhead's and 7.4% (+0.4%) on Portanova's CAI cases; Sun &
+  Hallett's and Portanova's are in its fit. On Portanova's TAI cases it was 75.3% too
+  strong with the fixed hole and is 7.1% off, too weak, with the grown one. Poe's and Demuts'
   coupons are over the mesh cap.
 
 **`sun_hallett_im7_8552_cai`**: X.C. Sun & S.R. Hallett, *Int J Impact Eng*
@@ -1347,21 +1249,68 @@ threshold loads are 0.66 to 1.43 times the predicted ones,
 `docs/physics_models.md`), so every result within that factor carries a
 note, and an NCR does not clear a panel reported undamaged there.
 
+**Solved since:** AS4/8552, whose areas were over-predicted by 1.4 to 1.5,
+[has its own constants](#as48552-its-own-area-and-strength-constants).
+
 **Not solved** (issue #233):
 
-- **AS4/8552.** The area is over-predicted, by 1.4 on González's
-  unclustered laminate and 1.5 on Falcó et al.'s. Both sources ask for an
-  `olsson_alpha` of about 0.054 instead of 0.0765. With that the NCAMP
-  strengths, whose areas are not measured, come out 11% too strong at `k_s`
-  = 4.8, so the two constants would have to be set again together, on
-  measured areas. The step makes the over-prediction slightly worse at low
-  energy.
 - **Wide supports.** Nettles & Douglas's IM7/8552 plates on a 305 mm
   opening are over-predicted by 4 to 8 times (median 4.4; 4.3 before): a
-  flexible plate keeps the energy in bending.
+  flexible plate keeps the energy in bending. Taking the plate's bending
+  energy out of the law does not fix it: over seven sources on standard
+  coupons the typical error of one constant rises from a factor 1.6 to 1.9
+  (rms log error 0.46 to 0.63), and on the wide plates themselves it rises
+  too. The measured areas grow as about `E^0.8 h^0.6` within a source, but a
+  law of that form does not predict a source left out any better than `E`.
+  The error is on the safe side.
 - **Perforation.** Falcó et al.'s areas stop growing once the impactor goes
   through; the model's do not.
 - **Ply blocking** and the stacking sequence are not in the law.
+
+### AS4/8552: its own area and strength constants
+
+AS4/8552 used the constants of IM7/8552, which shares its resin, until issue
+#233. Its measured areas are smaller:
+
+| Source | n | Predicted / measured area at 0.0765 | At 0.054 | `olsson_alpha` for a median of 1 |
+|---|---|---|---|---|
+| Falcó et al., not perforated | 21 | 1.42 (0.83–2.66) | 1.05 (0.58–1.88) | 0.051 |
+| González et al., unclustered (L02) | 4 | 1.40 (1.24–1.46) | 0.99 (0.87–1.03) | 0.055 |
+| Both | 25 | 1.41 | 1.00 | 0.054 |
+| González et al., clustered ×2 / ×4 | 4 / 4 | 0.86 / 0.55 | 0.61 / 0.39 | 0.089 / 0.141 |
+
+Two laboratories agree within 7%, so the card takes **`olsson_alpha` =
+0.054**. The clustered laminates are left out: the law does not see ply
+blocking. Falcó et al. also plot areas about 0.6 times these for the same tests
+(`caveats` in the file): the measured area depends on the threshold of the scan.
+
+`soutis_k_s` then has to follow. It was fitted partly to NCAMP's strengths with
+areas 1.4 times too large, so it was too low, and a run from a real C-scan came
+out too strong. It is refitted where the area is measured: NCAMP's seven
+coupons with Falcó et al.'s area for the same layup (2,011 mm² at 30 J) ask for
+5.7, González's four unclustered ones for 5.2. The card takes **5.5**:
+
+| `k_s` | NCAMP, predicted area | NCAMP, Falcó's area | L02, C-scan area | Rhead | González, all 19 |
+|---|---|---|---|---|---|
+| 4.8 | 11.0% (+11.0%) | 11.7% (+11.7%) | 6.2% (+5.3%) | 11.5% (+2.1%) | 18.5% (+14.0%) |
+| 5.2 | 5.4% (+5.4%) | 6.1% (+6.1%) | 3.5% (0.0%) | 9.3% (−1.8%) | 15.2% (+8.1%) |
+| 5.4 | 2.9% (+2.8%) | 3.5% (+3.5%) | 4.1% (−2.5%) | 9.1% (−3.6%) | 14.2% (+5.4%) |
+| **5.5** | 2.0% (+1.5%) | 2.5% (+2.2%) | 4.6% (−3.7%) | 9.0% (−4.5%) | 13.8% (+4.1%) |
+| 5.6 | 1.5% (+0.3%) | 1.7% (+1.0%) | 5.2% (−4.9%) | 9.2% (−5.4%) | 13.5% (+2.9%) |
+| 5.8 | 2.2% (−2.1%) | 1.9% (−1.4%) | 7.1% (−7.1%) | 9.9% (−7.1%) | 13.3% (+0.4%) |
+
+- **From an impact energy** little changes: NCAMP 1.8% → 2.0%, Rhead 9.6% →
+  9.0%, González 13.3% → 13.8%. The former two errors, area too large and
+  `k_s` too low, cancelled there.
+- **From a C-scan** the result is right on laminates without blocked plies,
+  where it was 5 to 12% too strong. On clustered plies it is 14.5% (pairs)
+  and 27% (fours) too weak, against 6% and 19% before.
+- **In tension** a severe impact now leaves more strength (0.245 of the
+  pristine one on 16 plies at 30 J, was 0.222): the hole for the broken fibres
+  is no wider than the footprint, which is narrower. No tension data on
+  AS4/8552 check this.
+- **The other materials keep 4.8.** Their measured areas ask for 4.9 (Lovejoy
+  & Scotti) and 5.2 (Poe et al., Portanova), and 4.3 (Sun & Hallett).
 
 ### Dent depth
 
@@ -1602,7 +1551,7 @@ Empirical tier (semi-analytical identical on every dataset):
 
 | Dataset / layup | Cases | Strength MAE / bias (gated) | Knockdown MAE / bias vs measured pristine | Pristine error |
 |---|---|---|---|---|
-| NCAMP, 25/50/25 | 7 | 1.8% / −1.1% | 2.5% / +2.1% | −3.1% |
+| NCAMP, 25/50/25 | 7 | 2.0% / +1.5% | 4.8% / +4.8% | −3.1% |
 | Lovejoy & Scotti, all | 8 | 8.9% / +1.3% | 13.7% / −3.7% | MAE 6.1% / bias +6.1% |
 | Lovejoy & Scotti, QI 25/50/25 | 4 | 10.2% / +10.2% | 10.0% / +10.0% | +0.2% |
 | Lovejoy & Scotti, hard 50/40/10 | 4 | 7.6% / −7.6% | 17.4% / −17.4% | +11.9% |
@@ -1618,7 +1567,7 @@ knockdown 10.0% high. Against the measured pristine strength the dataset's
 knockdown MAE is 13.7%, and the knockdown map has a +10% / −17% split
 between the two layups that the strength MAE shows only as +10% / −8%.
 On NCAMP the two errors offset a little the other way: pristine −3.1%,
-knockdown +2.1%, strength bias −1.1%. On a case scored on
+knockdown +4.8%, strength bias +1.5%. On a case scored on
 `measured_pristine_MPa` the knockdown error is the signed strength error,
 and the pristine error measures the test rather than the model: Hasebe
 et al.'s undamaged coupons are fixture-limited (above), and only the soft
@@ -1714,7 +1663,7 @@ pristine strength. Lovejoy & Scotti stays at 13.7% (QI +10.0%, hard
 −17.4%), so correcting the pristine strength alone only moves the gated
 strength MAE:
 - with the measured pristine strength in place of the model's, NCAMP goes
-  from 1.8% to 2.5% and Lovejoy & Scotti from 8.9% to 13.7%;
+  from 2.0% to 4.8% and Lovejoy & Scotti from 8.9% to 13.7%;
 - with NCAMP-consistent IM7/8552 constants (`E1c` 138.2 GPa, `F1cu` 1716
   MPa), the IM7/8552 pristine strengths become 10% (QI) and 21% (hard)
   high, and the synthetic self-check fails its gate.

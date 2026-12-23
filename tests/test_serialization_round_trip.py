@@ -304,13 +304,16 @@ def test_config_with_schema_versioned_damage_matches_the_config_schema():
 
 
 def test_custom_material_without_the_zone_factor_still_loads():
-    """A custom material written before ``fe3d_zone_inplane_factor``
-    existed takes the default, and still matches the schema."""
+    """A custom material written before ``fe3d_zone_inplane_factor`` and
+    ``fe3d_zone_severity_exponent`` existed takes the defaults, and still
+    matches the schema."""
     d = json.loads(json.dumps(_config_snapshot_dict(CONFIGS["custom_material_damage"]())))
     del d["material"]["fe3d_zone_inplane_factor"]
+    del d["material"]["fe3d_zone_severity_exponent"]
     _validator("analysis_config.json").validate(d)
     cfg = AnalysisConfig.from_dict(d)
-    assert cfg.material.fe3d_zone_inplane_factor == 0.13
+    assert cfg.material.fe3d_zone_inplane_factor == 0.19
+    assert cfg.material.fe3d_zone_severity_exponent == 0.4
     assert cfg == CONFIGS["custom_material_damage"]()
 
 

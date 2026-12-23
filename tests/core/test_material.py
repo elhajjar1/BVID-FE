@@ -163,16 +163,25 @@ def test_as4_8552_derived_constants():
 
 
 def test_fe3d_zone_inplane_factor_presets():
-    """The default is fe_mesh.DAMAGE_ZONE_INPLANE_FACTOR (kept for
-    IM7/8552, uncalibrated for the other presets); AS4/8552 is fitted to the
-    first NCAMP coupon (validation/README.md, fe3d damage-zone factor)."""
+    """One value for every preset, fe_mesh.DAMAGE_ZONE_INPLANE_FACTOR: the
+    factor follows the severity of the impact, not the material
+    (validation/README.md, fe3d damage-zone factor)."""
     from bvidfe.analysis.fe_mesh import DAMAGE_ZONE_INPLANE_FACTOR
 
     field = OrthotropicMaterial.__dataclass_fields__["fe3d_zone_inplane_factor"]
-    assert field.default == DAMAGE_ZONE_INPLANE_FACTOR == 0.13
-    assert MATERIAL_LIBRARY["AS4/8552"].fe3d_zone_inplane_factor == 0.21
-    others = {k: m.fe3d_zone_inplane_factor for k, m in MATERIAL_LIBRARY.items() if k != "AS4/8552"}
-    assert set(others.values()) == {DAMAGE_ZONE_INPLANE_FACTOR}
+    assert field.default == DAMAGE_ZONE_INPLANE_FACTOR == 0.19
+    assert {m.fe3d_zone_inplane_factor for m in MATERIAL_LIBRARY.values()} == {0.19}
+    assert {m.fe3d_zone_severity_exponent for m in MATERIAL_LIBRARY.values()} == {0.4}
+
+
+def test_as4_8552_has_its_own_area_and_strength_constants():
+    """Issue #233: fitted to measured areas and strengths on that material;
+    the other presets keep theirs."""
+    m = MATERIAL_LIBRARY["AS4/8552"]
+    assert (m.olsson_alpha, m.soutis_k_s) == (0.054, 5.5)
+    assert {k: v.soutis_k_s for k, v in MATERIAL_LIBRARY.items() if v.soutis_k_s != 4.8} == {
+        "AS4/8552": 5.5
+    }
 
 
 # --- 3D compliance: nu23 ------------------------------------------------------

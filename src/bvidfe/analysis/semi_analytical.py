@@ -1855,7 +1855,7 @@ def first_growth_stress(
     average (``validation/growth``). So a delamination may start to grow at
     0.53 to 0.88 of this stress (``FIRST_GROWTH_TESTED_RANGE``).
 
-    It is **not a strength**: 18 of 64 measured impact coupons carried more,
+    It is **not a strength**: 19 of 64 measured impact coupons carried more,
     up to 1.5 times it, before they failed. A film a few plies deep that
     starts to peel leaves the rest of a thick laminate its load.
 

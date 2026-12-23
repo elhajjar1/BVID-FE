@@ -134,8 +134,9 @@ All notable changes to BVID-FE are documented in this file.
   - fe3d was run on four of them: too weak in compression, by 13-20% on
     average, and 75.3% too strong in tension. Sun & Hallett's coupons show
     that its damage-zone factor does not follow the material: they want 0.21,
-    where Lovejoy & Scotti's, also IM7/8552, gave 0.13. No factor is changed
-    (issue #235).
+    where Lovejoy & Scotti's, also IM7/8552, gave 0.13. The factor has since
+    been changed (issue #235, see *Results change*), and Sun & Hallett's and
+    Portanova's coupons are now in its fit.
 - Nonconformance report: a *Tension after impact* flag on a TAI analysis,
   which says what sized the broken fibres: the impact energy or the dent
   depth, by rules fitted to one material, or nothing, in which case the
@@ -183,7 +184,7 @@ All notable changes to BVID-FE are documented in this file.
   with the toughness at that point's own mode mix; nothing is fitted. It is
   1.45 times the measured stress on 18 specimens with a planted delamination
   (1.14 to 1.87), against 2.07 for the growth stress the strength uses.
-  **It is not a strength and no strength changes**: 18 of 64 measured impact
+  **It is not a strength and no strength changes**: 19 of 64 measured impact
   coupons carried more, up to 1.5 times it. In `to_dict()`, the results JSON
   schema, `summary()`, a "First growth" note, and as a `first_growth_MPa`
   column after `dent_basis` in every sweep's table.
@@ -200,6 +201,15 @@ All notable changes to BVID-FE are documented in this file.
   three sources (Butler et al. 2012, Peck & Springer 1989, Reeder et al.
   2002), 18 of which grew. Not validation datasets: they report no strength
   after impact.
+- `OrthotropicMaterial.fe3d_zone_severity_exponent` (issue #235), in the
+  `AnalysisConfig` JSON schema too: how fast fe3d's damage-zone factor falls
+  with the severity of the impact. Default 0.4; 0 gives one factor for every
+  impact. `bvidfe.analysis.fe_mesh.zone_inplane_factor(config)` returns the
+  factor a run uses, and an fe3d result with delaminations has a note with it
+  and the severity.
+- `validation/fit_fe3d_zone.py` and `validation/fe3d_zone/`: the damage-zone
+  factor that each of 33 measured CAI coupons asks for at its measured damage
+  area, and the fit (issue #235).
 - `bvidfe.impact.impact_onset_estimate` and `OnsetEstimate`: the onset
   energy of an impact event and the damage area just past it.
 - Nonconformance report: a panel predicted undamaged at more than half the
@@ -223,8 +233,67 @@ All notable changes to BVID-FE are documented in this file.
 ### Results change
 
 The entries are in reverse order of the changes. Each gives the figures of
-that change; those below the first are on the damage areas of before it.
+that change; those below the issue #232 one are on the damage areas of before
+it.
 
+- **Every fe3d strength of a damaged panel changes** (issue #235). The
+  in-plane stiffness that fe3d leaves in the damage zone now falls with the
+  severity of the impact, `0.19 (S / 2.5)^-0.4` with `S = E / h^1.5` in
+  J/mm^1.5 held within 0.75 to 4.8, the same for every material. It was 0.21
+  for AS4/8552 and 0.13 for the others.
+  - Why: the factor did not follow the material. A second laboratory on
+    IM7/8552 came out 25% too weak at its measured areas with the 0.13 fitted
+    to the first.
+  - Fitted to 33 CAI coupons of three materials from five sources, at their
+    measured damage areas: 6.5% mean error, and 7.5% on a source left out of
+    the fit, against 14.3% before and 12.8% for the best single factor left
+    out the same way.
+  - From the impact energy (with the AS4/8552 change below), MAE:
+
+    | Dataset | Before | Now |
+    |---|---|---|
+    | `ncamp_as4_8552_cai` | 1.9% | 2.4% |
+    | `lovejoy_scotti_im7_8552_cai` | 7.2% | **15.5%, all too strong** |
+    | `gonzalez_as4_8552_cai` | 11.4% | 12.2% |
+    | `rhead_as4_8552_cai` | 20.9% | 11.6% |
+    | `sun_hallett_im7_8552_cai` | 19.5% | 8.9% |
+    | `portanova_as4_3501_6_cai` | 19.8% | 7.4% |
+    | `portanova_as4_3501_6_tai` | 7.7% | 7.1% |
+    | `korbelin_m21_t800s_tai` | 3.6% | 3.6% |
+
+  - **Lovejoy & Scotti's coupons get worse**: the former 0.13 was fitted to
+    them, and the severity explains only part of their low factor. Laminates
+    with blocked plies come out 12 to 20% too strong.
+  - 150 x 100 mm IM7/8552 quasi-isotropic panels at 5 / 15 / 30 J, CAI
+    knockdown: 8 plies 0.320 / 0.258 / 0.222 -> 0.352 / 0.274 / 0.238, 16
+    plies 0.360 / 0.295 / 0.258 -> 0.464 / 0.323 / 0.276. In tension the zone
+    scales only the matrix-dominated moduli, and they move by 1.5% or less.
+  - A damage state without an impact energy (a C-scan) takes 0.19.
+  - `fe3d_zone_inplane_factor` is now the factor at `S` = 2.5. A custom
+    material that sets it gets the severity rule as well: set
+    `fe3d_zone_severity_exponent=0` to keep its results.
+- **Every strength and damage area of AS4/8552 changes** (issue #233), in all
+  three tiers. The card has its own `olsson_alpha`, 0.0765 -> 0.054, and
+  `soutis_k_s`, 4.8 -> 5.5.
+  - Why: the measured areas of two laboratories were over-predicted 1.4 times
+    (median of 25; 1.00 now), and `soutis_k_s` had been fitted partly to
+    NCAMP's strengths with that area.
+  - **From a C-scan, compression strengths fall** by 6 to 9%. They were 5 to
+    12% too strong on laminates without clustered plies (NCAMP with the area
+    measured on its layup, González et al.) and are 2.5 and 4.6% off now.
+  - From an impact energy the damage area is 29% smaller, and the CAI
+    strengths rise by 2 to 3%, since the two former errors cancelled:
+    `ncamp_as4_8552_cai` 1.8% -> 2.0%, `rhead_as4_8552_cai` 9.6% -> 9.0%,
+    `gonzalez_as4_8552_cai` 13.3% -> 13.8%.
+  - Tension strengths of severe impacts rise (0.222 -> 0.245 for 16 plies at
+    30 J): the hole for the broken fibres is no wider than the footprint,
+    which is narrower now. No tension data on AS4/8552 check this.
+  - **Clustered plies** delaminate more, which the area law does not see: from
+    their C-scans González et al.'s laminates are now 14.5% (pairs) and 27%
+    (fours) too weak, against 6 and 19% before.
+  - Not fixed: wide supports (areas over-predicted 4 to 8 times) and
+    perforated laminates. The bending energy of the plate, taken out of the
+    law, makes the fit worse.
 - **The predicted damage area changes for every material but
   T800S/3900-2B, and every residual strength of a predicted impact with
   it** (issue #232, see *Fixed*). It steps to a finite size at the onset
@@ -493,7 +562,8 @@ that change; those below the first are on the damage areas of before it.
     (4.8), the TAI hole constants and the fe3d zone factors were re-checked
     and are kept.
   - Not fixed (issue #233): the area is over-predicted on AS4/8552 (by a
-    median 1.5 times on Falcó et al.'s C-scans, 1.4 before) and on wide
+    median 1.5 times on Falcó et al.'s C-scans, 1.4 before; fixed since, see
+    *Results change*) and on wide
     supports (4 to 8 times on a 305 mm opening), and does not level off
     once the impactor perforates the laminate.
 - **An impact just below the predicted onset energy was reported as

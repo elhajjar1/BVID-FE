@@ -81,7 +81,7 @@ def test_a_core_never_raises_the_strength_or_the_modulus(loading):
 
 
 def test_core_factor_multiplies_the_zone_factor():
-    """0.30 of the zone's 0.13 inside the zone, 0.30 of 1 outside it."""
+    """0.30 of the zone's factor inside the zone, 0.30 of 1 outside it."""
     damage = _zone(16.0, radius_mm=8.0)
     mesh = build_fe_mesh(_cfg(damage, "compression"), damage)
     zone = build_fe_mesh(_cfg(_zone(0.0, 8.0), "compression"), _zone(0.0, 8.0))

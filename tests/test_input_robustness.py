@@ -200,6 +200,7 @@ def test_material_puck_parameters_accept_zero(field_name):
         "fiber_break_E_threshold",
         "tai_notch_fraction",
         "fe3d_zone_inplane_factor",
+        "fe3d_zone_severity_exponent",
     ],
 )
 @pytest.mark.parametrize("bad", [NAN, INF, -INF, "0.3", True])
@@ -218,6 +219,10 @@ def test_material_rejects_non_finite_calibration_fields(field_name, bad):
         ({"tai_notch_fraction": 1.5}, r"OrthotropicMaterial\.tai_notch_fraction"),
         ({"fe3d_zone_inplane_factor": 0.0}, r"OrthotropicMaterial\.fe3d_zone_inplane_factor"),
         ({"fe3d_zone_inplane_factor": 1.5}, r"OrthotropicMaterial\.fe3d_zone_inplane_factor"),
+        (
+            {"fe3d_zone_severity_exponent": -0.1},
+            r"OrthotropicMaterial\.fe3d_zone_severity_exponent",
+        ),
         ({"rho": 1e-2}, r"OrthotropicMaterial\.rho"),
     ],
 )
