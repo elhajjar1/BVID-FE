@@ -161,8 +161,12 @@ def test_zero_ratio_is_bit_identical_to_no_ratio(name, tier, loading, no_biaxial
 @pytest.mark.parametrize("loading", _LOADINGS)
 def test_empirical_strengths_are_the_pre_change_call_chain(name, loading, no_biaxial_code):
     cfg = _variant(_CONFIGS[name], "empirical", loading, 0.0)
-    r = _run(cfg)
     mat = MATERIAL_LIBRARY[cfg.material] if isinstance(cfg.material, str) else cfg.material
+    # Without the rule for thick layers of same-angle plies (issue #233), which
+    # Korbelin et al.'s 0.255 mm tape just meets.
+    mat = replace(mat, olsson_layer_thickness_mm=0.0)
+    cfg = replace(cfg, material=mat)
+    r = _run(cfg)
     lam = Laminate(mat, cfg.layup_deg, cfg.ply_thickness_mm)
     sigma_0 = _reference_uniaxial(lam, loading)
     if loading == "compression":

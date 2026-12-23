@@ -7,6 +7,8 @@ Pipeline:
      with s the material's ``olsson_onset_share`` (the area steps from 0 to
      alpha * s * Eonset / G_IIc at the onset), then apply multiplicative
      corrections for:
+       - layers of same-angle plies thicker than 0.25 mm on average
+         (``Laminate.thick_layer_factor``)
        - impactor mass, (5.5 kg / mass_kg) ** 0.1 (a warning below the
          plate's mass)
        - impactor-tip footprint (hemispherical / flat / conical)
@@ -267,7 +269,8 @@ def _impact_point(event: ImpactEvent, panel: PanelGeometry) -> Tuple[float, floa
 def _dpa_target_mm2(
     event: ImpactEvent, lam: Laminate, panel: PanelGeometry, energy_J: float, E_onset_J: float
 ) -> float:
-    """Uncapped damage area (mm^2) of ``event`` at ``energy_J``, past the onset."""
+    """Uncapped damage area (mm^2) of ``event`` at ``energy_J``, past the
+    onset, but for ``Laminate.thick_layer_factor``."""
     m = lam.material
     # Energy balance: a fraction alpha of the impact energy goes into mode-II
     # delamination, DPA = alpha (E - (1 - s) E_onset) / G_IIc (mm^2; energies
@@ -301,8 +304,18 @@ def impact_onset_estimate(event: ImpactEvent, lam: Laminate, panel: PanelGeometr
     E_onset = onset_energy(lam, panel, event.impactor, location_xy_mm=_impact_point(event, panel))
     if lam.n_plies == 1:
         return OnsetEstimate(E_onset, 0.0)
-    area = _dpa_target_mm2(event, lam, panel, E_onset, E_onset)
+    area = _dpa_target_mm2(event, lam, panel, E_onset, E_onset) * lam.thick_layer_factor
     return OnsetEstimate(E_onset, min(area, 0.8 * panel.Lx_mm * panel.Ly_mm))
+
+
+def impact_strength_area_mm2(event: ImpactEvent, lam: Laminate, panel: PanelGeometry) -> float:
+    """The damage area (mm^2) of ``event`` without
+    ``Laminate.thick_layer_factor``: what the Soutis bound counts of a
+    predicted impact (issue #233), uncapped. 0 at or below the onset."""
+    E_onset = onset_energy(lam, panel, event.impactor, location_xy_mm=_impact_point(event, panel))
+    if event.energy_J <= E_onset:
+        return 0.0
+    return _dpa_target_mm2(event, lam, panel, event.energy_J, E_onset)
 
 
 def impact_dent_estimate(event: ImpactEvent, lam: Laminate, panel: PanelGeometry) -> DentEstimate:
@@ -351,7 +364,7 @@ def impact_to_damage(event: ImpactEvent, lam: Laminate, panel: PanelGeometry) ->
     >>> lam = Laminate(MATERIAL_LIBRARY["IM7/8552"], [0, 45, -45, 90, 90, -45, 45, 0], 0.152)
     >>> d = impact_to_damage(ImpactEvent(energy_J=10.0), lam, PanelGeometry(150, 100))
     >>> round(d.projected_damage_area_mm2)
-    992
+    968
     """
     material = lam.material
     loc = _impact_point(event, panel)
@@ -361,6 +374,8 @@ def impact_to_damage(event: ImpactEvent, lam: Laminate, panel: PanelGeometry) ->
 
     h = lam.thickness_mm
     dpa_target = _dpa_target_mm2(event, lam, panel, event.energy_J, E_onset)
+    # Thick layers of same-angle plies delaminate over a larger area (#233).
+    dpa_target *= lam.thick_layer_factor
 
     _, m_ratio = _dynamic_amplification_factor(event.mass_kg, lam, panel)
     # Olsson's quasi-static threshold assumes the impactor is much heavier

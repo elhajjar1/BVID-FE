@@ -3,7 +3,9 @@
 CAI knockdown (after Soutis & Curtis 1996):
     sigma_CAI / sigma_0 = 1 / (1 + k_s * (DPA / A_ref)^m)
 with A_ref = SOUTIS_REFERENCE_AREA_MM2, the 150 x 100 mm ASTM D7137 coupon,
-and k_s, m the material's ``soutis_k_s`` and ``soutis_m``.
+and k_s, m the material's ``soutis_k_s`` and ``soutis_m``; the DPA is
+``soutis_damage_area_mm2`` for a laminate with thick layers of same-angle
+plies.
 
 TAI via an equivalent open hole for the fibre damage (``fibre_damage_tai``).
 The hole diameter grows with the impact, ``2R = tai_hole_slope_mm * (E /
@@ -29,7 +31,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, Optional
 
 from bvidfe._diagnostics import warn
 from bvidfe._validation import require_non_negative, require_positive
@@ -70,6 +72,27 @@ def lekhnitskii_kt_infinity(lam: Laminate) -> float:
 #: the panel grew although the damage is a local notch, and overpredicted
 #: the knockdown of Hasebe et al.'s 80 x 50 mm coupons.
 SOUTIS_REFERENCE_AREA_MM2 = 150.0 * 100.0
+
+
+def soutis_damage_area_mm2(
+    lam: Laminate, damage: DamageState, law_area_mm2: Optional[float] = None
+) -> float:
+    """The damage area (mm²) that the Soutis bound counts (issue #233).
+
+    ``damage``'s projected area, unless the laminate has thick layers of
+    same-angle plies (``lam.thick_layer_factor`` > 1). Those delaminate over
+    a larger area but lose hardly more strength, so the factor is taken out
+    again. For a predicted impact ``law_area_mm2`` is the area without it
+    (:func:`bvidfe.impact.mapping.impact_strength_area_mm2`), used when it
+    is the smaller: dividing the predicted area instead would make a severe
+    impact, whose footprint fills the support window, look less severe.
+    Without it (a C-scan) the area is divided by the factor.
+    """
+    dpa = damage.projected_damage_area_mm2
+    factor = lam.thick_layer_factor
+    if factor == 1.0:
+        return dpa
+    return dpa / factor if law_area_mm2 is None else min(dpa, law_area_mm2)
 
 
 def soutis_cai(

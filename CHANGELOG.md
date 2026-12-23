@@ -207,6 +207,18 @@ All notable changes to BVID-FE are documented in this file.
   impact. `bvidfe.analysis.fe_mesh.zone_inplane_factor(config)` returns the
   factor a run uses, and an fe3d result with delaminations has a note with it
   and the severity.
+- `OrthotropicMaterial.olsson_layer_thickness_mm` (issue #233), in the
+  `AnalysisConfig` JSON schema too: the mean thickness of the layers of
+  same-angle plies above which the damage area of an impact grows in
+  proportion. Default 0.25 mm; 0 turns it off. `Laminate.layer_thickness_mm`
+  and `Laminate.thick_layer_factor` give the thickness and the factor,
+  `bvidfe.impact.mapping.impact_strength_area_mm2` and
+  `bvidfe.failure.soutis_openhole.soutis_damage_area_mm2` the area that the
+  Soutis bound counts, and an affected result has a "Thick layers" note.
+- `validation/areas/layer_thickness_areas.json`: measured damage areas of
+  laminates that differ in the thickness of their layers (Liv et al. 2017,
+  Yamada et al. 2020, Sasikumar et al. 2019, and one more coupon of Sun &
+  Hallett 2017). Not a validation dataset.
 - `validation/fit_fe3d_zone.py` and `validation/fe3d_zone/`: the damage-zone
   factor that each of 33 measured CAI coupons asks for at its measured damage
   area, and the fit (issue #235).
@@ -236,6 +248,31 @@ The entries are in reverse order of the changes. Each gives the figures of
 that change; those below the issue #232 one are on the damage areas of before
 it.
 
+- **Laminates with thick layers of same-angle plies** (issue #233): the
+  predicted damage area is multiplied by the mean layer thickness over 0.25 mm
+  where that is more than 1, up to 2.9 at 0.73 mm. Clustered plies and tape
+  heavier than 0.25 mm are affected, and nothing else.
+  - Why: González et al.'s laminates with plies in pairs and fours had 0.61 and
+    0.39 times the measured area; now 0.89 and 1.06.
+  - **fe3d strengths from an impact energy fall**: on those laminates it was
+    17.3% and 19.7% too strong and is 3.1% and 4.5% off; on
+    `gonzalez_as4_8552_cai` 12.2% -> 6.0%.
+  - **Closed-form CAI strengths from an impact energy do not change.** Blocked
+    plies delaminate more but lose hardly more strength, so the Soutis bound does
+    not count the factor. (Under a lateral stress `semi_analytical` can fall a
+    little: the larger delamination grows sooner.)
+  - **Closed-form CAI strengths from a C-scan rise** on such laminates, since
+    the measured area is divided by the factor: from 14.5% and 27% too weak to
+    4.6% and 6.5% off. On Liv et al.'s coupons, which nothing is fitted to, from
+    13% too weak to 12% too strong, where single plies are 8% too strong.
+  - Tension strengths from an impact energy fall a little: the footprint, which
+    bounds the hole, is wider.
+  - The limit is fitted to five sources that vary the layer thickness (typical
+    error of the area ratios a factor 1.65, 2.06 without it; 1.74 on a source
+    left out). They disagree between 0.25 and 0.27 mm, where the rule changes
+    next to nothing, and above that they are all of one laboratory. Sun &
+    Hallett's plies in pairs (0.25 mm) are not affected and stay 12% too strong
+    in fe3d.
 - **Every fe3d strength of a damaged panel changes** (issue #235). The
   in-plane stiffness that fe3d leaves in the damage zone now falls with the
   severity of the impact, `0.19 (S / 2.5)^-0.4` with `S = E / h^1.5` in
@@ -263,7 +300,8 @@ it.
 
   - **Lovejoy & Scotti's coupons get worse**: the former 0.13 was fitted to
     them, and the severity explains only part of their low factor. Laminates
-    with blocked plies come out 12 to 20% too strong.
+    with blocked plies come out 12 to 20% too strong (mended since for layers
+    thicker than 0.25 mm, above).
   - 150 x 100 mm IM7/8552 quasi-isotropic panels at 5 / 15 / 30 J, CAI
     knockdown: 8 plies 0.320 / 0.258 / 0.222 -> 0.352 / 0.274 / 0.238, 16
     plies 0.360 / 0.295 / 0.258 -> 0.464 / 0.323 / 0.276. In tension the zone
@@ -290,7 +328,7 @@ it.
     which is narrower now. No tension data on AS4/8552 check this.
   - **Clustered plies** delaminate more, which the area law does not see: from
     their C-scans González et al.'s laminates are now 14.5% (pairs) and 27%
-    (fours) too weak, against 6 and 19% before.
+    (fours) too weak, against 6 and 19% before (mended since, above).
   - Not fixed: wide supports (areas over-predicted 4 to 8 times) and
     perforated laminates. The bending energy of the plate, taken out of the
     law, makes the fit worse.

@@ -40,7 +40,7 @@ from bvidfe.analysis.semi_analytical import (
     semi_analytical_tai,
     weakest_first_growth,
 )
-from bvidfe.core.laminate import Laminate
+from bvidfe.core.laminate import LAYER_THICKNESS_TESTED_MAX_MM, Laminate
 from bvidfe.core.material import MATERIAL_LIBRARY, OrthotropicMaterial
 from bvidfe.damage.state import DamageState, DelaminationEllipse
 from bvidfe.failure.laminate_strength import unnotched_strength
@@ -51,6 +51,7 @@ from bvidfe.failure.soutis_openhole import (
     fibre_damage_tai,
     lekhnitskii_kt_infinity,
     soutis_cai,
+    soutis_damage_area_mm2,
     tai_hole,
     transverse_damage_width_mm,
 )
@@ -60,6 +61,7 @@ from bvidfe.impact.mapping import (
     OnsetEstimate,
     impact_dent_estimate,
     impact_onset_estimate,
+    impact_strength_area_mm2,
     impact_to_damage,
 )
 
@@ -496,6 +498,42 @@ def _fe3d_zone_note(config: AnalysisConfig) -> str:
     return note
 
 
+def _thick_layer_note(
+    lam: Laminate, tier: str, loading: LoadingMode, predicted_damage: bool
+) -> str | None:
+    """``AnalysisResults.notes`` entry for a laminate with thick layers of
+    same-angle plies (issue #233); ``None`` where they change nothing, or
+    the area by under 5% (tape just over the limit)."""
+    factor = lam.thick_layer_factor
+    strength = tier != "fe3d" and loading == "compression"
+    if factor < 1.05 or not (predicted_damage or strength):
+        return None
+    limit = lam.material.olsson_layer_thickness_mm
+    note = (
+        f"Thick layers: the same-angle plies form layers {lam.layer_thickness_mm:.2f} mm thick "
+        f"on average. Above {limit:g} mm "
+    )
+    if predicted_damage:
+        note += f"the damage area is taken in proportion, here {factor:.2f} times larger"
+        if strength:
+            note += (
+                "; the strength does not count that part, since blocked plies delaminate more "
+                "but lose hardly more strength"
+            )
+    else:
+        note += (
+            f"the damage area is larger for the same loss of strength, so the strength counts "
+            f"1/{factor:.2f} of the measured area"
+        )
+    note += (
+        f". This rests on one laboratory's tests, of layers 0.36 to "
+        f"{LAYER_THICKNESS_TESTED_MAX_MM:g} mm thick"
+    )
+    if lam.layer_thickness_mm > LAYER_THICKNESS_TESTED_MAX_MM:
+        note += "; these are thicker, and count as the thickest tested"
+    return note + "."
+
+
 def _fe3d_growth_note(growth: SublaminateGrowth, transverse_stress_ratio: float) -> str:
     """``AnalysisResults.notes`` entry of fe3d's delamination growth
     channel; on a biaxial run also the film axis."""
@@ -678,6 +716,12 @@ class BvidAnalysis:
         first_note = None if first is None else _first_growth_note(first, float(sigma))
         if first_note:
             notes.append(first_note)
+        if damage.delaminations:
+            layer_note = _thick_layer_note(
+                lam, self.config.tier, self.config.loading, self.config.damage is None
+            )
+            if layer_note:
+                notes.append(layer_note)
         if onset is not None:
             assert self.config.impact is not None
             onset_note = _onset_note(onset, self.config.impact.energy_J)
@@ -996,6 +1040,7 @@ class BvidAnalysis:
                     sigma_0,
                     boundary=boundary,
                     transverse_stress_ratio=transverse_stress_ratio,
+                    law_area_mm2=self._law_area_mm2(lam),
                 )
             return _semi_analytical_tai_result(
                 lam,
@@ -1007,7 +1052,9 @@ class BvidAnalysis:
                 impact_energy_J=self._impact_energy_J(),
             )
         if self.config.loading == "compression":
-            return semi_analytical_cai(lam, damage, sigma_0, boundary=boundary)
+            return semi_analytical_cai(
+                lam, damage, sigma_0, boundary=boundary, law_area_mm2=self._law_area_mm2(lam)
+            )
         # tension: no sublaminate buckling channel — wrap the scalar result
         # so callers consume a uniform ``SemiAnalyticalResult`` shape.
         sigma = semi_analytical_tai(
@@ -1021,6 +1068,18 @@ class BvidAnalysis:
             residual_strength_MPa=sigma,
             critical_interface_index=None,
             critical_buckling_load_N=None,
+        )
+
+    def _law_area_mm2(self, lam: Laminate) -> float | None:
+        """The impact's damage area without the factor for thick layers of
+        same-angle plies, for the Soutis bound; ``None`` without such layers
+        and for a given damage state (``soutis_damage_area_mm2``)."""
+        if self.config.damage is not None or self.config.impact is None:
+            return None
+        if lam.thick_layer_factor == 1.0:
+            return None
+        return impact_strength_area_mm2(
+            self.config.impact, lam, self.config.impact_panel or self.config.panel
         )
 
     def _impact_energy_J(self) -> float | None:
@@ -1041,9 +1100,9 @@ class BvidAnalysis:
         not depend on the ratio, onto ``sigma_0`` (homothetic, D6 of the
         #115 design); TAI multiplies the hole's point-stress knockdown by
         the Lekhnitskii factor ``F(beta)`` (D7)."""
-        dpa = damage.projected_damage_area_mm2
         mat = lam.material
         if self.config.loading == "compression":
+            dpa = soutis_damage_area_mm2(lam, damage, self._law_area_mm2(lam))
             return soutis_cai(mat, dpa, SOUTIS_REFERENCE_AREA_MM2, sigma_0)
         Kt_inf = lekhnitskii_kt_infinity(lam)
         sized_by = tai_hole_inputs(self.config, lam)

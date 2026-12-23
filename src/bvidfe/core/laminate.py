@@ -142,6 +142,17 @@ def _transform_reduced_stiffness(Q: np.ndarray, angle_rad: float) -> np.ndarray:
 # Laminate
 # ---------------------------------------------------------------------------
 
+#: Thickest mean layer (mm) in the tests behind ``Laminate.thick_layer_factor``
+#: (Gonzalez et al.'s plies in fours); the factor is held at its value there.
+LAYER_THICKNESS_TESTED_MAX_MM = 0.73
+
+
+def _layers_in(angles_deg: Sequence[float]) -> int:
+    """Number of layers in a stack: runs of plies of one fibre direction
+    (angles modulo 180 degrees)."""
+    turns = [abs((b - a + 90.0) % 180.0 - 90.0) > 1e-6 for a, b in zip(angles_deg, angles_deg[1:])]
+    return 1 + sum(turns)
+
 
 @dataclass
 class Laminate:
@@ -232,6 +243,38 @@ class Laminate:
     def thickness_mm(self) -> float:
         """Total laminate thickness (mm) — sum of per-ply thicknesses."""
         return float(sum(self._ply_thicknesses))
+
+    @property
+    def layer_thickness_mm(self) -> float:
+        """Mean thickness (mm) of the laminate's layers, a layer being
+        adjacent plies of one fibre direction.
+
+        With an even number of plies a layer across the mid-plane counts as
+        two: every symmetric laminate has one there, blocked or not, so
+        ``[0/45/-45/90]s`` has the layer thickness of its plies."""
+        layup = self.layup_deg
+        half = len(layup) // 2 if len(layup) % 2 == 0 else 0
+        layers = _layers_in(layup[half:]) + (_layers_in(layup[:half]) if half else 0)
+        return self.thickness_mm / layers
+
+    @property
+    def thick_layer_factor(self) -> float:
+        """How much larger the damage area of an impact is for the laminate's
+        thick layers (issue #233), 1 or more.
+
+        ``layer_thickness_mm`` over the material's
+        ``olsson_layer_thickness_mm`` (0.25 mm; 0: always 1), held at
+        ``LAYER_THICKNESS_TESTED_MAX_MM`` for thicker layers. 1 for a
+        laminate of one fibre direction, which has no interface between
+        layers.
+
+        The area grows, the strength hardly falls with it: the Soutis bound
+        does not count the factor
+        (:func:`bvidfe.failure.soutis_openhole.soutis_damage_area_mm2`)."""
+        limit = self.material.olsson_layer_thickness_mm
+        if limit <= 0.0 or _layers_in(self.layup_deg) == 1:
+            return 1.0
+        return max(1.0, min(self.layer_thickness_mm, LAYER_THICKNESS_TESTED_MAX_MM) / limit)
 
     def _z_coords(self) -> np.ndarray:
         """Ply boundary z-coordinates from bottom to top (mm).

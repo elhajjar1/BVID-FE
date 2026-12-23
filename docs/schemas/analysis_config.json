@@ -237,6 +237,9 @@
         "olsson_alpha": {
           "type": "number"
         },
+        "olsson_layer_thickness_mm": {
+          "type": "number"
+        },
         "olsson_onset_share": {
           "type": "number"
         },

@@ -1,0 +1,204 @@
+{
+  "name": "layer_thickness_areas",
+  "kind": "measured",
+  "description": "Projected damage areas of laminates that differ in the thickness of their layers (adjacent plies of one direction), struck at the same energies in the same laboratory. With the areas of gonzalez_as4_8552_cai and sun_hallett_im7_8552_cai in validation/datasets/ they set olsson_layer_thickness_mm (issue #233); tests/impact/test_thick_layers.py repeats the fit. Not validation datasets.",
+  "sources": [
+    {
+      "source": "liv",
+      "reference": "Y. Liv, G. Guillamet, J. Costa, E.V. Gonzalez, L. Marin, J.A. Mayugo, 'Experimental study into compression after impact strength of laminates with conventional and nonconventional ply orientations', Composites Part B 126 (2017) 133-142 (preprint: https://dugi-doc.udg.edu/handle/10256/15432)",
+      "obtained": "FIGURE, exact: Fig. 8 of the preprint is vector graphics; the coordinates of each coupon's marker were read from the file and scaled by the plot frame (0 to 6000 mm^2). Layups, ply thickness (0.184 mm) and conditions printed (Tables 2 and 3, section 3.3).",
+      "checks": "The mean of each group's coupons is within 6 mm^2 of the plotted mean marker.",
+      "material": "T800S/M21",
+      "window_mm": [125.0, 75.0],
+      "impactor": {
+        "shape": "hemispherical",
+        "diameter_mm": 16.0,
+        "mass_kg": 5.0
+      },
+      "caveats": [
+        "The nonconventional laminate LNC of the paper is left out: it differs in its ply angles, not in its layers.",
+        "At 30 J the delaminations of the thick-ply laminate reach the 75 mm window (section 4.1).",
+        "Wet: conditioned at 80 C and 85% relative humidity."
+      ],
+      "laminates": [
+        {
+          "laminate": "LBA",
+          "reference": true,
+          "layup_deg": [90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45, 45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90],
+          "thickness_mm": 4.416,
+          "area_mm2_by_energy_J": {
+            "dry": [
+              [12.0, [421, 470, 474]],
+              [20.0, [920, 932, 985]],
+              [30.0, [2183, 2493]]
+            ],
+            "wet": [
+              [12.0, [466, 593]],
+              [20.0, [907, 1251, 1565]]
+            ]
+          }
+        },
+        {
+          "laminate": "LTP",
+          "layup_deg": [90, 90, 90, -45, -45, -45, 0, 0, 0, 45, 45, 45, 45, 45, 45, 0, 0, 0, -45, -45, -45, 90, 90, 90],
+          "thickness_mm": 4.416,
+          "area_mm2_by_energy_J": {
+            "dry": [
+              [12.0, [1623, 1647, 1672]],
+              [20.0, [3119, 3490, 3744]],
+              [30.0, [4864, 5219, 5391]]
+            ],
+            "wet": [
+              [12.0, [891, 907]],
+              [20.0, [1635, 1790, 1913]]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "source": "yamada",
+      "reference": "K. Yamada, S. Yamamoto, M. Kanesaki, M. Nishikawa, N. Matsuda, K. Kawabe, M. Hojo, 'Effect of ply thickness on impact damage modes of thin-ply CFRP laminates', J. Jpn. Soc. Compos. Mater. 46 (2020) 21-30 (open access, J-STAGE)",
+      "obtained": "FIGURE: Fig. 10, digitised from the marker centres in the printed image; each value is the mean of the two coupons at that energy, +/-50 mm^2. Layups and laminate thicknesses printed (Table 1).",
+      "checks": "The plot frame (0 to 5000 mm^2) sets the scale.",
+      "material": "TR50S/epoxy (jER828/jER1001)",
+      "window_mm": [125.0, 75.0],
+      "impactor": {
+        "shape": "hemispherical",
+        "diameter_mm": 16.0,
+        "mass_kg": 5.0
+      },
+      "caveats": [
+        "The layers are stacks of 0.02 mm sheets. The paper calls them 0.12 and 0.24 mm thick; the printed laminate thicknesses give 0.137 and 0.270 mm.",
+        "Energies are printed per thickness (3, 5 and 7 J/mm), here times about 4.35 mm.",
+        "The thin laminate (one sheet per layer) is recorded, not used in the fit: both of its layers are below the limit."
+      ],
+      "laminates": [
+        {
+          "laminate": "Intermediate",
+          "reference": true,
+          "layup_deg": [45, 45, 45, 45, 45, 45, 0, 0, 0, 0, 0, 0, -45, -45, -45, -45, -45, -45, 90, 90, 90, 90, 90, 90, 45, 45, 45, 45, 45, 45, 0, 0, 0, 0, 0, 0, -45, -45, -45, -45, -45, -45, 90, 90, 90, 90, 90, 90, 45, 45, 45, 45, 45, 45, 0, 0, 0, 0, 0, 0, -45, -45, -45, -45, -45, -45, 90, 90, 90, 90, 90, 90, 45, 45, 45, 45, 45, 45, 0, 0, 0, 0, 0, 0, -45, -45, -45, -45, -45, -45, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, -45, -45, -45, -45, -45, -45, 0, 0, 0, 0, 0, 0, 45, 45, 45, 45, 45, 45, 90, 90, 90, 90, 90, 90, -45, -45, -45, -45, -45, -45, 0, 0, 0, 0, 0, 0, 45, 45, 45, 45, 45, 45, 90, 90, 90, 90, 90, 90, -45, -45, -45, -45, -45, -45, 0, 0, 0, 0, 0, 0, 45, 45, 45, 45, 45, 45, 90, 90, 90, 90, 90, 90, -45, -45, -45, -45, -45, -45, 0, 0, 0, 0, 0, 0, 45, 45, 45, 45, 45, 45],
+          "thickness_mm": 4.39,
+          "area_mm2_by_energy_J": {
+            "dry": [
+              [13.0, [1490]],
+              [22.0, [2700]],
+              [30.0, [3730]]
+            ]
+          }
+        },
+        {
+          "laminate": "Thick",
+          "layup_deg": [45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -45, -45, -45, -45, -45, -45, -45, -45, -45, -45, -45, -45, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -45, -45, -45, -45, -45, -45, -45, -45, -45, -45, -45, -45, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, -45, -45, -45, -45, -45, -45, -45, -45, -45, -45, -45, -45, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, -45, -45, -45, -45, -45, -45, -45, -45, -45, -45, -45, -45, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45],
+          "thickness_mm": 4.32,
+          "area_mm2_by_energy_J": {
+            "dry": [
+              [13.0, [820]],
+              [22.0, [1500]],
+              [30.0, [2080]]
+            ]
+          }
+        },
+        {
+          "laminate": "Thin",
+          "used": false,
+          "layup_deg": [45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90, 45, 0, -45, 90, 90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45, 90, -45, 0, 45],
+          "thickness_mm": 4.37,
+          "area_mm2_by_energy_J": {
+            "dry": [
+              [13.0, [2450]],
+              [22.0, [3180]],
+              [30.0, [3510]]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "source": "sasikumar",
+      "reference": "A. Sasikumar, D. Trias, J. Costa, N. Blanco, J. Orr, P. Linde, 'Effect of ply thickness and ply level hybridization on the compression after impact strength of thin laminates', Composites Part A 121 (2019) 232-243, doi:10.1016/j.compositesa.2019.03.022 (accepted manuscript)",
+      "obtained": "PRINTED: the area written on each C-scan of Fig. 5 (mean of three coupons); layups Table 1, measured thicknesses and energies Table 2.",
+      "checks": "Read from the page image: the text layer of the PDF lists the rows H-134 and H-75 in the wrong order.",
+      "material": "T700/M21",
+      "window_mm": [125.0, 75.0],
+      "impactor": {
+        "shape": "hemispherical",
+        "diameter_mm": 16.0,
+        "mass_kg": 3.0
+      },
+      "caveats": [
+        "Thin panels (1.6 to 1.9 mm) of single plies of three weights, not of blocked plies.",
+        "Only the two energies struck on every laminate are comparable (5 and 10.5 J); the others are per thickness.",
+        "H-75 is recorded, not used in the fit: its layers are below the limit. It delaminates more than H-134, and at 10.5 J the impactor starts to go through it."
+      ],
+      "laminates": [
+        {
+          "laminate": "H-134",
+          "reference": true,
+          "layup_deg": [45, -45, 0, 45, -45, 90, 0, 90, -45, 45, 0, -45, 45],
+          "thickness_mm": 1.7,
+          "area_mm2_by_energy_J": {
+            "dry": [
+              [5.0, [48]],
+              [7.0, [148]],
+              [8.9, [198]],
+              [10.5, [304]]
+            ]
+          }
+        },
+        {
+          "laminate": "H-268",
+          "layup_deg": [45, -45, 0, 90, 0, -45, 45],
+          "thickness_mm": 1.85,
+          "area_mm2_by_energy_J": {
+            "dry": [
+              [5.0, [199]],
+              [7.6, [424]],
+              [9.6, [696]],
+              [10.5, [820]]
+            ]
+          }
+        },
+        {
+          "laminate": "H-75",
+          "used": false,
+          "layup_deg": [45, -45, 0, 45, -45, 90, 0, 45, -45, 90, 0, 90, -45, 45, 0, 90, -45, 45, 0, -45, 45],
+          "thickness_mm": 1.56,
+          "area_mm2_by_energy_J": {
+            "dry": [
+              [5.0, [131]],
+              [6.4, [203]],
+              [8.2, [286]],
+              [10.5, [406]]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "source": "sun_hallett_20J",
+      "reference": "X.C. Sun & S.R. Hallett, Int. J. Impact Engineering 109 (2017) 178-195, doi:10.1016/j.ijimpeng.2017.06.008 (accepted manuscript)",
+      "obtained": "FIGURE: the delamination diameter of the ply-blocked laminate at 20 J, 61.24 mm in Fig. 7b, digitised from the marker centre; area = pi d^2 / 4. This coupon is not in the CAI paper, so not in sun_hallett_im7_8552_cai.",
+      "checks": "The same reading gives the printed areas of the 12, 14 and 16 J coupons within 3 mm^2.",
+      "material": "IM7/8552",
+      "window_mm": [125.0, 75.0],
+      "impactor": {
+        "shape": "hemispherical",
+        "diameter_mm": 16.0,
+        "mass_kg": 6.35
+      },
+      "laminates": [
+        {
+          "laminate": "Ps",
+          "layup_deg": [45, 45, 0, 0, 90, 90, -45, -45, 45, 45, 0, 0, 90, 90, -45, -45, -45, -45, 90, 90, 0, 0, 45, 45, -45, -45, 90, 90, 0, 0, 45, 45],
+          "thickness_mm": 4.0,
+          "area_mm2_by_energy_J": {
+            "dry": [
+              [20.0, [2946]]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

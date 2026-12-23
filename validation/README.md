@@ -11,7 +11,7 @@ composite-after-impact test data.
 | `lovejoy_scotti_im7_8552_cai` | IM7/8552 | CAI | 8 | 15% | 8.9% | 8.9% | In-sample for the default `soutis_k_s` and `olsson_alpha` (areas); 4 of its coupons are in the fit of the fe3d zone factor |
 | `hasebe_t800s_3900_2b_cai` (not gated) | T800S/3900-2B | CAI | 343 | 15% | 21.5% | 21.5% | Areas in-sample (T800S `olsson_alpha`, impactor shape and diameter factors); strengths not fitted |
 | `korbelin_m21_t800s_tai` (not gated) | M21/T800S (T800S/3900-2B card) | TAI | 5 | 15% | 3.5% | 3.5% | In-sample for `tai_notch_fraction` (the smallest TAI hole) and for the T800S/3900-2B `tai_energy_threshold` |
-| `gonzalez_as4_8552_cai` (reported, not gated) | AS4/8552 | CAI | 19 | 15% | 13.8% | 13.8% | Its four coupons without clustered plies are in the fit of the AS4/8552 `olsson_alpha` (areas) and `soutis_k_s`, 12 in the fit of the fe3d zone factor; the rest out of sample |
+| `gonzalez_as4_8552_cai` (reported, not gated) | AS4/8552 | CAI | 19 | 15% | 13.8% | 13.8% | Its four coupons without clustered plies are in the fit of the AS4/8552 `olsson_alpha` (areas) and `soutis_k_s`, 12 in the fit of the fe3d zone factor, the eight with clustered plies in that of `olsson_layer_thickness_mm` (areas); the rest out of sample |
 | `sun_hallett_im7_8552_cai` (not gated) | IM7/8552 | CAI | 12 | 15% | 5.3% | 5.3% | Out of sample for the strength; its damage areas helped to set `olsson_onset_share` |
 | `rhead_as4_8552_cai` (not gated) | AS4/8552 | CAI | 4 | 15% | 9.0% | 9.0% | Out of sample |
 | `poe_as4_3501_6_cai` (not gated) | AS4/3501-6 | CAI | 7 | 15% | 11.4% | 11.4% | Out of sample for the strength; its damage areas are in the fit of the card's `olsson_alpha` |
@@ -338,21 +338,22 @@ mesh; AS4/8552 also with its new area constant, [below](#as48552-its-own-area-an
 |---|---|---|---|
 | `ncamp_as4_8552_cai` | 7 | 1.9% (0.0%) | 2.4% (+2.0%) |
 | `lovejoy_scotti_im7_8552_cai` | 8 | 7.2% (+0.4%) | 15.5% (+15.5%) |
-| `gonzalez_as4_8552_cai` | 19 | 11.4% (−1.1%) | 12.2% (+4.6%) |
+| `gonzalez_as4_8552_cai` | 19 | 11.4% (−1.1%) | 6.0% (−2.1%); 12.2% before the rule for [thick layers](#layers-of-same-angle-plies) |
 | `rhead_as4_8552_cai` | 4 | 20.9% (−20.9%) | 11.6% (−5.9%) |
 | `sun_hallett_im7_8552_cai` | 12 | 19.5% (−18.9%) | 8.9% (+2.7%) |
 | `portanova_as4_3501_6_cai` | 4 | 19.8% (−18.1%) | 7.4% (+0.4%) |
-| Mean of the CAI sets | | 13.5% | 9.7% |
+| Mean of the CAI sets | | 13.5% | 8.7%; 9.7% before it |
 | `portanova_as4_3501_6_tai` | 12 | 7.7% (−7.7%) | 7.1% (−6.8%) |
-| `korbelin_m21_t800s_tai` | 5 | 3.6% (−2.2%) | 3.6% (−1.8%) |
+| `korbelin_m21_t800s_tai` | 5 | 3.6% (−2.2%) | 3.5% (−1.7%) |
 
 - **Lovejoy & Scotti get worse**, 15.5% too strong: 21.6% on the
   quasi-isotropic laminate and 9.5% on the hard one. The former factor was
   fitted to them.
-- **Laminates with blocked plies are too strong** from the impact energy:
-  17% and 20% on González's pairs and fours and 12% on Sun & Hallett's pairs.
-  At their measured areas they are within 1% and 2% on average on González's:
-  the area law does not see ply blocking, and gives them too little damage.
+- **Laminates with blocked plies were too strong** from the impact energy:
+  17% and 20% on González's pairs and fours and 12% on Sun & Hallett's pairs,
+  because the area law gave them too little damage. The
+  [rule for thick layers](#layers-of-same-angle-plies) mends González's
+  (3% and 4.5%; 6.0% on all 19); Sun & Hallett's are at its limit and stay.
 - **In tension** the zone scales the matrix-dominated moduli only, and the
   hole for the broken fibres sets the strength, so little changes. The rule is
   not fitted to tension.
@@ -651,7 +652,7 @@ There is no M21/T800S preset, so the T800S/3900-2B card stands in (same
 fibre, also interlayer-toughened). The cases are scored on knockdown ×
 `measured_pristine_MPa`, so the card enters only through the damage
 mapping and `K_T∞` (3.0, quasi-isotropic), and the predicted footprint
-(878 mm², against the measured 1,199) fills the 30 mm window either way:
+(895 mm², against the measured 1,199) fills the 30 mm window either way:
 with `G_IIc` = 1.0 N/mm and an `olsson_alpha` of 0.0855 the area is
 1,119 mm² and the width and knockdown do not change.
 
@@ -664,15 +665,15 @@ one layup and one thickness, and with the footprint fixed by the window
 it constrains only `f · w / d₀`. The previous TAI model, a hole of the
 whole damage area in an infinite plate, gave 0.380 here (MAE 57.2%).
 
-The fe3d tier gives 0.871 here (910.9 MPa against 884–1014 MPa, MAE
-3.6%, 5 mm mesh). In tension its damage zone keeps its fibre-direction
+The fe3d tier gives 0.872 here (911.1 MPa against 884–1014 MPa, MAE
+3.5%, 5 mm mesh). In tension its damage zone keeps its fibre-direction
 stiffness and strength (delaminations and matrix cracks cut no fibres)
 and loses only its matrix-dominated moduli, and the broken fibres are
 the closed-form equivalent hole (1.5 mm across here, below the mesh),
 applied as a Whitney-Nuismer notch on the stress of the elements under
 it. The result is therefore partly in-sample: the hole size uses
 `tai_notch_fraction`, fitted to these coupons; only the zone around it
-(fitted on CAI) is out of sample, and it costs little here (0.871
+(fitted on CAI) is out of sample, and it costs little here (0.872
 against the closed form's 0.875). Without the hole fe3d gave 0.965 (MAE
 9.0%): the zone's matrix cracking alone, nearly flat in energy. Before
 the zone kept its fibres, it was softened in every direction in tension
@@ -836,8 +837,8 @@ one; "vs NCAMP pristine" is the knockdown error against NCAMP's measured
 | Laminate | n | h (mm) | Empirical MAE (bias) | Semi-analytical MAE | Predicted / C-scan area | Bias with measured area | Knockdown bias vs NCAMP pristine | One scale per laminate |
 |---|---|---|---|---|---|---|---|---|
 | L02 quasi-isotropic | 4 | 5.8 | 4.6% (−2.5%) | 4.6% | 0.99× | −3.7% | +0.6% | 0.98 |
-| L03 clustered ×2 | 4 | 5.8 | 6.8% (+1.3%) | 6.8% | 0.61× | −14.5% | +4.6% | 0.95 |
-| L04 clustered ×4 | 4 | 5.8 | 5.3% (+2.6%) | 5.3% | 0.39× | −27.2% | +5.9% | 0.98 |
+| L03 clustered ×2 | 4 | 5.8 | 6.8% (+1.3%) | 6.8% | 0.89× | −2.6% | +4.6% | 0.95 |
+| L04 clustered ×4 | 4 | 5.8 | 5.3% (+2.6%) | 5.3% | 1.06× | +6.5% | +5.9% | 0.98 |
 | L06 cross-ply | 4 | 6.8 | 33.6% (+33.6%) | 33.6% | no C-scan | – | no pristine | 0.74 |
 | L05 quasi-isotropic, 48 plies | 3 | 8.8 | 20.6% (−20.6%) | 20.6% | no C-scan | – | −18.0% | 1.26 |
 | All | 19 | | 13.8% (max 35.9%) | 13.8% (max 35.9%) | | | | 3.6% MAE |
@@ -849,7 +850,7 @@ straight-sided strip's energy release rate, before the 2D blister,
 delamination growth governed 3: L03 at 28.6 and 19.3 J and L06 at
 19.3 J, making L03 at 19.3 J worse, −17% against −8%, and the other two
 3–4 points better; semi-analytical MAE 14.4%.) fe3d at the default 5 mm
-mesh scores 12.2% MAE on all 19 coupons with the predicted damage, and
+mesh scores 6.0% MAE on all 19 coupons with the predicted damage, and
 3.6% on the 12 with C-scan areas, which are in the fit of its zone factor
 (3.7% when they are left out of it). First-ply failure
 governs every run, and fe3d is not run in CI.
@@ -860,12 +861,12 @@ governs every run, and fe3d is not run in CI.
 See *fe3d damage-zone factor* above for fe3d with the C-scan areas.
 
 The per-layup pattern:
-- **Clustering.** The 5.8 mm laminates score within 5–7%, but for the
-  wrong reason. The predicted area is the same for all three
-  (2,664 mm² at 38.6 J) while the C-scans grow from 3,022 to 3,955 and
-  6,158 mm² as the plies are clustered, and the CAI strength does not
-  change (the papers' conclusion). With the measured area, the
-  strength of L04 is 27% too low. L04-S05 (19.3 J, +13.7%) is the one
+- **Clustering.** The 5.8 mm laminates score within 5–7%. The C-scans grow
+  as the plies are clustered, from 2,878 to 4,273 and 6,100 mm² at 38.6 J,
+  and the CAI strength does not change (the papers' conclusion). The
+  [rule for thick layers](#layers-of-same-angle-plies) follows both: it
+  predicts 2,664, 3,862 and 6,991 mm², and the strength does not count the
+  difference. L04-S05 (19.3 J, +13.7%) is the one
   coupon the thesis singles out as low.
 - **Cross-ply.** The model keeps too much strength: 33.6% high, one
   scale of 0.74 fits all four coupons (1.2%). The measured CAI of L06
@@ -974,9 +975,10 @@ The two closed-form tiers are identical on all of them. What they show:
   three: 9% too strong on the control, 24% too weak with ±45° plies
   outermost, 1% too weak with 90° plies outermost.
 - **Ply blocking.** Sun & Hallett's laminate with plies in pairs is
-  predicted 7% too strong (20% before issue #232). The model does not see
-  the blocking: its area is the same for both laminates, about 0.8 of the
-  measured one.
+  predicted 7% too strong (20% before issue #232). Its layers are 0.25 mm
+  thick, the limit of the [rule for thick layers](#layers-of-same-angle-plies),
+  so its area is the same as the other laminate's, about 0.8 of the measured
+  one.
 - **Portanova's CAI strengths agree better than the knockdowns**: against
   the report's undamaged strength the knockdowns are 19–32% too low. That
   strength (361 MPa, derived from printed percentages) is low for the
@@ -1265,7 +1267,79 @@ note, and an NCR does not clear a panel reported undamaged there.
   The error is on the safe side.
 - **Perforation.** Falcó et al.'s areas stop growing once the impactor goes
   through; the model's do not.
-- **Ply blocking** and the stacking sequence are not in the law.
+- **The stacking sequence** is not in the law, but for
+  [thick layers of same-angle plies](#layers-of-same-angle-plies).
+
+### Layers of same-angle plies
+
+Plies of one direction stacked together act as one thick layer. González et
+al.'s C-scans grow 1.6 and 2.7 times when the same plies come in pairs and
+fours; the area law did not see it (issue #233). Five sources varied the
+thickness of the layers and nothing else (areas over those of the thinner layers
+at the same energy; layers from the measured laminate thickness where printed):
+
+| Source | Layers (mm) | Energies (J) | Area ratio | Rule |
+|---|---|---|---|---|
+| Yamada et al., 4.4 mm, stacks of 0.02 mm sheets | 0.14 → 0.27 | 13–30 | 0.55, 0.56, 0.56 | 1.08 |
+| Sun & Hallett, IM7/8552, pairs | 0.125 → 0.25 | 10–20 | 1.05, 0.88, 0.80, 1.61, 1.37 | 1.00 |
+| Sasikumar et al., T700/M21, 1.7–1.9 mm, single plies | 0.13 → 0.26 | 5, 10.5 | 4.15, 2.70 | 1.06 |
+| González et al., AS4/8552, pairs | 0.18 → 0.36 | 19–39 | 1.69, 1.66, 1.48 | 1.45 |
+| Liv et al., T800S/M21, threes, dry | 0.18 → 0.55 | 12–30 | 3.62, 3.65, 2.21 | 2.21 |
+| Liv et al., the same, wet | 0.18 → 0.55 | 12, 20 | 1.70, 1.43 | 2.21 |
+| González et al., AS4/8552, fours | 0.18 → 0.73 | 19–39 | 3.09, 2.86, 2.12 | 2.90 |
+
+**The rule:** the predicted area is multiplied by
+
+```text
+f = max(1, t_layer / 0.25 mm)
+```
+
+with `t_layer` the laminate's mean layer thickness (`Laminate.layer_thickness_mm`),
+held at the thickest tested, 0.73 mm. A layer across the mid-plane counts as two,
+since every symmetric laminate has one there. The limit is
+`OrthotropicMaterial.olsson_layer_thickness_mm`, the same for every preset; 0 turns
+the rule off. A laminate of single plies of usual tape does not change.
+
+- **How good it is:** the typical error of the ratios is a factor 1.65, against
+  2.06 without the rule (1.40 against 1.82 without Sasikumar et al.'s thin
+  panels). For a source left out of the fit it is 1.74 against 2.06, and the best
+  limit runs from 0.22 to 0.27 mm. `tests/impact/test_thick_layers.py` repeats
+  the fit from `validation/areas/layer_thickness_areas.json` and the datasets.
+- **Below about 0.3 mm the sources disagree**, from half to four times the area, so
+  the rule says nothing there. A power of the layer thickness fits as well
+  (`t^0.7`, 1.68), but would change every laminate of thicker or thinner tape on
+  that evidence.
+- **Above 0.27 mm there is one laboratory.** González et al.'s, Liv et al.'s and
+  Sasikumar et al.'s coupons are all Girona's.
+
+**The strength hardly falls with the extra area.** González et al. conclude that
+clustering does not change the strength after impact, and Liv et al.'s thick
+layers lose 5 to 19% for 2.2 to 3.6 times the area. So the Soutis bound does not
+count the factor (`soutis_damage_area_mm2`): for an impact it takes the area of the
+energy law without `f`, and a measured area is divided by `f`. fe3d sees the whole
+area; its strength depends less on it.
+
+| MAE (bias) | | González, pairs | González, fours |
+|---|---|---|---|
+| Predicted / C-scan area | before | 0.61× | 0.39× |
+| | now | 0.89× | 1.06× |
+| fe3d, from the impact energy | before | 17.3% (+17.3%) | 19.7% (+19.7%) |
+| | now | 3.1% (+3.0%) | 4.5% (+2.2%) |
+| Closed form, from the C-scan | before | 14.5% (−14.5%) | 27.2% (−27.2%) |
+| | now | 4.6% (−2.6%) | 6.5% (+6.5%) |
+| Closed form, from the impact energy | unchanged | 6.8% (+1.3%) | 5.3% (+2.6%) |
+
+- **González et al.'s coupons are in the fit** of the limit, so the first three
+  rows are not independent. Liv et al.'s strengths are fitted to nothing: from the
+  measured areas the closed form is 13.3% too weak on the thick layers without the
+  rule and 11.7% too strong with it, where it is 7.6% too strong on the single plies
+  (T800S/3900-2B card as a proxy for T800S/M21; dry coupons).
+- **Sun & Hallett's pairs do not change.** They are at the limit (0.25 mm). Their area
+  jumps at 16 J, which the law misses, and fe3d stays 12% too strong on them.
+- **A severe impact keeps losing strength** once its footprint fills the support
+  window, because the bound follows the energy, not the predicted area divided by `f`.
+- **In tension** the wider footprint of an impact makes the smallest hole, and the
+  largest it may grow to, wider. Nothing was tested.
 
 ### AS4/8552: its own area and strength constants
 
@@ -1280,8 +1354,9 @@ AS4/8552 used the constants of IM7/8552, which shares its resin, until issue
 | González et al., clustered ×2 / ×4 | 4 / 4 | 0.86 / 0.55 | 0.61 / 0.39 | 0.089 / 0.141 |
 
 Two laboratories agree within 7%, so the card takes **`olsson_alpha` =
-0.054**. The clustered laminates are left out: the law does not see ply
-blocking. Falcó et al. also plot areas about 0.6 times these for the same tests
+0.054**. The clustered laminates are left out: they have
+[a factor of their own](#layers-of-same-angle-plies) (the ratios here are without
+it). Falcó et al. also plot areas about 0.6 times these for the same tests
 (`caveats` in the file): the measured area depends on the threshold of the scan.
 
 `soutis_k_s` then has to follow. It was fitted partly to NCAMP's strengths with
@@ -1303,8 +1378,10 @@ coupons with Falcó et al.'s area for the same layup (2,011 mm² at 30 J) ask fo
   9.0%, González 13.3% → 13.8%. The former two errors, area too large and
   `k_s` too low, cancelled there.
 - **From a C-scan** the result is right on laminates without blocked plies,
-  where it was 5 to 12% too strong. On clustered plies it is 14.5% (pairs)
-  and 27% (fours) too weak, against 6% and 19% before.
+  where it was 5 to 12% too strong. On clustered plies it was 14.5% (pairs)
+  and 27% (fours) too weak, until the
+  [rule for thick layers](#layers-of-same-angle-plies): 3% too weak and 7% too
+  strong now.
 - **In tension** a severe impact now leaves more strength (0.245 of the
   pristine one on 16 plies at 30 J, was 0.222): the hole for the broken fibres
   is no wider than the footprint, which is narrower. No tension data on

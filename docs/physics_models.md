@@ -236,7 +236,7 @@ also bounds the delamination footprint (step 5).
 2. **Damage area.** The target projected damage area is
 
     ```text
-    DPA = α (E − (1 − s) E_onset) · 10³ / G_IIc × (5.5 / m)^0.1 × f_shape × (16 / D)^0.2
+    DPA = α (E − (1 − s) E_onset) · 10³ / G_IIc × (5.5 / m)^0.1 × f_shape × (16 / D)^0.2 × f_layer
     ```
 
     in mm², for `E` above `E_onset`, and 0 below it. It is an energy
@@ -265,8 +265,7 @@ also bounds the delamination footprint (step 5).
     N/mm; issue #231) to 22 measured areas from three sources (median 1.00;
     0.90, 1.14 and 0.67 per source). AS4/8552 has 0.054, fitted to 25 areas
     from two sources (median 1.00; 1.05 and 0.99 per source; 1.4 at the
-    default it used until issue #233), without clustered plies, which
-    delaminate more. The default and the T800S/3900-2B
+    default it used until issue #233), without clustered plies. The default and the T800S/3900-2B
     value were refitted when the threshold load of step 1 was corrected (they were
     0.078 and 0.047 with an onset energy about 10× too low; most test
     energies are 5–20× the onset, so `α` absorbed most of the error), and
@@ -274,6 +273,18 @@ also bounds the delamination footprint (step 5).
     to the onset (0.0865 and 0.0648 with the linear plate). The fit and the check share data: only the 291 specimens
     outside the 38 used for `α` are out of sample, and the same specimens
     set the impactor factors below.
+
+    `f_layer = max(1, t_layer / 0.25 mm)` is for thick layers of same-angle
+    plies, clustered or of heavy tape (issue #233), with `t_layer` the
+    laminate's mean layer thickness (a layer across the mid-plane counting as
+    two), held at the thickest tested, 0.73 mm. Such layers delaminate over a
+    larger area: 1.6, 2.3 and 2.7 times on layers of 0.36, 0.55 and 0.73 mm
+    against 0.18 mm at the same energy, all in one laboratory (Girona). Between
+    0.25 and 0.27 mm three sources disagree (0.55 to 3.3 times), and the factor
+    is 1 to 1.1. The limit is `olsson_layer_thickness_mm`, and 0 turns the
+    factor off (`validation/README.md`, *Layers of same-angle plies*). The
+    strength after impact hardly falls with the extra area, so the Soutis bound
+    does not count it, see [Empirical tier](#empirical-tier).
 
     The area used to be divided by the laminate thickness `h` as well. That
     gave mm rather than mm² and left the area flat in thickness at constant
@@ -501,6 +512,14 @@ area `Lx · Ly`, which sent the knockdown to 1 as the panel grew, although
 impact damage is a local notch, and over-penalised Hasebe et al.'s
 80 × 50 mm coupons. The panel size still enters the onset energy, the 80%
 area cap, the semi-analytical growth check and fe3d.
+
+For a laminate with thick layers of same-angle plies (`f_layer` > 1,
+[step 2](#impact-to-damage-mapping)) `DPA` here is the area without that
+factor (issue #233): tests show that blocked plies delaminate more but lose
+hardly more strength. For a predicted impact it is the area of the energy law
+without `f_layer`, so the strength keeps falling with the energy once the
+footprint fills the support window; a measured area is divided by `f_layer`.
+fe3d and the delamination growth stress see the whole area.
 
 This is an empirical power-law curve, not Soutis & Curtis's model. They
 treat the impact damage as an equivalent open hole and predict its
@@ -2014,7 +2033,7 @@ rows equal the runs one by one with four solves for five ratios.
   in CI. With the C-scan areas it is within 7.5% on average on a
   laboratory left out of the fit of its damage-zone factor, and with the
   predicted damage 2 to 16% off per CAI dataset, `validation/README.md`. On
-  the TAI dataset it is partly fitted to it is 3.6% off; see the
+  the TAI dataset it is partly fitted to it is 3.5% off; see the
   fe3d TAI item below.
 - **The buckled film has no contact with the substrate.** Many governing
   films buckle with a lobe into it, and contact would raise their growth
@@ -2116,9 +2135,10 @@ rows equal the runs one by one with four solves for five ratios.
     energy (22% on the quasi-isotropic laminate).
   - **From the impact energy** the errors of the predicted area come on top:
     2.4% on NCAMP, 7.4% on Portanova, 8.9% on Sun & Hallett, 11.6% on Rhead,
-    12.2% on González and 15.5% on Lovejoy & Scotti. Laminates with blocked
-    plies come out 12–20% too strong, because their predicted damage is too
-    small.
+    6.0% on González (12.2% before the area law saw
+    [thick layers](#impact-to-damage-mapping)) and 15.5% on Lovejoy & Scotti.
+    Sun & Hallett's laminate with plies in pairs, at the limit of that rule,
+    comes out 12% too strong.
   - **Without an impact energy** the factor is 0.19 whatever the damage:
     too low for a light impact (0.31 at `S` = 0.75) and too high for a
     severe one (0.15 at 4.8). Set `fe3d_zone_inplane_factor` on a custom card
@@ -2162,10 +2182,9 @@ rows equal the runs one by one with four solves for five ratios.
     with energy below the cap. It also gives the near-constant CAI of the
     clustered laminates, whose area doubles past the cap, within 3%; an
     area law misses that by up to 25%. With the predicted damage, fe3d
-    puts the clustered laminates 20–23% too strong relative to the
-    unclustered one. That is an error of the damage mapping (one
-    predicted area for all three, and narrower footprints for the
-    clustered ones), not of fe3d. See `validation/README.md`, *fe3d
+    put the clustered laminates 17–20% too strong while the damage mapping
+    gave all three one area; with the factor for thick layers they are 3%
+    and 2% too strong. See `validation/README.md`, *fe3d
     damage-zone factor*.
 - **`fe3d` TAI takes its fibre damage from the closed form, and is no
   better validated than it.** Tension strength after impact is
@@ -2208,8 +2227,8 @@ rows equal the runs one by one with four solves for five ratios.
     0.898 / 0.864 at 5 mm, 0.852 / 0.737 at 2.5 mm; ×0.30: 0.907 / 0.882
     and 0.881 / 0.807). As a notch on the elements under it, where the
     resolved field is smooth, it converges (see the mesh item below). On
-    `korbelin_m21_t800s_tai` (M21/T800S at 25 J) fe3d gives 0.871 against
-    the measured 0.889, an MAE of 3.6%
+    `korbelin_m21_t800s_tai` (M21/T800S at 25 J) fe3d gives 0.872 against
+    the measured 0.889, an MAE of 3.5%
     (closed-form tiers 3.5%; 0.965 and 9.0% with the zone only, 0.335
     and 62.2% with the zone cut in tension). This is partly in-sample:
     the hole size uses `tai_notch_fraction`, fitted to the same coupons,
@@ -2345,7 +2364,7 @@ rows equal the runs one by one with four solves for five ratios.
 - `fe3d` CAI ignores whole-panel buckling (CAI fixtures carry anti-buckling
   guides). A slender panel without guides can buckle well below the
   reported residual.
-- **Calibration range.** The default `soutis_k_s` and `olsson_alpha` are calibrated on two CAI datasets (AS4/8552 and IM7/8552, 24- to 40-ply laminates impacted at 30–68 J): `soutis_k_s` on their strengths, `olsson_alpha` on Lovejoy & Scotti's C-scan areas. AS4/8552's own values (5.5 and 0.054, issue #233) are fitted to 25 measured areas from two laboratories and to NCAMP's and four of González et al.'s strengths. The predicted damage area is within 14% of every Lovejoy & Scotti C-scan (in-sample) and at a median 1.03× of Hasebe et al.'s, but on Hasebe et al.'s coupons the knockdown still misses the effect of layup. The sets whose strengths nothing is fitted to (Sun & Hallett, Rhead et al., Poe et al., Demuts et al., Portanova) score 4–11% on quasi-isotropic coupons of ASTM size or larger, 7% on blocked plies and 24–47% on 6–13 mm laminates with visible damage. The damage area follows the impact energy alone once past the onset (issue #232): the panel, its support and the laminate thickness decide only whether there is damage, and the area is over-predicted on wide supports and under-predicted, at 0.4 to 0.6 times the C-scans, on AS4/8552 laminates with clustered plies (issue #233). The AS4/3501-6 preset carries NASA's measured toughness and an `olsson_alpha` fitted to the measured areas of the last three (issue #231), with nothing in its strength model fitted to them; T700/2510 and T800/epoxy have generic toughnesses and no measured residual-strength comparison. Sources and candidate datasets are in [`validation/README.md`](https://github.com/elhajjar1/BVID-FE/blob/main/validation/README.md).
+- **Calibration range.** The default `soutis_k_s` and `olsson_alpha` are calibrated on two CAI datasets (AS4/8552 and IM7/8552, 24- to 40-ply laminates impacted at 30–68 J): `soutis_k_s` on their strengths, `olsson_alpha` on Lovejoy & Scotti's C-scan areas. AS4/8552's own values (5.5 and 0.054, issue #233) are fitted to 25 measured areas from two laboratories and to NCAMP's and four of González et al.'s strengths. The predicted damage area is within 14% of every Lovejoy & Scotti C-scan (in-sample) and at a median 1.03× of Hasebe et al.'s, but on Hasebe et al.'s coupons the knockdown still misses the effect of layup. The sets whose strengths nothing is fitted to (Sun & Hallett, Rhead et al., Poe et al., Demuts et al., Portanova) score 4–11% on quasi-isotropic coupons of ASTM size or larger, 7% on blocked plies and 24–47% on 6–13 mm laminates with visible damage. The damage area follows the impact energy alone once past the onset (issue #232): the panel, its support and the laminate thickness decide only whether there is damage, but for thick layers of same-angle plies, which enlarge it, and the area is over-predicted on wide supports (issue #233). The AS4/3501-6 preset carries NASA's measured toughness and an `olsson_alpha` fitted to the measured areas of the last three (issue #231), with nothing in its strength model fitted to them; T700/2510 and T800/epoxy have generic toughnesses and no measured residual-strength comparison. Sources and candidate datasets are in [`validation/README.md`](https://github.com/elhajjar1/BVID-FE/blob/main/validation/README.md).
 - **The onset energy uses a single-term large-deflection plate law**, `P = k_b w + k_m w³`: one assumed mode per edge condition, the membrane coefficient for a central impact used at every impact point, and edges free to slide in-plane on a simply supported panel (held on a clamped one). It is 0.8 J on an 8-ply, 3.3 J on a 16-ply and 5.7 J on a 24-ply 150 × 100 mm IM7/8552 panel, and 1.2 J on an 8-ply 300 × 200 mm one (29 J with the linear plate). The threshold load is checked against measured threshold loads on 4–7 mm quasi-isotropic laminates only (within 14% on three drop-weight series, 24–30% too low on five AS4/8552 laminates, 1.1 to 1.5 times too high on two static-indentation series on AS4/3501-6), so the onset energy is good to about a factor of 2 (see [Impact-to-damage mapping](#impact-to-damage-mapping)).
 
 <!-- Damage severity heatmap: moved from README.md (issue #175). -->
