@@ -175,6 +175,31 @@ All notable changes to BVID-FE are documented in this file.
   (`bvidfe.impact.mapping.ONSET_ENERGY_SCATTER`, the scatter of measured
   threshold loads) adds a "Near the onset" note, with the damage area just
   past the onset when the impact is below it (issue #232).
+- `AnalysisResults.first_growth_stress_MPa` and `first_growth_interface`
+  (issue #230): the laminate stress at which a delamination starts to grow
+  at the first point of its front, and which one. `semi_analytical` and
+  `fe3d`, in compression and in tension under a lateral compression; `None`
+  otherwise. The energy release rate at each point of the front is compared
+  with the toughness at that point's own mode mix; nothing is fitted. It is
+  1.45 times the measured stress on 18 specimens with a planted delamination
+  (1.14 to 1.87), against 2.07 for the growth stress the strength uses.
+  **It is not a strength and no strength changes**: 18 of 64 measured impact
+  coupons carried more, up to 1.5 times it. In `to_dict()`, the results JSON
+  schema, `summary()`, a "First growth" note, and as a `first_growth_MPa`
+  column after `dent_basis` in every sweep's table.
+- `bvidfe.analysis.semi_analytical.first_growth_stress`,
+  `weakest_first_growth` and `FirstGrowth` (stress, place on the front, share
+  of shear), and the constants `FIRST_GROWTH_TESTED_RANGE` and
+  `FIRST_GROWTH_CARRIED_MAX` (issue #230).
+- Nonconformance report: the first-growth stress is listed, and flagged when
+  growth may start below the residual strength. The app's Summary tab shows
+  it (issue #230).
+- Blister animation: a line at the first-growth stress, red dots where the
+  front can grow first, and both stresses in the results (issue #230).
+- `validation/growth/`: 22 specimens with one planted delamination from
+  three sources (Butler et al. 2012, Peck & Springer 1989, Reeder et al.
+  2002), 18 of which grew. Not validation datasets: they report no strength
+  after impact.
 - `bvidfe.impact.impact_onset_estimate` and `OnsetEstimate`: the onset
   energy of an impact event and the damage area just past it.
 - Nonconformance report: a panel predicted undamaged at more than half the

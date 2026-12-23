@@ -49,12 +49,14 @@ from bvidfe.analysis.bvid import (
 from bvidfe.analysis.config import AnalysisConfig
 from bvidfe.analysis.semi_analytical import (
     _MAX_POSTBUCKLING_RATIO,
+    FirstGrowth,
     SublaminateGrowth,
     _ContinuationError,
     _growth_film,
     _growth_terms,
     _PostbuckledFilm,
     _sublaminate_film,
+    first_growth_stress,
     mixed_mode_toughness,
     sublaminate_growth_stress,
     weakest_sublaminate_growth,
@@ -122,7 +124,11 @@ class BlisterFilm:
     G_c
         The mixed-mode toughness (N/mm) the growth is checked against.
     growth
-        :func:`sublaminate_growth_stress` of the interface.
+        :func:`sublaminate_growth_stress` of the interface: the whole front
+        grows.
+    first_growth
+        :func:`first_growth_stress` of the interface: the first point of
+        the front grows (#230).
     weakest
         Whether the interface is the one ``run()`` reports (the lowest
         growth stress).
@@ -145,6 +151,7 @@ class BlisterFilm:
     k: float
     G_c: float
     growth: SublaminateGrowth
+    first_growth: FirstGrowth
     weakest: bool
     residual_strength_MPa: float
     pristine_strength_MPa: float
@@ -165,6 +172,11 @@ class BlisterFilm:
     def sigma_g_MPa(self) -> float:
         """The laminate stress at which the delamination grows (MPa)."""
         return self.growth.growth_stress_MPa
+
+    @property
+    def sigma_first_MPa(self) -> float:
+        """The laminate stress at which its front starts to grow (MPa)."""
+        return self.first_growth.stress_MPa
 
     @property
     def sigma_max_MPa(self) -> float:
@@ -307,6 +319,9 @@ def blister_film(cfg: AnalysisConfig, interface_index: Optional[int] = None) -> 
         k=float(terms.k),
         G_c=float(mixed_mode_toughness(material)),
         growth=growth,
+        first_growth=first_growth_stress(
+            lam, ellipse, loading=loading, transverse_stress_ratio=beta
+        ),
         weakest=interface_index == weakest.interface_index,
         residual_strength_MPa=residual,
         pristine_strength_MPa=float(sigma_0),

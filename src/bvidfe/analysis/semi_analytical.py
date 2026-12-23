@@ -59,8 +59,10 @@ from __future__ import annotations
 
 import functools
 import math
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Callable, Optional, Sequence, Union
+from typing import Callable, Iterator, Optional, Sequence, Union
 
 import numpy as np
 import scipy.linalg
@@ -155,6 +157,23 @@ class DegenerateThinSublaminateWarning(UserWarning):
 _GROWTH_PHASE_ANGLE_DEG: float = 52.1
 _BK_EXPONENT: float = 2.0
 
+# Phase shift between the edge loads of a thin film and the mode mix at its
+# front, for a thick substrate of the same material (Suo & Hutchinson 1990,
+# Int. J. Fract. 43, 1-18; Hutchinson & Suo 1992, omega at h / H -> 0; 49.1
+# deg at h / H = 1). Used point by point along the front by the first-growth
+# stress (#230). The value of _GROWTH_PHASE_ANGLE_DEG is the same number for
+# another reason: it is a representative phase angle, not this shift.
+_INTERFACE_PHASE_DEG: float = 52.1
+
+#: Measured over predicted first-growth stress on 18 specimens with one
+#: planted delamination (validation/growth, issue #230): growth may start
+#: anywhere in this range of the predicted stress.
+FIRST_GROWTH_TESTED_RANGE: tuple[float, float] = (0.53, 0.88)
+
+#: The highest failure stress of a measured impact coupon over its predicted
+#: first-growth stress: growth is not failure.
+FIRST_GROWTH_CARRIED_MAX: float = 1.5
+
 
 @dataclass(frozen=True)
 class SublaminateGrowth:
@@ -205,6 +224,45 @@ class SublaminateGrowth:
     film_stress_axis: str = "x"
     film_stress_ratio: float = 0.0
     film_shear_ratio: float = 0.0
+
+
+@dataclass(frozen=True)
+class FirstGrowth:
+    """Where along its front, and at what stress, a delamination starts to
+    grow (:func:`first_growth_stress`, issue #230).
+
+    Attributes
+    ----------
+    interface_index : int
+        Delaminated interface.
+    stress_MPa : float
+        Far-field laminate stress ``|sigma_x|`` at first growth. ``inf``
+        when the film does not buckle or is degenerate.
+    film_stress_MPa : float
+        The same in the film, along the panel axis it is more compressed
+        along (``SublaminateGrowth.film_stress_axis``).
+    front_angle_deg : float | None
+        Direction from the ellipse's centre to the point of the front that
+        grows first, in the panel frame, in (-90, 90] deg: 0 along x, 90
+        across it. The opposite point grows with it. ``None`` when the
+        stress is ``inf``.
+    shear_fraction : float | None
+        Share of the shearing modes, ``(G_II + G_III) / G``, there.
+    """
+
+    interface_index: int
+    stress_MPa: float
+    film_stress_MPa: float
+    front_angle_deg: Optional[float] = None
+    shear_fraction: Optional[float] = None
+
+
+def _bk_toughness(material: OrthotropicMaterial, shear_fraction: np.ndarray) -> np.ndarray:
+    """Benzeggagh-Kenane toughness (N/mm) at the shares ``shear_fraction``
+    of the shearing modes in the energy release rate."""
+    return np.asarray(
+        material.G_Ic + (material.G_IIc - material.G_Ic) * shear_fraction**_BK_EXPONENT
+    )
 
 
 def mixed_mode_toughness(material: OrthotropicMaterial) -> float:
@@ -912,6 +970,31 @@ def _clamped_film_basis(p_x: int, p_y: int, parity: int) -> _FilmBasis:
     )
 
 
+# Points on one half of the front at which the first-growth criterion is
+# evaluated (every 1 deg of the unit circle; the other half mirrors it).
+_FRONT_POINTS: int = 180
+
+
+@functools.lru_cache(maxsize=64)
+def _front_basis(p_x: int, p_y: int, parity: int) -> tuple[np.ndarray, ...]:
+    """``cos t`` and ``sin t`` of the front points, and there the factors
+    ``P_i(xi) P_j(eta)`` of the deflection and in-plane trial functions of
+    :func:`_clamped_film_basis`, each ``(n_functions, n_points)``."""
+    t = np.arange(_FRONT_POINTS) * (np.pi / _FRONT_POINTS)
+    xi, eta = np.cos(t), np.sin(t)
+
+    def table(px: int, py: int, keep: int) -> np.ndarray:
+        idx = [(i, j) for i, j in _ritz_indices(px, py) if (i + j) % 2 == keep]
+        ii, jj = np.array([i for i, _ in idx]), np.array([j for _, j in idx])
+        return np.asarray(
+            (legendre.legvander(xi, px)[:, ii] * legendre.legvander(eta, py)[:, jj]).T
+        )
+
+    m_x = math.ceil(_MEMBRANE_DEGREE_FACTOR * p_x)
+    m_y = math.ceil(_MEMBRANE_DEGREE_FACTOR * p_y)
+    return xi, eta, table(p_x, p_y, parity), table(m_x, m_y, 1)
+
+
 class _ContinuationError(RuntimeError):
     """Newton's method lost the post-buckled branch of the film."""
 
@@ -954,6 +1037,12 @@ class _PostbuckledFilm:
     (:meth:`largest_release_rate`). A circle has no axes: its ``G`` turns
     with the frame as a tensor, so the eigenvalue does not depend on
     ``orientation_deg`` (``max(G_a, G_b)`` does).
+
+    These are averages over the front. The rate at one point of it, and its
+    mode mix, follow from the bending moment and the membrane force the
+    film carries to that point (:meth:`front_release_rates`, #230):
+    averaged with the weights of the elliptical growth they give the matrix
+    above, and their peak is up to three times its largest eigenvalue.
     """
 
     def __init__(
@@ -1041,16 +1130,21 @@ class _PostbuckledFilm:
         UV = A[0, 1] * xy + A[2, 2] * yx + A[0, 2] * xx + A[1, 2] * yy
         return np.asarray(np.block([[UU, UV], [UV.T, VV]]))
 
-    def _membrane(self, c: np.ndarray) -> tuple[np.ndarray, ...]:
-        """Slopes, in-plane displacement gradients and membrane strain of the
-        deflection ``c``, with the in-plane displacement that minimises the
-        membrane energy (it is linear in the deflection's strain)."""
+    def _in_plane(self, c: np.ndarray) -> tuple[np.ndarray, ...]:
+        """Slopes and their membrane strain of the deflection ``c``, and the
+        coefficients of the in-plane displacements u and v."""
         wx, wy = c @ self._f["x"], c @ self._f["y"]
         ew = np.stack([0.5 * wx**2, 0.5 * wy**2, wx * wy])
         s = (self.A @ ew) * self._wa
         rhs = np.concatenate([self._cx @ s[0] + self._cy @ s[2], self._cy @ s[1] + self._cx @ s[2]])
         q = -scipy.linalg.cho_solve(self._Km, rhs)
-        qu, qv = q[: self._nm], q[self._nm :]
+        return wx, wy, ew, q[: self._nm], q[self._nm :]
+
+    def _membrane(self, c: np.ndarray) -> tuple[np.ndarray, ...]:
+        """Slopes, in-plane displacement gradients and membrane strain of the
+        deflection ``c``, with the in-plane displacement that minimises the
+        membrane energy (it is linear in the deflection's strain)."""
+        wx, wy, ew, qu, qv = self._in_plane(c)
         ux, uy, vx, vy = qu @ self._cx, qu @ self._cy, qv @ self._cx, qv @ self._cy
         eps = ew + np.stack([ux, vy, uy + vx])
         return wx, wy, ux, uy, vx, vy, eps
@@ -1276,6 +1370,68 @@ class _PostbuckledFilm:
         G = 0.5 * (G_a + G_b) + math.hypot(0.5 * (G_a - G_b), G_ab)
         return G, 0 if G_a >= G_b else 1
 
+    def front_release_rates(self, N: float) -> tuple[np.ndarray, np.ndarray]:
+        """The energy release rate (N/mm) at each of the ``_FRONT_POINTS``
+        points ``(a cos t, b sin t)``, ``t`` in [0, 180) deg, of the front
+        at the load ``N`` (N/mm), and the share of the shearing modes in it.
+        Zero up to buckling. The other half of the front mirrors this one
+        (under an odd deflection the values are those of the outward lobe).
+
+        The film is clamped there, so its deflection and in-plane
+        displacement only vary across the front, and the energy it lets go
+        of when the front moves is that of the edge's bending and membrane
+        strain, ``G = 1/2 k.D.k + 1/2 e.A.e`` (``e`` from the flat film's
+        state). The first part is that of a normal moment ``M``. The second
+        is that of a normal force ``T`` with no strain along the front,
+        ``1/2 T^2 / A_nn``, and a rest, the tearing mode. With
+        the amplitudes ``m = +-sqrt(1/2 k.D.k)`` (positive where the moment
+        opens the front) and ``p = +-sqrt(1/2 T^2 / A_nn)`` (positive where
+        the film pulls inwards, as a compressed film does when it is let
+        go), the opening mode is ``G_I = (m sin w - p cos w)^2``, and zero
+        where the bracket is negative, the faces then being pressed
+        together (Suo & Hutchinson 1990; ``w`` is
+        ``_INTERFACE_PHASE_DEG``). ``G_II + G_III`` is the rest. For the
+        straight-sided blister this is Hutchinson & Suo's (1992) phase
+        angle."""
+        if not N > self.N_cr:
+            return np.zeros(_FRONT_POINTS), np.zeros(_FRONT_POINTS)
+        c = self._state(N)
+        xi, eta, bend, memb = _front_basis(*self._degrees, self._parity)
+        # Both displacements vanish on the front, u as g (g = 1 - xi^2 -
+        # eta^2) and w as g^2, so their derivatives there are those of g.
+        g_n = 2.0 * np.hypot(xi / self.a, eta / self.b)  # -dg/dn, n outwards
+        n_x, n_y = 2.0 * xi / self.a / g_n, 2.0 * eta / self.b / g_n
+        w_nn = 2.0 * g_n**2 * (c @ bend)
+        k = np.stack([n_x**2, n_y**2, 2.0 * n_x * n_y])
+        bending = 0.5 * np.sum(k * (self.D @ k), axis=0) * w_nn**2
+        *_, qu, qv = self._in_plane(c)
+        u_n, v_n = -g_n * (qu @ memb), -g_n * (qv @ memb)
+        eps = np.stack([n_x * u_n, n_y * v_n, n_y * u_n + n_x * v_n])
+        Nm = self.A @ eps
+        membrane = 0.5 * np.sum(eps * Nm, axis=0)
+        T = n_x**2 * Nm[0] + n_y**2 * Nm[1] + 2.0 * n_x * n_y * Nm[2]
+        normal = np.minimum(0.5 * T**2 / np.sum(k * (self.A @ k), axis=0), membrane)
+        phase = math.radians(_INTERFACE_PHASE_DEG)
+        m = self._outward(c, w_nn) * np.sqrt(bending)
+        p = np.sign(T) * np.sqrt(normal)
+        opening = m * math.sin(phase) - p * math.cos(phase)
+        G = bending + membrane
+        G_I = np.clip(opening, 0.0, None) ** 2
+        with np.errstate(divide="ignore", invalid="ignore"):
+            shear = np.where(G > 0.0, 1.0 - G_I / G, 0.0)
+        return G, np.clip(shear, 0.0, 1.0)
+
+    def _outward(self, c: np.ndarray, w: np.ndarray) -> np.ndarray:
+        """The sign of ``w`` with the deflection ``c`` taken to bulge away
+        from the substrate: the solution for ``-c`` is as good, and Newton's
+        method can land on either. The larger lobe is the outward one. An
+        odd deflection has one lobe each way, so of a front point and the
+        opposite one, one is outward, and it is the one returned."""
+        if self._parity == 1:
+            return np.asarray(np.sign(np.abs(w)))
+        W = self.deflection(c, self._basis.xi, self._basis.eta)
+        return np.asarray(np.sign(w) * np.sign(W[np.argmax(np.abs(W))]))
+
     def potential_energy(self, N: float) -> float:
         """The post-buckled film's potential energy at the load ``N``
         relative to the flat film (N mm); zero up to buckling."""
@@ -1332,7 +1488,33 @@ class _PostbuckledFilm:
     def growth_load(self, G_c: float, N_cap: float = math.inf) -> tuple[float, int]:
         """The load (N/mm) at which the :meth:`largest_release_rate`
         reaches ``G_c``, and the semi-axis nearer to the growth direction
-        (0: ``a``, 1: ``b``). The continuation stops at
+        (0: ``a``, 1: ``b``). ``inf`` when it is above ``N_cap``; see
+        :meth:`_first_load`."""
+        return self._first_load(self.largest_release_rate, G_c, N_cap)
+
+    def first_growth_load(
+        self, material: OrthotropicMaterial, N_cap: float = math.inf
+    ) -> tuple[float, int]:
+        """The lowest load (N/mm) at which the energy release rate reaches
+        the toughness at its own mode mix at some point of the front
+        (:meth:`front_release_rates`, Benzeggagh-Kenane with the material's
+        ``G_Ic`` and ``G_IIc``), and the index of that point. ``inf`` when
+        it is above ``N_cap``; see :meth:`_first_load`."""
+
+        def rate(N: float) -> tuple[float, int]:
+            G, shear = self.front_release_rates(N)
+            ratio = G / _bk_toughness(material, shear)
+            i = int(np.argmax(ratio))
+            return float(ratio[i]), i
+
+        return self._first_load(rate, 1.0, N_cap)
+
+    def _first_load(
+        self, rate: Callable[[float], tuple[float, int]], threshold: float, N_cap: float
+    ) -> tuple[float, int]:
+        """The lowest load (N/mm) at which ``rate(N)[0]``, an energy release
+        rate or one over a toughness, reaches ``threshold``, and
+        ``rate(N)[1]`` there. The continuation stops at
         ``_MAX_POSTBUCKLING_RATIO`` times the buckling load, or below it if
         Newton's method loses the branch; above that the energy release
         rate is continued with the straight-sided blister's shape
@@ -1344,16 +1526,16 @@ class _PostbuckledFilm:
         r_cap = N_cap / self.N_cr
 
         def f(N: float) -> tuple[float, int]:
-            G, axis = self.largest_release_rate(N)
-            return math.sqrt(max(G, 0.0)) - math.sqrt(G_c), axis
+            G, axis = rate(N)
+            return math.sqrt(max(G, 0.0)) - math.sqrt(threshold), axis
 
         def strip_continuation(r_last: float, f_last: float, axis: int) -> tuple[float, int]:
-            G_last = (f_last + math.sqrt(G_c)) ** 2
-            q = G_c / G_last * (r_last - 1.0) * (r_last + 3.0)
+            G_last = (f_last + math.sqrt(threshold)) ** 2
+            q = threshold / G_last * (r_last - 1.0) * (r_last + 3.0)
             r = -1.0 + math.sqrt(4.0 + q)
             return (r * self.N_cr if r <= r_cap else math.inf), axis
 
-        lo, f_lo, axis_lo = 1.0, -math.sqrt(G_c), 0
+        lo, f_lo, axis_lo = 1.0, -math.sqrt(threshold), 0
         hi = min(1.0 + _FIRST_STEP, r_cap)
         while True:
             lost = False
@@ -1362,7 +1544,7 @@ class _PostbuckledFilm:
             except _ContinuationError:
                 lost = True
             # Every state solved on the way: G jumps where the film snaps, so
-            # it can reach G_c, or pass it and drop, between lo and hi.
+            # it can reach threshold, or pass it and drop, between lo and hi.
             f_hi, axis = f_lo, axis_lo
             for N, _ in sorted(self._states, key=lambda state: state[0]):
                 if not lo * self.N_cr < N <= hi * self.N_cr:
@@ -1370,7 +1552,7 @@ class _PostbuckledFilm:
                 f_hi, axis = f(N)
                 if f_hi >= 0.0:
                     if N in self._snaps:
-                        return N, axis  # G passes G_c in the jump
+                        return N, axis  # G passes threshold in the jump
                     hi = N / self.N_cr
                     break
                 lo, f_lo, axis_lo = N / self.N_cr, f_hi, axis
@@ -1385,7 +1567,7 @@ class _PostbuckledFilm:
             if hi >= _MAX_POSTBUCKLING_RATIO:
                 return strip_continuation(lo, f_lo, axis_lo)
             hi = min(_MAX_POSTBUCKLING_RATIO, r_cap, 1.0 + _CONTINUATION_STEP * (hi - 1.0))
-        # Illinois regula falsi on sqrt(G) - sqrt(G_c), bracketed.
+        # Illinois regula falsi on sqrt(G) - sqrt(threshold), bracketed.
         side = 0
         for _ in range(100):
             if hi - lo <= 1e-12 * hi:
@@ -1405,7 +1587,7 @@ class _PostbuckledFilm:
                 if side == -1:
                     f_hi *= 0.5
                 side = -1
-            if abs(f_r) <= 1e-7 * math.sqrt(G_c):
+            if abs(f_r) <= 1e-7 * math.sqrt(threshold):
                 hi, axis = r, axis_r
                 break
         return hi * self.N_cr, axis
@@ -1449,6 +1631,12 @@ class _GrowthTerms:
     ratio: float = 0.0
     shear: float = 0.0
     film_load: tuple[float, float, float] = (1.0, 0.0, 0.0)
+
+
+# Below the lowest first-growth stress over the straight-sided blister's growth
+# stress of the same film: 0.556 over the 2,483 films of 64 measured coupons
+# and 66 IM7/8552, AS4/3501-6, T700/2510 and T800S/3900-2B panels at 1.5-35 J.
+_FIRST_GROWTH_BOUND: float = 0.45
 
 
 def _growth_terms(
@@ -1497,17 +1685,56 @@ def _growth_stress_lower_bound(terms: _GrowthTerms, G_c: float) -> float:
     return _strip_growth_film_stress(sigma_c, terms.E_film, G_c, terms.h) / terms.k
 
 
+_SHARED_FILMS: ContextVar[Optional[dict[tuple, _PostbuckledFilm]]] = ContextVar(
+    "_SHARED_FILMS", default=None
+)
+
+
+@contextmanager
+def _shared_films() -> Iterator[None]:
+    """Within it, a first-growth solve starts from the film that the growth
+    solve before it followed, which takes a fraction of the time. The growth
+    solve always starts a new film. Not on by default: a first-growth stress
+    moves by up to about 1e-7 of itself with the states the film holds, so
+    calls would depend on the calls before them."""
+    token = _SHARED_FILMS.set({})
+    try:
+        yield
+    finally:
+        _SHARED_FILMS.reset(token)
+
+
+def _first_growth_lower_bound(terms: _GrowthTerms, material: OrthotropicMaterial) -> float:
+    """A lower bound on the :func:`first_growth_stress` (MPa) used to skip
+    interfaces: buckling onset (nothing grows below it), or
+    ``_FIRST_GROWTH_BOUND`` times :func:`_growth_stress_lower_bound` where
+    that is higher. The factor is not proven: checked against the full
+    solutions."""
+    if not (math.isfinite(terms.k) and terms.k > 0):
+        return math.inf
+    strip = _growth_stress_lower_bound(terms, mixed_mode_toughness(material))
+    return max(_onset_stress(terms), _FIRST_GROWTH_BOUND * strip)
+
+
 def _growth_film(
-    lam: Laminate, ellipse: DelaminationEllipse, terms: _GrowthTerms
+    lam: Laminate, ellipse: DelaminationEllipse, terms: _GrowthTerms, reuse: bool = False
 ) -> _PostbuckledFilm:
     """The post-buckled film whose growth :func:`_growth_from_terms` solves,
     under the unit film load of ``terms`` (1 along ``terms.axis``; at the
     laminate stress ``sigma`` the film force is ``sigma * k * h``).
-    ``terms.N_cr`` must be finite."""
+    ``terms.N_cr`` must be finite. ``reuse`` takes the film of an earlier
+    call within :func:`_shared_films`, with the states it holds."""
     film_terms = _sublaminate_film(lam, ellipse)
     assert film_terms is not None  # N_cr is finite
     D_star, A_sub, a, b, _ = film_terms
-    return _PostbuckledFilm(D_star, A_sub, a, b, *terms.film_load)
+    films = _SHARED_FILMS.get()
+    key = (D_star.tobytes(), A_sub.tobytes(), a, b, terms.film_load)
+    if reuse and films is not None and key in films:
+        return films[key]
+    film = _PostbuckledFilm(D_star, A_sub, a, b, *terms.film_load)
+    if films is not None:
+        films[key] = film
+    return film
 
 
 def _growth_from_terms(
@@ -1600,6 +1827,112 @@ def sublaminate_growth_stress(
     """
     terms = _growth_terms(lam, ellipse, boundary, loading, transverse_stress_ratio)
     return _growth_from_terms(lam, ellipse, terms)
+
+
+def first_growth_stress(
+    lam: Laminate,
+    ellipse: DelaminationEllipse,
+    *,
+    loading: LoadingMode = "compression",
+    transverse_stress_ratio: float = 0.0,
+) -> FirstGrowth:
+    """Far-field stress at which a delamination starts to grow somewhere on
+    its front (MPa, issue #230).
+
+    The same post-buckled film as :func:`sublaminate_growth_stress`, with
+    another criterion. That one asks when the whole elliptical front can
+    move, from the average of the energy release rate over it; this one when
+    the first point of it does: the rate there, from the moment and force
+    the film's edge carries (:meth:`_PostbuckledFilm.front_release_rates`),
+    reaches the Benzeggagh-Kenane toughness at that point's own mode mix.
+    Nothing in it is fitted. Over the delaminations of 130 damaged panels
+    the lowest first-growth stress is 0.55 to 0.91 times the lowest stress
+    of :func:`sublaminate_growth_stress`. (For one film it can be the
+    higher one, where the rate hardly varies along the front.)
+
+    On 18 specimens with one planted delamination it is 1.45 times the
+    measured growth stress (1.14 to 1.87), against 2.07 for the front
+    average (``validation/growth``). So a delamination may start to grow at
+    0.53 to 0.88 of this stress (``FIRST_GROWTH_TESTED_RANGE``).
+
+    It is **not a strength**: 18 of 64 measured impact coupons carried more,
+    up to 1.5 times it, before they failed. A film a few plies deep that
+    starts to peel leaves the rest of a thick laminate its load.
+
+    ``loading`` and ``transverse_stress_ratio`` (keyword only) are the load
+    ray of :func:`sublaminate_growth_stress`.
+    """
+    terms = _growth_terms(lam, ellipse, "simply_supported", loading, transverse_stress_ratio)
+    return _first_growth_from_terms(lam, ellipse, terms)
+
+
+def _first_growth_from_terms(
+    lam: Laminate,
+    ellipse: DelaminationEllipse,
+    terms: _GrowthTerms,
+    cap_MPa: float = math.inf,
+) -> FirstGrowth:
+    """:func:`first_growth_stress` from its :class:`_GrowthTerms`; ``inf``
+    above ``cap_MPa``."""
+    i, h, k = terms.interface_index, terms.h, terms.k
+    if not math.isfinite(k):
+        return FirstGrowth(i, math.inf, math.inf)
+    film = _growth_film(lam, ellipse, terms, reuse=True)
+    N, point = film.first_growth_load(lam.material, N_cap=cap_MPa * k * h)
+    if not math.isfinite(N):
+        return FirstGrowth(i, math.inf, math.inf)
+    t = math.pi * point / _FRONT_POINTS
+    angle = ellipse.orientation_deg + math.degrees(
+        math.atan2(film.b * math.sin(t), film.a * math.cos(t))
+    )
+    N_solved = min(N, max(s[0] for s in film._states))  # past the continuation: its last state
+    shear = float(film.front_release_rates(N_solved)[1][point])
+    return FirstGrowth(
+        interface_index=i,
+        stress_MPa=N / h / k,
+        film_stress_MPa=N / h,
+        front_angle_deg=90.0 - (90.0 - angle) % 180.0,
+        shear_fraction=shear,
+    )
+
+
+def weakest_first_growth(
+    lam: Laminate,
+    damage: DamageState,
+    *,
+    loading: LoadingMode = "compression",
+    transverse_stress_ratio: float = 0.0,
+) -> Optional[FirstGrowth]:
+    """The delamination that starts to grow at the lowest far-field stress:
+    the minimum of :func:`first_growth_stress` over the largest ellipse at
+    each delaminated interface (lowest interface index on a tie). ``None``
+    when there are no delaminations or none of them can grow under the load.
+
+    Interfaces are taken in order of a lower bound on that stress
+    (:func:`_first_growth_lower_bound`); those whose bound is above the
+    lowest found are not solved.
+    """
+    largest: dict[int, DelaminationEllipse] = {}
+    for e in damage.delaminations:
+        current = largest.get(e.interface_index)
+        if current is None or e.area_mm2 > current.area_mm2:
+            largest[e.interface_index] = e
+    terms = {
+        i: _growth_terms(lam, largest[i], "simply_supported", loading, transverse_stress_ratio)
+        for i in sorted(largest)
+    }
+    bound = {i: _first_growth_lower_bound(terms[i], lam.material) for i in terms}
+    best: Optional[FirstGrowth] = None
+    for i in sorted(terms, key=lambda i: (bound[i], i)):
+        cap = math.inf if best is None else best.stress_MPa
+        if not bound[i] <= cap or math.isinf(bound[i]):
+            break
+        g = _first_growth_from_terms(lam, largest[i], terms[i], cap_MPa=cap)
+        if math.isfinite(g.stress_MPa) and (
+            best is None or (g.stress_MPa, i) < (best.stress_MPa, best.interface_index)
+        ):
+            best = g
+    return best
 
 
 def weakest_sublaminate_growth(

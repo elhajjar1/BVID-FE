@@ -35,9 +35,10 @@ things the gate does not show:
   416 MPa on Lovejoy & Scotti), and with the energy release rate of the 2D
   blister (the post-buckled elliptical film) it is lower on every Hasebe
   et al. coupon too, so the two tiers give identical numbers on all
-  three. The growth channel is therefore unvalidated here, and an outside
-  check on 18 embedded delaminations puts its growth stress at about twice
-  the measured one (issue #230). With the
+  three. The growth channel is therefore unvalidated here. On 18 planted
+  delaminations (`validation/growth/`) its growth stress is 2.07 times the
+  measured one. The first-growth stress that is reported beside the
+  strength, and does not enter it, is 1.45 times (issue #230). With the
   straight-sided strip's energy release rate the growth stresses were
   217–219, 225–226 and 271 MPa, and growth governed 176 of the 343
   Hasebe coupons (94 of 157 cross-ply c8/c16/c24, 15 of 27 hard r0, 67

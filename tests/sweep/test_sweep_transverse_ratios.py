@@ -28,6 +28,7 @@ _STANDARD_COLS = [
     "dpa_mm2",
     "dent_mm",
     "dent_basis",
+    "first_growth_MPa",
     "n_delaminations",
     "tier_used",
     "error",
@@ -84,6 +85,10 @@ def test_rows_equal_looping_bvid_analysis(loading):
         assert row["dpa_mm2"] == r.dpa_mm2
         assert row["dent_mm"] == r.damage.dent_depth_mm
         assert row["dent_basis"] == r.dent_basis
+        first = r.first_growth_stress_MPa
+        assert row["first_growth_MPa"] == pytest.approx(
+            math.nan if first is None else first, rel=0, abs=0, nan_ok=True
+        )
         assert row["n_delaminations"] == len(r.damage.delaminations)
         assert row["tier_used"] == r.tier_used
         if beta == 0:
@@ -113,7 +118,9 @@ def test_ratio_zero_row_equals_uniaxial_energy_sweep_row():
     ratio_row = sweep_transverse_ratios(cfg, [0.0]).iloc[0]
     energy_row = sweep_energies(cfg, [cfg.impact.energy_J]).iloc[0]
     for col in _STANDARD_COLS[:-1]:
-        assert ratio_row[col] == energy_row[col], col
+        if col != "first_growth_MPa":  # NaN: the empirical tier has none
+            assert ratio_row[col] == energy_row[col], col
+    assert math.isnan(ratio_row["first_growth_MPa"]) and math.isnan(energy_row["first_growth_MPa"])
 
 
 def test_inspection_driven_config_works():
@@ -263,8 +270,7 @@ def test_fe3d_sweep_solves_each_basis_once(loading, monkeypatch):
     rows = [ps._run_one_ratio(replace(cfg, transverse_stress_ratio=b)) for b in RATIOS]
     assert calls == {"solves": 18, "meshes": 10}
     expected = pd.DataFrame(rows)
-    for col in expected.columns:
-        assert df[col].tolist() == expected[col].tolist(), col
+    pd.testing.assert_frame_equal(df[expected.columns], expected, check_exact=True)
     assert df["error"].isna().all()
 
 

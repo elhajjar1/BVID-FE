@@ -583,6 +583,18 @@ def test_non_fe3d_run_has_no_status_block(_no_stats) -> None:
     assert not at.status
 
 
+def test_summary_shows_first_growth_apart_from_the_strength(_no_stats) -> None:
+    label = "First delamination growth (not a strength)"
+    at = _run_analysis(_app_test({"t": "semi_analytical"}))
+    _no_exception(at)
+    (metric,) = [m for m in at.metric if m.label == label]
+    assert float(metric.value.removesuffix(" MPa")) > 0
+    assert "0.53 to 0.88" in metric.help and "no growth is allowed" in metric.help
+    at = _run_analysis(_app_test({"t": "empirical"}))
+    _no_exception(at)
+    assert label not in {m.label for m in at.metric}
+
+
 def test_fe3d_stage_handler_is_removed_when_the_run_fails(_no_stats, monkeypatch) -> None:
     import bvidfe.analysis.bvid as bvid
 

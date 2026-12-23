@@ -180,6 +180,8 @@ print(estimate_fe_mesh_size(fine)["n_dof"])   # 67527 (fe3d refuses more than 15
 | `residual_E22_MPa`, `E22_knockdown`, `residual_G12_MPa`, `G12_knockdown` | Not computed by any tier yet: `None` |
 | `pristine_transverse_stress_MPa`, `residual_transverse_stress_MPa` | Biaxial runs only (`transverse_stress_ratio ≠ 0`, experimental): the signed σy at pristine and damaged failure along the load ray; `None` otherwise. The strength fields are then \|σx\| at failure along the ray |
 | `biaxial_interaction_factor` | Biaxial runs only: `residual_strength_MPa` over the same damage's uniaxial residual strength (1 = no effect of the lateral stress); `None` otherwise |
+| `onset_energy_J` | Predicted onset energy (J) of the impact, below which no damage is predicted; good to about a factor of 2. `None` for a supplied damage state |
+| `first_growth_stress_MPa`, `first_growth_interface` | `semi_analytical` and `fe3d`, in compression and in tension under a lateral compression: the laminate stress (\|σx\|, MPa) at which a delamination starts to grow, and which one. Not a strength and not in the knockdown; tests started at 0.53 to 0.88 of it ([First growth](physics_models.md#first-growth-of-a-delamination)). `None` otherwise |
 | `dent_basis` | What the predicted dent `damage.dent_depth_mm` rests on: `"none"` (no dent), `"matrix"` (below the fibre-failure knee), `"fibre"` (past it, with the material's second regime) or `"lower_bound"` (past it without one: the dent is at least this deep and the damage may be visible). `None` for a supplied damage state. See [the dent depth](physics_models.md#impact-to-damage-mapping) |
 
 `result.summary()` returns a printable block and `result.to_dict()` a
@@ -264,7 +266,7 @@ from bvidfe.sweep.parametric_sweep import (
 
 # Each returns a pandas DataFrame with columns
 # [energy_J, knockdown, residual_MPa, pristine_MPa, dpa_mm2, dent_mm,
-#  dent_basis, n_delaminations, tier_used, error]
+#  dent_basis, first_growth_MPa, n_delaminations, tier_used, error]
 df = sweep_energies(config, energies_J=[5, 10, 15, 20, 25, 30])  # the impact-driven config above
 df.to_csv("sweep.csv")
 ```
@@ -469,7 +471,8 @@ render_biaxial_envelope(cfg, path="biaxial_envelope.mp4")
 - `render_blister(cfg, path="blister.mp4", spec=None, *, interface_index=None, progress=None)`
   and `build_blister(cfg, interface_index=None, *, n_buckled=240)`: the
   delamination blister. The timeline (`BlisterTimeline`) holds the film
-  (`film`, a `BlisterFilm` with the buckling and growth stresses, `G_c`
+  (`film`, a `BlisterFilm` with the buckling, first-growth and growth
+  stresses, `G_c`
   and `run()`'s residual strength) and one keyframe per solved state
   (`keyframes`: the stress, `G_a`, `G_b` and the largest rate `G`, the
   peak deflection and the
@@ -554,12 +557,23 @@ print(lam.effective_engineering_constants())     # (Ex, Ey, Gxy, nu_xy): 62434 M
 
 g = weakest_sublaminate_growth(lam, load_cscan_json("examples/sample_cscan.json"))
 print(g.interface_index, g.growth_stress_MPa)    # 4 340.1... MPa
+
+from bvidfe.analysis.semi_analytical import weakest_first_growth
+
+f = weakest_first_growth(lam, load_cscan_json("examples/sample_cscan.json"))
+print(f.interface_index, f.stress_MPa, f.front_angle_deg)    # 0 259.4... MPa 90.0
 ```
 
 `weakest_sublaminate_growth` returns a `SublaminateGrowth` with the
 interface, its buckling load (N/mm), the film buckling and growth stresses
 and the far-field growth stress (MPa); see
 [Physics Models](physics_models.md#semi-analytical-tier).
+`weakest_first_growth` returns a `FirstGrowth`: the interface whose front
+starts to grow at the lowest stress, that stress in the laminate and in the
+film (MPa), where on the front (degrees from x) and the share of shear in
+the energy release rate there. It is not a strength; see
+[First growth](physics_models.md#first-growth-of-a-delamination).
+`first_growth_stress(lam, ellipse)` is the same for one delamination.
 
 The tiers' residual-strength functions take the laminate, the damage and
 the pristine strength (MPa):

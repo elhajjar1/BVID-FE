@@ -43,6 +43,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import TYPE_CHECKING, Optional
 
+from bvidfe.analysis.semi_analytical import FIRST_GROWTH_TESTED_RANGE
 from bvidfe.impact.mapping import ONSET_ENERGY_SCATTER
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -167,6 +168,8 @@ def recommend_disposition(
         on the strength of it. ``onset_energy_J`` when present: an impact
         predicted to leave no damage at more than half of it is flagged, and
         Use-As-Is without substantiation is not recommended either.
+        ``first_growth_stress_MPa`` when present: delamination growth that
+        may start below the residual strength is flagged.
     dent_threshold_mm : float
         Detectability threshold: a dent at or above it is flagged visible.
 
@@ -240,6 +243,20 @@ def recommend_disposition(
             f"{n_delam} delamination(s) modelled — assess sublaminate "
             "stability and growth under spectrum/limit load."
         )
+    growth_MPa = result_dict.get("first_growth_stress_MPa")
+    residual_MPa = float(result_dict["residual_strength_MPa"])
+    if growth_MPa is not None:
+        low, high = (f * growth_MPa for f in FIRST_GROWTH_TESTED_RANGE)
+        if low < residual_MPa:
+            flags.append(
+                f"Delamination growth MAY START BEFORE FAILURE — predicted at {growth_MPa:.0f} "
+                f"MPa (interface {result_dict.get('first_growth_interface')}); planted "
+                f"delaminations in tests started to grow at {FIRST_GROWTH_TESTED_RANGE[0]:g} to "
+                f"{FIRST_GROWTH_TESTED_RANGE[1]:g} of the predicted stress, here {low:.0f} to "
+                f"{high:.0f} MPa, against a residual strength of {residual_MPa:.0f} MPa. Where "
+                "no growth is allowed this, not the knockdown, is the limit: substantiate it "
+                "by test."
+            )
     if snapshot.get("loading") == "tension":
         if snapshot.get("impact") is not None:
             sized = "the impact energy"
@@ -385,6 +402,8 @@ def build_ncr(
             "dent_depth_mm": result_dict["damage"]["dent_depth_mm"],
             "dent_basis": result_dict.get("dent_basis"),
             "onset_energy_J": result_dict.get("onset_energy_J"),
+            "first_growth_stress_MPa": result_dict.get("first_growth_stress_MPa"),
+            "first_growth_interface": result_dict.get("first_growth_interface"),
             "fiber_break_radius_mm": result_dict["damage"]["fiber_break_radius_mm"],
             "n_delaminations": len(result_dict["damage"]["delaminations"]),
             "pristine_transverse_stress_MPa": result_dict.get("pristine_transverse_stress_MPa"),
@@ -500,6 +519,12 @@ def build_ncr(
         fiber_break_txt = _fiber_break_text(analysis["fiber_break_radius_mm"])
         lines.append(f"- **Fiber-break radius:** {fiber_break_txt} mm")
         lines.append(f"- **Delaminations modelled:** {analysis['n_delaminations']}")
+        if analysis["first_growth_stress_MPa"] is not None:
+            lines.append(
+                f"- **First delamination growth (not a strength):** predicted at "
+                f"{analysis['first_growth_stress_MPa']:.1f} MPa, interface "
+                f"{analysis['first_growth_interface']}"
+            )
         if analysis["biaxial_interaction_factor"] is not None:
             lines.append(
                 f"- **σy at failure (experimental):** "

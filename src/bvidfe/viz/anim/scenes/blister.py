@@ -3,7 +3,8 @@
 The semi_analytical tier lets a delamination grow in compression when the
 thinner sublaminate over it, buckled into a blister, releases the
 toughness ``G_c`` (:mod:`bvidfe.analysis.blister_fields`). The clip loads
-the panel from zero to that growth stress:
+the panel from zero to that growth stress, and marks on the way where the
+first point of the front can grow (``first_growth_stress``, #230):
 
 - **left, in 3D:** the film over the delamination of the weakest
   interface (or ``interface_index``), its deflection exaggerated by a
@@ -34,6 +35,7 @@ from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
 from bvidfe.analysis.blister_fields import BlisterFilm, blister_film
 from bvidfe.analysis.config import AnalysisConfig
+from bvidfe.analysis.semi_analytical import FIRST_GROWTH_TESTED_RANGE
 from bvidfe.core.laminate import _normalise_ply_thicknesses
 from bvidfe.viz.anim import frame as fr
 from bvidfe.viz.anim.timeline import Phase, Schedule, Timeline, ease_in_out, lerp, nearest
@@ -449,6 +451,24 @@ def front_visibility(
     return fx, fy, ~hidden
 
 
+def started(tl: BlisterTimeline, kf: BlisterKeyframe) -> bool:
+    """Whether the front has started to grow at some point by ``kf``."""
+    return kf.sigma_MPa >= tl.film.sigma_first_MPa * (1.0 - 1e-9)
+
+
+def first_growth_points(tl: BlisterTimeline) -> Tuple[np.ndarray, np.ndarray]:
+    """``(x, y)`` in the view of the two opposite points of the front that
+    grow first."""
+    f = tl.film
+    angle = f.first_growth.front_angle_deg
+    assert angle is not None  # the film grows
+    d = math.radians(angle - f.ellipse.orientation_deg)
+    t = math.atan2(math.sin(d) / f.b_mm, math.cos(d) / f.a_mm)
+    return _to_view(
+        tl, np.array([math.cos(t), -math.cos(t)]), np.array([math.sin(t), -math.sin(t)])
+    )
+
+
 def _draw_3d(fig: Figure, tl: BlisterTimeline, kf: BlisterKeyframe, t: float, grown: bool) -> None:
     left, top, width, height = _VIEW_BOX
     cy = top + height / 2.0
@@ -528,6 +548,22 @@ def _draw_3d(fig: Figure, tl: BlisterTimeline, kf: BlisterKeyframe, t: float, gr
         zorder=3,
     )
     ln.set_path_effects(_HALO)
+    if started(tl, kf):
+        px, py = first_growth_points(tl)
+        near = [int(np.argmin(np.hypot(fx - x, fy - y))) for x, y in zip(px, py)]
+        shown = seen[near]
+        ax.plot(
+            np.where(shown, px, np.nan),
+            np.where(shown, py, np.nan),
+            np.zeros(2),
+            linestyle="none",
+            marker="o",
+            markersize=fr.pt(15),
+            markerfacecolor=_CRITICAL,
+            markeredgecolor=SURFACE,
+            markeredgewidth=fr.lw(2.5),
+            zorder=4,
+        )
     _annotate_3d(ax, tl, hx, hy, (fx, fy, seen), azim)
 
 
@@ -787,6 +823,7 @@ def _curves(fig: Figure, tl: BlisterTimeline, kf: BlisterKeyframe) -> None:
         ha="left",
         va="bottom",
     )
+    _mark_first_growth(ax, tl)
     k = int(np.flatnonzero(past)[-1])
     ax.plot(
         [s[k]],
@@ -826,6 +863,28 @@ def _curves(fig: Figure, tl: BlisterTimeline, kf: BlisterKeyframe) -> None:
         color=TEXT_2,
         ha="left",
         va="bottom",
+    )
+
+
+def _mark_first_growth(ax: Axes, tl: BlisterTimeline) -> None:
+    """The first-growth stress in the energy chart, labelled near the
+    bottom, below the curves."""
+    f = tl.film
+    x = f.sigma_first_MPa
+    if x >= tl.end_stress_MPa:
+        return
+    ax.axvline(x, color=_CRITICAL, linewidth=fr.lw(2.2), linestyle=(0, (5, 2)), zorder=1)
+    left = x > 0.4 * tl.end_stress_MPa
+    ax.text(
+        x,
+        0.1 * f.G_c,
+        "first point can grow " if left else " first point can grow",
+        fontsize=fr.pt(fr.CAPTION_PX),
+        color=TEXT_2,
+        ha="right" if left else "left",
+        va="center",
+        path_effects=_HALO,
+        zorder=6,
     )
 
 
@@ -886,11 +945,16 @@ def _results(fig: Figure, tl: BlisterTimeline) -> None:
     if f.clipped:
         dims += " (aspect clipped)"
     axis = f.growth.growth_axis or "minor"
+    low, high = FIRST_GROWTH_TESTED_RANGE
     rows = [
         ("film", f"{fr.layup_label(plies)}, h = {f.h_mm:.3f} mm, {face}"),
         ("delamination", dims),
         ("buckles at", f"{f.sigma_cr_MPa:.1f} MPa"),
-        ("grows at", f"{f.sigma_g_MPa:.1f} MPa, along its {axis} axis"),
+        (
+            "first point can grow at",
+            f"{f.sigma_first_MPa:.1f} MPa ({low:g} to {high:g} of it in tests)",
+        ),
+        ("whole front grows at", f"{f.sigma_g_MPa:.1f} MPa, along its {axis} axis"),
         ("residual strength", f"{f.residual_strength_MPa:.1f} MPa, {_governing(f)}"),
     ]
     y = top + 38.0
@@ -912,14 +976,20 @@ def _event(tl: BlisterTimeline, kf: BlisterKeyframe, grown: bool) -> Tuple[str, 
             )
         axis = f.growth.growth_axis or "minor"
         return (
-            f"G reaches G_c at {f.sigma_g_MPa:.1f} MPa: the delamination grows along its "
-            f"{axis} axis",
+            f"The front's average G reaches G_c at {f.sigma_g_MPa:.1f} MPa: it grows along "
+            f"its {axis} axis",
             _CRITICAL,
         )
     if kf.G <= 0.0:
         return (
             f"Flat: below the film's buckling stress, {f.sigma_cr_MPa:.1f} MPa",
             BASELINE,
+        )
+    if started(tl, kf):
+        return (
+            f"Past {f.sigma_first_MPa:.1f} MPa the front can start to grow at the red points; "
+            "the average G is still below G_c",
+            STATUS["serious"],
         )
     return (
         "Buckled: the film lifts off the substrate, and G rises toward G_c",

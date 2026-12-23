@@ -1,0 +1,473 @@
+{
+  "name": "peck_t300_976_growth",
+  "kind": "measured",
+  "reference": "S.O. Peck, G.S. Springer, 'Compression behavior of delaminated composite plates', NASA CR-184816 (1989), NTRS 19890020121.",
+  "obtained": "PRINTED: layups, inserts and depths (Table 6-1, p. 52), elastic constants (Table 7-1, p. 58), ply thickness (0.00556 in for series 4, p. 59; 0.00609 in for series 5 and 6, pp. 62, 65). FIGURE: axial load per width of one facesheet at buckling and at growth, Figs. 7-9 and 7-10 (p. 68), read at the marker centres on a page image, +-15 lbf/in. Two 16-ply facesheets on an aluminium honeycomb, 6 x 3 in; one carries a Teflon insert.",
+  "checks": "Table 6-1 and both figures compared again with 90 and 170 dpi page images. The stress is the load per width over the facesheet thickness.",
+  "caveats": [
+    "The toughness is second-hand: G_Ic 0.0876 and G_IIc 0.3152 N/mm for T300/976 are Kutlu & Chang (1995) as printed in Table 5.6 of a TU Delft MSc thesis (2016). The report itself assumes 0.2 or 0.3 in-lbf/in2 (0.035 or 0.053 N/mm) and calls it not well characterized; with those values the predicted stresses would be lower.",
+    "Fig. 7-10 does not label its points. 6-1 and 6-3 are the two at 1493 and 1601 lbf/in in unknown order: both list both. 6-2 and 6-4 were told apart by their printed predictions.",
+    "The C-scans often showed delaminations 0.1 in larger than the insert (p. 51).",
+    "The report's error bars are +-3 standard deviations, about 130 to 450 lbf/in."
+  ],
+  "material": "Fiberite T300/976",
+  "ply_card": {
+    "E11_GPa": 134.4,
+    "E22_GPa": 9.1,
+    "G12_GPa": 6.96,
+    "nu12": 0.3,
+    "G_Ic": 0.0876,
+    "G_IIc": 0.3152
+  },
+  "panel_mm": [
+    152.4,
+    76.2
+  ],
+  "cases": [
+    {
+      "label": "4-1",
+      "layup_deg": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "ply_thickness_mm": 0.14122,
+      "interface_index": 1,
+      "major_mm": 25.4,
+      "minor_mm": 25.4,
+      "orientation_deg": 0,
+      "measured_buckling_lbf_in": [
+        209
+      ],
+      "measured_growth_lbf_in": null,
+      "measured_buckling_MPa": [
+        16.2
+      ],
+      "measured_growth_MPa": null,
+      "note": "no growth before the test ended (about 3000 lbf/in)"
+    },
+    {
+      "label": "4-2",
+      "layup_deg": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "ply_thickness_mm": 0.14122,
+      "interface_index": 3,
+      "major_mm": 25.4,
+      "minor_mm": 25.4,
+      "orientation_deg": 0,
+      "measured_buckling_lbf_in": [
+        918
+      ],
+      "measured_growth_lbf_in": [
+        2744
+      ],
+      "measured_buckling_MPa": [
+        71.1
+      ],
+      "measured_growth_MPa": [
+        212.7
+      ],
+      "note": "growth at the end of the test"
+    },
+    {
+      "label": "4-3",
+      "layup_deg": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "ply_thickness_mm": 0.14122,
+      "interface_index": 5,
+      "major_mm": 25.4,
+      "minor_mm": 25.4,
+      "orientation_deg": 0,
+      "measured_buckling_lbf_in": [
+        1688
+      ],
+      "measured_growth_lbf_in": null,
+      "measured_buckling_MPa": [
+        130.8
+      ],
+      "measured_growth_MPa": null,
+      "note": "no growth (about 2850 lbf/in)"
+    },
+    {
+      "label": "4-4",
+      "layup_deg": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "ply_thickness_mm": 0.14122,
+      "interface_index": 7,
+      "major_mm": 25.4,
+      "minor_mm": 25.4,
+      "orientation_deg": 0,
+      "measured_buckling_lbf_in": null,
+      "measured_growth_lbf_in": null,
+      "measured_buckling_MPa": null,
+      "measured_growth_MPa": null,
+      "note": "loaded to about 3600 lbf/in without buckling"
+    },
+    {
+      "label": "5-1",
+      "layup_deg": [
+        0,
+        0,
+        90,
+        90,
+        0,
+        0,
+        90,
+        90,
+        90,
+        90,
+        0,
+        0,
+        90,
+        90,
+        0,
+        0
+      ],
+      "ply_thickness_mm": 0.15469,
+      "interface_index": 2,
+      "major_mm": 25.4,
+      "minor_mm": 25.4,
+      "orientation_deg": 0,
+      "measured_buckling_lbf_in": [
+        254
+      ],
+      "measured_growth_lbf_in": [
+        1222
+      ],
+      "measured_buckling_MPa": [
+        18.0
+      ],
+      "measured_growth_MPa": [
+        86.5
+      ]
+    },
+    {
+      "label": "5-2",
+      "layup_deg": [
+        0,
+        0,
+        90,
+        90,
+        0,
+        0,
+        90,
+        90,
+        90,
+        90,
+        0,
+        0,
+        90,
+        90,
+        0,
+        0
+      ],
+      "ply_thickness_mm": 0.15469,
+      "interface_index": 3,
+      "major_mm": 25.4,
+      "minor_mm": 25.4,
+      "orientation_deg": 0,
+      "measured_buckling_lbf_in": [
+        689
+      ],
+      "measured_growth_lbf_in": [
+        1264
+      ],
+      "measured_buckling_MPa": [
+        48.8
+      ],
+      "measured_growth_MPa": [
+        89.4
+      ]
+    },
+    {
+      "label": "5-3",
+      "layup_deg": [
+        0,
+        0,
+        90,
+        90,
+        0,
+        0,
+        90,
+        90,
+        90,
+        90,
+        0,
+        0,
+        90,
+        90,
+        0,
+        0
+      ],
+      "ply_thickness_mm": 0.15469,
+      "interface_index": 4,
+      "major_mm": 25.4,
+      "minor_mm": 25.4,
+      "orientation_deg": 0,
+      "measured_buckling_lbf_in": [
+        906
+      ],
+      "measured_growth_lbf_in": [
+        2091
+      ],
+      "measured_buckling_MPa": [
+        64.1
+      ],
+      "measured_growth_MPa": [
+        148.0
+      ]
+    },
+    {
+      "label": "5-4",
+      "layup_deg": [
+        0,
+        0,
+        90,
+        90,
+        0,
+        0,
+        90,
+        90,
+        90,
+        90,
+        0,
+        0,
+        90,
+        90,
+        0,
+        0
+      ],
+      "ply_thickness_mm": 0.15469,
+      "interface_index": 7,
+      "major_mm": 25.4,
+      "minor_mm": 25.4,
+      "orientation_deg": 0,
+      "measured_buckling_lbf_in": null,
+      "measured_growth_lbf_in": null,
+      "measured_buckling_MPa": null,
+      "measured_growth_MPa": null,
+      "note": "loaded to about 2800 lbf/in without buckling"
+    },
+    {
+      "label": "6-1",
+      "layup_deg": [
+        0,
+        0,
+        90,
+        90,
+        0,
+        0,
+        90,
+        90,
+        90,
+        90,
+        0,
+        0,
+        90,
+        90,
+        0,
+        0
+      ],
+      "ply_thickness_mm": 0.15469,
+      "interface_index": 3,
+      "major_mm": 25.4,
+      "minor_mm": 19.05,
+      "orientation_deg": 0,
+      "measured_buckling_lbf_in": [
+        1296
+      ],
+      "measured_growth_lbf_in": [
+        1493,
+        1601
+      ],
+      "measured_buckling_MPa": [
+        91.7
+      ],
+      "measured_growth_MPa": [
+        105.6,
+        113.3
+      ],
+      "note": "growth: Fig. 7-10 does not label the specimens; 6-1 and 6-3 are the two points at 1493 and 1601 in unknown order"
+    },
+    {
+      "label": "6-2",
+      "layup_deg": [
+        0,
+        0,
+        90,
+        90,
+        0,
+        0,
+        90,
+        90,
+        90,
+        90,
+        0,
+        0,
+        90,
+        90,
+        0,
+        0
+      ],
+      "ply_thickness_mm": 0.15469,
+      "interface_index": 3,
+      "major_mm": 25.4,
+      "minor_mm": 19.05,
+      "orientation_deg": 30,
+      "measured_buckling_lbf_in": [
+        1247
+      ],
+      "measured_growth_lbf_in": [
+        1393
+      ],
+      "measured_buckling_MPa": [
+        88.2
+      ],
+      "measured_growth_MPa": [
+        98.6
+      ],
+      "note": "identified by its printed prediction (1763 lbf/in, Table J-3)"
+    },
+    {
+      "label": "6-3",
+      "layup_deg": [
+        0,
+        0,
+        90,
+        90,
+        0,
+        0,
+        90,
+        90,
+        90,
+        90,
+        0,
+        0,
+        90,
+        90,
+        0,
+        0
+      ],
+      "ply_thickness_mm": 0.15469,
+      "interface_index": 3,
+      "major_mm": 25.4,
+      "minor_mm": 19.05,
+      "orientation_deg": 60,
+      "measured_buckling_lbf_in": [
+        1254
+      ],
+      "measured_growth_lbf_in": [
+        1493,
+        1601
+      ],
+      "measured_buckling_MPa": [
+        88.7
+      ],
+      "measured_growth_MPa": [
+        105.6,
+        113.3
+      ],
+      "note": "see 6-1"
+    },
+    {
+      "label": "6-4",
+      "layup_deg": [
+        0,
+        0,
+        90,
+        90,
+        0,
+        0,
+        90,
+        90,
+        90,
+        90,
+        0,
+        0,
+        90,
+        90,
+        0,
+        0
+      ],
+      "ply_thickness_mm": 0.15469,
+      "interface_index": 3,
+      "major_mm": 25.4,
+      "minor_mm": 19.05,
+      "orientation_deg": 90,
+      "measured_buckling_lbf_in": [
+        718
+      ],
+      "measured_growth_lbf_in": [
+        1292
+      ],
+      "measured_buckling_MPa": [
+        50.8
+      ],
+      "measured_growth_MPa": [
+        91.4
+      ],
+      "note": "identified by the lowest predicted growth load (Fig. 7-7)"
+    }
+  ]
+}

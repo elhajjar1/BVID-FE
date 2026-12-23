@@ -22,12 +22,17 @@ from bvidfe.analysis.fe_tier import (
 )
 from bvidfe.analysis.results import AnalysisResults
 from bvidfe.analysis.semi_analytical import (
+    FIRST_GROWTH_CARRIED_MAX,
+    FIRST_GROWTH_TESTED_RANGE,
+    FirstGrowth,
     SemiAnalyticalResult,
     SublaminateGrowth,
     _semi_analytical_tai_result,
+    _shared_films,
     panel_buckling_load,
     semi_analytical_cai,
     semi_analytical_tai,
+    weakest_first_growth,
 )
 from bvidfe.core.laminate import Laminate
 from bvidfe.core.material import MATERIAL_LIBRARY, OrthotropicMaterial
@@ -441,6 +446,32 @@ def _growth_stress(growth: SublaminateGrowth | None) -> float:
     return growth.growth_stress_MPa if growth is not None else math.inf
 
 
+def _first_growth_note(first: FirstGrowth, residual_MPa: float) -> str | None:
+    """``AnalysisResults.notes`` entry when a delamination may start to grow
+    before the panel fails (issue #230), ``None`` when even the low end of
+    the tested range is above the residual strength."""
+    low, high = FIRST_GROWTH_TESTED_RANGE
+    if low * first.stress_MPa >= residual_MPa:
+        return None
+    note = (
+        f"First growth: the delamination at interface {first.interface_index} is predicted "
+        f"to start growing at {first.stress_MPa:.1f} MPa, "
+    )
+    if first.stress_MPa < residual_MPa:
+        note += f"below the residual strength of {residual_MPa:.1f} MPa. "
+    else:
+        note += (
+            f"above the residual strength of {residual_MPa:.1f} MPa, but it may start "
+            f"lower, from {low * first.stress_MPa:.1f} MPa. "
+        )
+    return note + (
+        f"Planted delaminations in tests started to grow at {low:g} to {high:g} of the "
+        "predicted stress. Growth is not failure: measured impact coupons carried up to "
+        f"{FIRST_GROWTH_CARRIED_MAX:g} times it. Where no growth is allowed, substantiate it "
+        "by test."
+    )
+
+
 def _fe3d_growth_note(growth: SublaminateGrowth, transverse_stress_ratio: float) -> str:
     """``AnalysisResults.notes`` entry of fe3d's delamination growth
     channel; on a biaxial run also the film axis."""
@@ -522,7 +553,7 @@ class BvidAnalysis:
             ``DAMAGE_OFF_PANEL_FRACTION`` of its area.
         """
         # Record everything; the caller's filters apply on re-emission.
-        with record_warnings() as caught:
+        with record_warnings() as caught, _shared_films():
             result = self._run()
         recorded: list[str] = []
         for w in caught:
@@ -576,6 +607,13 @@ class BvidAnalysis:
             field_results = None
         else:
             raise NotImplementedError(f"tier '{self.config.tier}' is not recognized")
+        first: FirstGrowth | None = None
+        if self.config.tier != "empirical" and (self.config.loading == "compression" or beta < 0):
+            # Where the tier has a delamination growth bound. Reported, not
+            # used in the strength (#230).
+            first = weakest_first_growth(
+                lam, damage, loading=self.config.loading, transverse_stress_ratio=beta
+            )
         sigma_y_0: float | None = None
         sigma_y: float | None = None
         interaction_factor: float | None = None
@@ -613,6 +651,9 @@ class BvidAnalysis:
             notes.append(
                 _tai_note(lam, damage, self.config.panel.Ly_mm, beta, self._impact_energy_J())
             )
+        first_note = None if first is None else _first_growth_note(first, float(sigma))
+        if first_note:
+            notes.append(first_note)
         if onset is not None:
             assert self.config.impact is not None
             onset_note = _onset_note(onset, self.config.impact.energy_J)
@@ -655,6 +696,8 @@ class BvidAnalysis:
             biaxial_interaction_factor=interaction_factor,
             dent_basis=None if dent is None else dent.basis,
             onset_energy_J=None if onset is None else onset.energy_J,
+            first_growth_stress_MPa=None if first is None else first.stress_MPa,
+            first_growth_interface=None if first is None else first.interface_index,
         )
 
     def _fe3d(
