@@ -79,6 +79,9 @@ class EnergyKeyframe:
     fiber_break_radius_mm: float
     delaminations: Tuple[DelaminationEllipse, ...]
     warnings: Tuple[str, ...] = ()
+    #: ``AnalysisResults.dent_basis``: with ``"lower_bound"`` the dent is a
+    #: floor and the damage may be visible below the threshold too.
+    dent_basis: str = "matrix"
 
 
 @dataclass(frozen=True, eq=False)
@@ -192,6 +195,7 @@ def _keyframe(cfg: AnalysisConfig, energy: float) -> EnergyKeyframe:
         fiber_break_radius_mm=float(r.damage.fiber_break_radius_mm),
         delaminations=tuple(r.damage.delaminations),
         warnings=tuple(r.warnings),
+        dent_basis=r.dent_basis or "none",
     )
 
 
@@ -545,22 +549,27 @@ def _curves(fig: Figure, tl: EnergySweepTimeline, energy: float, kf: EnergyKeyfr
             va="top",
         )
     visible = kf.dent_mm >= thr
+    # Past the fibre-failure knee of a material with no second dent regime
+    # the depth is a floor (issue #237): not shown as below the threshold.
+    floor = kf.dent_basis == "lower_bound"
+    if visible:
+        verdict = f"now visible: dent \u2265 {thr:.2f} mm"
+    elif floor:
+        verdict = "a lower bound: the dent may be visible"
+    else:
+        verdict = f"below the {thr:.2f} mm detectability threshold"
     ax = _block(
         fig,
         _BLOCK_TOPS[1],
         "Dent depth",
-        f"{kf.dent_mm:.2f} mm",
-        (
-            f"now visible: dent \u2265 {thr:.2f} mm"
-            if visible
-            else f"below the {thr:.2f} mm detectability threshold"
-        ),
+        f"\u2265 {kf.dent_mm:.2f} mm" if floor else f"{kf.dent_mm:.2f} mm",
+        verdict,
         tl,
         dent,
         energy,
         (0.0, max(float(dent.max()) * 1.1, thr * 1.35)),
         xlabel=False,
-        caption_icon=STATUS["serious"] if visible else "",
+        caption_icon=STATUS["serious"] if visible or floor else "",
     )
     ax.axhline(thr, color=TEXT_2, linewidth=fr.lw(1.8), linestyle=(0, (5, 3)), zorder=1)
     ax.text(

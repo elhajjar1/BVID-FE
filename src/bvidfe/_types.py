@@ -53,6 +53,17 @@ BoundaryKind = Literal["clamped", "simply_supported", "free"]
 #: :mod:`bvidfe.core.geometry`.
 ImpactorShape = Literal["hemispherical", "flat", "conical"]
 
+#: What a predicted dent rests on (``DentEstimate.basis``,
+#: ``AnalysisResults.dent_basis``):
+#:
+#: * ``"none"``: at or below the damage-onset energy, no dent;
+#: * ``"matrix"``: the dent law below the fibre-failure knee;
+#: * ``"fibre"``: past the knee, with the material's second regime;
+#: * ``"lower_bound"``: past the knee with no second regime for this
+#:   material or impactor shape. The dent is at least this deep and can be
+#:   several times deeper, so the damage may be visible.
+DentBasis = Literal["none", "matrix", "fibre", "lower_bound"]
+
 #: What a parametric sweep does with a point that raises: re-raise it, or
 #: record a NaN row (``"skip"`` silently, ``"warn"`` with a ``UserWarning``).
 OnErrorMode = Literal["raise", "skip", "warn"]
@@ -76,6 +87,7 @@ __all__ = [
     "CriterionName",
     "BoundaryKind",
     "ImpactorShape",
+    "DentBasis",
     "OnErrorMode",
     "_TIER_NAMES",
     "_LOADING_MODES",

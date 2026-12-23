@@ -43,7 +43,8 @@ from bvidfe.failure.soutis_openhole import (
     tai_hole,
     transverse_damage_width_mm,
 )
-from bvidfe.impact.mapping import impact_to_damage
+from bvidfe.impact.dent_model import DENT_FIBRE_EXPONENT, DentEstimate
+from bvidfe.impact.mapping import impact_dent_estimate, impact_to_damage
 
 
 class DamageOutsidePanelWarning(UserWarning):
@@ -130,6 +131,63 @@ def _pristine_strength(
 
 
 _TAI_DEFAULT_THRESHOLD = OrthotropicMaterial.__dataclass_fields__["tai_energy_threshold"].default
+
+#: Short span (mm) of the support window the dent's second regime is fitted
+#: on (Falco et al.'s 125 x 75 mm cut-out; Portanova's is 127 x 76 mm), and
+#: the span from which ``_dent_note`` says a wider support dents less.
+_DENT_FIT_WINDOW_MM = 75.0
+_DENT_WIDE_WINDOW_MM = 1.5 * _DENT_FIT_WINDOW_MM
+
+
+def _dent_note(
+    mat: OrthotropicMaterial,
+    dent: DentEstimate,
+    shape: str,
+    window_short_span_mm: float,
+) -> str | None:
+    """``AnalysisResults.notes`` entry for a predicted dent past the
+    fibre-failure knee or on its ``h / 2`` cap (issue #237); ``None`` for a
+    dent below the knee, which needs no caveat."""
+    x, knee = dent.severity, mat.dent_knee_severity
+    cap = (
+        " It is cut to half the laminate thickness: the impact probably perforates the laminate."
+        if dent.capped
+        else ""
+    )
+    if dent.basis == "fibre":
+        note = (
+            f"Dent: {dent.depth_mm:.2f} mm, with fibre failure under the impactor. "
+            f"E / h^1.5 = {x:.2f} J/mm^1.5 is past the knee of {knee:g} for {mat.name}, "
+            f"which adds dent_fibre_coeff_mm {mat.dent_fibre_coeff_mm:g} x ({x:.2f} - "
+            f"{knee:g})^{DENT_FIBRE_EXPONENT:g} = "
+            f"{mat.dent_fibre_coeff_mm * (x - knee) ** DENT_FIBRE_EXPONENT:.2f} mm. "
+            "BVID-FE's second regime is fitted to the dents of one study (Falco et al. "
+            "2022, AS4/8552: a 12.7 mm hemispherical tup on a 125 x 75 mm window, E / "
+            "h^1.5 up to 5.9), within a factor of 1.5 typically; clustered plies and a "
+            "light impactor deepen the dent."
+        )
+        if window_short_span_mm > _DENT_WIDE_WINDOW_MM:
+            note += (
+                f" The {window_short_span_mm:g} mm support is wider than that window: the "
+                "plate stores more of the energy elastically and the dent is probably "
+                "shallower than this."
+            )
+        return note + cap
+    if dent.basis == "lower_bound":
+        if mat.dent_fibre_coeff_mm > 0:
+            why = f"no dent past it is measured for a {shape} impactor"
+        else:
+            why = f"no dent past it is measured for {mat.name}"
+        return (
+            f"Dent: at least {dent.depth_mm:.2f} mm, a lower bound. E / h^1.5 = {x:.2f} "
+            f"J/mm^1.5 is past {knee:g}, where fibre failure under the impactor can set "
+            f"in, and {why}. On the two materials tested there (AS4/8552, AS4/3501-6) the "
+            "measured dents of 1 mm or more are 2.4 to 18 times this law. The damage may "
+            "be visible." + cap
+        )
+    if dent.capped:
+        return f"Dent: {dent.depth_mm:.2f} mm.{cap}"
+    return None
 
 
 def _tai_note(
@@ -456,6 +514,7 @@ class BvidAnalysis:
             ply_thickness_mm=self.config.ply_thickness_mm,
         )
         damage = self._resolve_damage(lam)
+        dent = self._dent_estimate(lam, damage)
         _warn_damage_outside_panel(damage, self.config.panel.Lx_mm, self.config.panel.Ly_mm)
         sigma_0 = _pristine_strength(lam, self.config.loading, beta)
         notes: list[str] = []
@@ -524,6 +583,17 @@ class BvidAnalysis:
             notes.append(
                 _tai_note(lam, damage, self.config.panel.Ly_mm, beta, self._impact_energy_J())
             )
+        if dent is not None:
+            impact_panel = self.config.impact_panel or self.config.panel
+            assert self.config.impact is not None
+            dent_note = _dent_note(
+                mat,
+                dent,
+                self.config.impact.impactor.shape,
+                min(impact_panel.Lx_mm, impact_panel.Ly_mm),
+            )
+            if dent_note:
+                notes.append(dent_note)
         # Residual stiffness (issue #114): CLT moduli for every tier, the
         # E11 residual from fe3d's reaction-force ratio only.
         E11_0, E22_0, G12_0, _ = lam.effective_engineering_constants()
@@ -548,6 +618,7 @@ class BvidAnalysis:
             pristine_transverse_stress_MPa=sigma_y_0,
             residual_transverse_stress_MPa=sigma_y,
             biaxial_interaction_factor=interaction_factor,
+            dent_basis=None if dent is None else dent.basis,
         )
 
     def _fe3d(
@@ -750,6 +821,21 @@ class BvidAnalysis:
             E11_knockdown,
             None if uniaxial is None else float(uniaxial),
         )
+
+    def _dent_estimate(self, lam: Laminate, damage: DamageState) -> DentEstimate | None:
+        """The predicted dent of the run's impact and what it rests on, on
+        the panel it was impacted on; ``None`` for a supplied damage state,
+        whose dent is an input."""
+        if self.config.damage is not None or self.config.impact is None:
+            return None
+        dent = impact_dent_estimate(
+            self.config.impact, lam, self.config.impact_panel or self.config.panel
+        )
+        # impact_to_damage reports no dent where it predicts no damage at
+        # all (e.g. olsson_alpha = 0): keep the two consistent.
+        if damage.dent_depth_mm <= 0 < dent.depth_mm:
+            return DentEstimate(0.0, "none", dent.severity)
+        return dent
 
     def _resolve_damage(self, lam: Laminate) -> DamageState:
         if self.config.damage is not None:

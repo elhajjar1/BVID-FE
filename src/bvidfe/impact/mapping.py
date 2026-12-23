@@ -33,7 +33,12 @@ from bvidfe._validation import (
 from bvidfe.core.geometry import ImpactorGeometry, PanelGeometry
 from bvidfe.core.laminate import Laminate
 from bvidfe.damage.state import DamageState
-from bvidfe.impact.dent_model import dent_depth_mm, fiber_break_radius_mm
+from bvidfe.impact.dent_model import (
+    DentEstimate,
+    dent_depth_mm,
+    dent_estimate,
+    fiber_break_radius_mm,
+)
 from bvidfe.impact.olsson import onset_energy
 from bvidfe.impact.shape_templates import distribute_damage
 
@@ -219,6 +224,24 @@ class ImpactEvent:
         if "impactor" in kw and not isinstance(kw["impactor"], ImpactorGeometry):
             kw["impactor"] = ImpactorGeometry.from_dict(kw["impactor"])
         return cls(**kw)
+
+
+def impact_dent_estimate(event: ImpactEvent, lam: Laminate, panel: PanelGeometry) -> DentEstimate:
+    """The dent of ``event`` on ``lam`` and what it rests on.
+
+    The same dent as ``impact_to_damage(event, lam, panel).dent_depth_mm``
+    (the onset energy at the impact point, then
+    :func:`bvidfe.impact.dent_model.dent_estimate`), with its basis: below
+    or past the fibre-failure knee, and whether the depth past it is a
+    lower bound (issue #237).
+    """
+    loc = event.location_xy_mm
+    if loc is None:
+        loc = (panel.Lx_mm / 2, panel.Ly_mm / 2)
+    E_onset = onset_energy(lam, panel, event.impactor, location_xy_mm=loc)
+    return dent_estimate(
+        lam.material, event.energy_J, E_onset, lam.thickness_mm, shape=event.impactor.shape
+    )
 
 
 def impact_to_damage(event: ImpactEvent, lam: Laminate, panel: PanelGeometry) -> DamageState:

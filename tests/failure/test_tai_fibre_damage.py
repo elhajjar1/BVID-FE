@@ -301,7 +301,8 @@ def test_no_growth_is_the_fixed_fraction():
     for layup in (QI8, CP8):
         r = _run(layup, 15.0, "tension", material=card)
         floor = 0.05 * transverse_damage_width_mm(r.damage, 100.0)
-        assert f"equivalent hole {floor:.2f} mm across" in r.notes[-1]
+        (tai_note,) = [n for n in r.notes if n.startswith("TAI:")]
+        assert f"equivalent hole {floor:.2f} mm across" in tai_note
 
 
 def test_korbelins_coupons_keep_the_smallest_hole():

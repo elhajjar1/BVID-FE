@@ -271,8 +271,18 @@ also bounds the delamination footprint (step 5).
     a `SmallMassQuasiStaticWarning` is raised when the impactor is lighter
     than it.
 
-3. **Dent depth**: `d = β (E − E_onset)^γ · S_shape` (mm, energies in J),
-   zero at or below onset and capped at `h / 2`, with `β = dent_beta`
+3. **Dent depth**, in two regimes (`dent_model.dent_estimate`):
+
+   ```
+   d = β (E − E_onset)^γ · S_shape  +  c · max(0, E / h^1.5 − x_k)²
+   ```
+
+   in mm, with energies in J and the thickness `h` in mm; zero at or below
+   onset and capped at `h / 2`. The first term is the dent of matrix
+   damage, the second the dent of fibre failure under the impactor, which
+   sets in past a knee `x_k` of the impact severity `E / h^1.5` (below).
+
+   *Below the knee.* `β = dent_beta`
    (0.044 mm/J^0.57), `γ = dent_gamma` (0.57) and `S_shape` 1 for a
    hemispherical impactor, 8.5 for the 60° cone and 0.03 for a flat-ended
    one. A power law of the impact energy is the usual empirical
@@ -281,7 +291,7 @@ also bounds the delamination footprint (step 5).
    and the measured dents here agree: one `(β, γ)` serves the untoughened
    IM7/8552 and the interlayer-toughened T800S/3900-2B, and neither
    thickness nor `G_Ic` is in the law. On a 16-ply (2.4 mm) IM7/8552
-   panel at 20 J (3.3 J onset) the dent is 0.22 mm; on Lovejoy & Scotti's
+   panel at 10 J (3.3 J onset) the dent is 0.13 mm; on Lovejoy & Scotti's
    6.1 and 7.6 mm coupons at 54 and 68 J, 0.40 and 0.46 mm (measured
    0.36–0.41 and 0.43–0.48 mm).
    The constants are a log least-squares fit to the positive measured
@@ -312,6 +322,68 @@ also bounds the delamination footprint (step 5).
    8552, on its `h / 2` cap for 345 of the 351 measured cases and
    7.5–8.8× the measured dents (uncapped, a median 33× on Hasebe et al.
    and 51× on Lovejoy & Scotti).
+
+   *Past the knee* (issue #237). The first term is fitted to dents at
+   severities up to 3.6 J/mm^1.5, none of them past a knee. Once the peak
+   load stops rising (fibres fail under the impactor and it starts to
+   penetrate) the dent deepens several-fold within a few joules, and the
+   first term, which knows nothing of that, falls 2.4 to 18 times short of
+   the measured dents of 1 mm or more. Falcó et al. (Compos. Struct. 287,
+   2022, 115278) measured it on five AS4/8552 laminates of 2.9 to 6.3 mm:
+   the dent turns up at one severity for all five, about 0.2 mm deep, and
+   reaches 1 mm at 21 to 60 J. `E / h^n` collapses the five for `n` from
+   1.25 to 2 (1.6 fitted); 1.5 is used, the exponent of the TAI hole
+   rule. The second term is fitted to their 40 dents
+   (`validation/dents/falco_as4_8552_dents.json`): `x_k =
+   dent_knee_severity` = 2.0 J/mm^1.5 and `c = dent_fibre_coeff_mm` =
+   0.27 mm (log least squares: 1.99 and 0.276; a free exponent on the
+   excess gives 1.9 with the same error). It takes the typical error on
+   those dents from 2.7× to 1.5×, the median predicted / measured from 0.42
+   to 1.05, and the dents of 0.30 mm or more that are predicted below
+   0.30 mm from 15 of 23 to none; with each laminate left out of the fit
+   in turn, 1.3–1.7× on the one left out.
+
+   The knee belongs to the material, and it is measured for two:
+
+   | Preset | `dent_knee_severity` | `dent_fibre_coeff_mm` | Basis |
+   |---|---|---|---|
+   | AS4/8552 | 2.0 | 0.27 | fitted to Falcó et al. |
+   | AS4/3501-6 | 1.0 | 0.27 | the knee fitted to the nominal dents of Portanova's panels (0.13, 1.0 and 2.5 mm), with the AS4/8552 coefficient: 1.3× typically, 3.6× without |
+   | IM7/8552 | 3.65 | 0 | Lovejoy & Scotti's dents reach 3.63 on the first term alone (1.01×): no knee up to there |
+   | T800S/3900-2B | 3.6 | 0 | Hasebe et al.'s reach 3.58 likewise (0.99×) |
+   | T700/2510, T800/epoxy, the default | 1.0 | 0 | no dent data: the earliest knee measured |
+
+   A coefficient of 0 means no second term. Past its knee such a
+   material's dent is the first term alone, and that is a **lower bound**.
+   The result says so: `AnalysisResults.dent_basis` is `"lower_bound"`,
+   with a note, the sweeps carry a `dent_basis` column, and the
+   nonconformance report and the animations do not call such a dent
+   barely visible. The same holds for a conical or flat-ended impactor on
+   any material, since no dent past the knee is measured for either. A
+   20 J impact on 16 plies (2.4 mm) of IM7/8552 has a severity of 5.3, so
+   its 0.22 mm is a lower bound; the same impact on AS4/8552 is predicted
+   on the `h / 2` cap (1.2 mm).
+
+   What the second term does not see:
+
+   - **The support.** It is fitted on the 125 × 75 mm window (Portanova's
+     is 127 × 76 mm). A wider plate stores more of the energy elastically:
+     Nettles & Douglas's 1 and 2 mm IM7/8552 plates on 152 and 305 mm
+     openings (NASA/TP-2000-210481; the tup diameter is not reported) kept
+     dents of 0.05–0.4 mm at severities of 6 to 11. The note says when the
+     support is more than 1.5× that window.
+   - **Ply clustering.** González et al.'s clustered AS4/8552 laminates
+     dent 0.48–0.75 mm at severities of 1.4–2.0, below the knee fitted on
+     unclustered ones; those three dents are still predicted under
+     0.30 mm. Their unclustered laminate (0.84 mm at 2.8) is predicted at
+     0.48 mm.
+   - **The impactor.** 12.7 mm hemispheres in both fits; and Symons'
+     T300/914 cross-plies, struck by 0.24 kg on a 45 mm ring, dent 0.75 to
+     5.6 mm at severities of 1.9–2.6, 1.7 to 6 times what the AS4/3501-6
+     card gives them.
+   - **Perforation.** The `h / 2` cap binds on 4 of Falcó et al.'s 40
+     dents, all at or near perforation (measured 0.87 to 3.2 times
+     `h / 2`).
 
 4. **Fibre-break radius**: `r_fb = η √max(0, E − E_fb)` with
    `η = fiber_break_eta` and `E_fb = fiber_break_E_threshold`. `η` is 0 in
@@ -360,7 +432,8 @@ also bounds the delamination footprint (step 5).
    which is where the damage stays.
 
 The dent depth is carried in `DamageState` and reported, but no tier uses
-it in the residual-strength calculation.
+a predicted dent in the residual-strength calculation (a measured dent
+sizes the TAI hole of a damage state that comes without an impact energy).
 
 ## Empirical tier
 
@@ -524,8 +597,9 @@ either.
 cases with their nominal dents: 19.0 and 0.87, MAE 6.1% (7.0% and 18.6%
 left out as above). On Körbelin et al.'s coupons, with their measured
 0.15 mm dent, it is 24% too weak, and on Symons' 32% too strong. A
-predicted dent is not used: BVID-FE under-predicts dents above about
-1 mm (issue #237).
+predicted dent is not used: past the fibre-failure knee it is fitted for
+two materials only and is a lower bound for the others (issue #237, the
+dent depth above).
 
 On 150 × 100 mm IM7/8552 panels (0.152 mm plies, 16 mm hemisphere,
 5.5 kg; the 24- and 32-ply laminates are below their onset energy at 5 J).
@@ -1806,10 +1880,10 @@ rows equal the runs one by one with four solves for five ratios.
     smallest hole, which over-predicts the strength when fibres are
     broken. The notes and the nonconformance report say so.
   - **The dent itself.** The hole of a given damage state follows its
-    measured dent. BVID-FE's predicted dents are too small above about
-    1 mm (0.2–0.5 mm where Portanova's panels had 2.5 mm, issue #237), so
-    they are not used for this, and a predicted dent should not be read as
-    proof that damage is barely visible.
+    measured dent. A predicted dent is not used for this: with an impact
+    energy the hole follows the energy. Past the fibre-failure knee the
+    predicted dent is fitted for two materials only and is a lower bound
+    for the others (see the dent depth below).
   - **Also untested:** impact at elevated temperature (Körbelin et al.'s
     coupons impacted at 80 °C lost 0.19 instead of 0.11), sharper
     impactors, and the smallest holes, which lie within a few `d₀` of the
@@ -1822,12 +1896,21 @@ rows equal the runs one by one with four solves for five ratios.
   With the straight-sided strip, growth governed 176 of Hasebe et al.'s
   343 coupons and raised the error (28.6% against 23.9% on those
   coupons); see [Semi-analytical tier](#semi-analytical-tier).
-- **The dent depth is an empirical fit with a factor-of-1.7 scatter.**
+- **The dent depth is an empirical fit with a factor-of-1.7 scatter, and
+  past the fibre-failure knee it is measured for two materials only.**
   `dent_beta` and `dent_gamma` are fitted to two datasets (IM7/8552 and
   T800S/3900-2B; median predicted / measured 1.01 and 0.94), the shape
   factors to Hasebe et al. alone, and the impactor diameter is not in the
-  law (step 3 of the [impact mapping](#impact-to-damage-mapping)). It is
-  the as-measured dent, before relaxation; no tier uses it.
+  law (step 3 of the [impact mapping](#impact-to-damage-mapping)). Past a
+  knee of the impact severity `E / h^1.5` the dent deepens several-fold:
+  the second regime is fitted to one AS4/8552 study (1.5× typically) and
+  carried to AS4/3501-6 on nominal dents. For every other material, and
+  for conical and flat-ended impactors, the dent past the knee is a lower
+  bound and is reported as one (`AnalysisResults.dent_basis`): do not
+  read it as proof that the damage is barely visible. The knee also moves
+  with ply clustering, the support and the impactor, which the law does
+  not see. It is the as-measured dent, before relaxation; no tier uses a
+  predicted dent.
 - **"LaRC05" is a quadratic Hashin-type index**, not LaRC05: no
   fibre-kinking analysis (fibre compression is maximum stress on Xc), no
   matrix fracture-plane search or friction term, no in-situ strengths,

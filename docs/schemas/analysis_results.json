@@ -169,6 +169,18 @@
     "damage": {
       "$ref": "#/$defs/DamageState"
     },
+    "dent_basis": {
+      "enum": [
+        "none",
+        "matrix",
+        "fibre",
+        "lower_bound"
+      ],
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "dpa_mm2": {
       "type": "number"
     },

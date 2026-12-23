@@ -201,7 +201,13 @@
         "dent_beta": {
           "type": "number"
         },
+        "dent_fibre_coeff_mm": {
+          "type": "number"
+        },
         "dent_gamma": {
+          "type": "number"
+        },
+        "dent_knee_severity": {
           "type": "number"
         },
         "fe3d_zone_inplane_factor": {

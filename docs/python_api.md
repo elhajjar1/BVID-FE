@@ -179,6 +179,7 @@ print(estimate_fe_mesh_size(fine)["n_dof"])   # 67527 (fe3d refuses more than 15
 | `residual_E22_MPa`, `E22_knockdown`, `residual_G12_MPa`, `G12_knockdown` | Not computed by any tier yet: `None` |
 | `pristine_transverse_stress_MPa`, `residual_transverse_stress_MPa` | Biaxial runs only (`transverse_stress_ratio ≠ 0`, experimental): the signed σy at pristine and damaged failure along the load ray; `None` otherwise. The strength fields are then \|σx\| at failure along the ray |
 | `biaxial_interaction_factor` | Biaxial runs only: `residual_strength_MPa` over the same damage's uniaxial residual strength (1 = no effect of the lateral stress); `None` otherwise |
+| `dent_basis` | What the predicted dent `damage.dent_depth_mm` rests on: `"none"` (no dent), `"matrix"` (below the fibre-failure knee), `"fibre"` (past it, with the material's second regime) or `"lower_bound"` (past it without one: the dent is at least this deep and the damage may be visible). `None` for a supplied damage state. See [the dent depth](physics_models.md#impact-to-damage-mapping) |
 
 `result.summary()` returns a printable block and `result.to_dict()` a
 JSON-serialisable dict (every field but `field_results`, the damage in the
@@ -262,7 +263,7 @@ from bvidfe.sweep.parametric_sweep import (
 
 # Each returns a pandas DataFrame with columns
 # [energy_J, knockdown, residual_MPa, pristine_MPa, dpa_mm2, dent_mm,
-#  n_delaminations, tier_used, error]
+#  dent_basis, n_delaminations, tier_used, error]
 df = sweep_energies(config, energies_J=[5, 10, 15, 20, 25, 30])  # the impact-driven config above
 df.to_csv("sweep.csv")
 ```
@@ -272,7 +273,7 @@ layups=[...])` and `sweep_thicknesses(config, ply_thicknesses_mm=[...])`
 put `layup` or `ply_thickness_mm` in the first column instead. All three
 take `csv_path=` to write the CSV directly (no index column), `on_error=`
 (`"raise"` (default), `"skip"` or `"warn"`; a failed point keeps its input,
-NaN numbers, `n_delaminations=0`, `tier_used=""` and the message in
+NaN numbers, `n_delaminations=0`, `dent_basis=""`, `tier_used=""` and the message in
 `error`, which is NaN on success; a point whose config fails validation,
 such as a layup that does not match a per-ply thickness list, fails the
 same way), and `progress_callback=` (called as
@@ -482,7 +483,9 @@ render_biaxial_envelope(cfg, path="biaxial_envelope.mp4")
   (`keyframes`: the empirical bound, the growth stress and its interface,
   `semi_MPa` and the mechanism that sets it, the damage area and dent),
   the `crossovers` (J), `visible_J` (where the dent reaches the
-  detectability threshold) and the optional `fe3d` points. `ValueError`
+  detectability threshold), `dent_floor_J` (from where the predicted dent
+  is only a lower bound, when that comes first) and the optional `fe3d`
+  points. `ValueError`
   for a C-scan config or `fe3d_points` outside 0 to 8; `FE3DSizeError`
   above the fe3d size cap.
 - `render_biaxial_envelope(cfg, path="biaxial_envelope.mp4", spec=None, *, tiers=("empirical", "semi_analytical"), n_ratios=21, progress=None)`
@@ -675,6 +678,8 @@ my_mat = OrthotropicMaterial(
     tai_dent_exponent=0.87,
     dent_beta=0.044,      # Dent depth d = dent_beta (E - E_onset)^dent_gamma, mm (E in J)
     dent_gamma=0.57,      # Dent-depth exponent (both fitted to measured dents)
+    dent_knee_severity=1.0,   # E / h^1.5 past which fibre failure deepens the dent
+    dent_fibre_coeff_mm=0.0,  # 0: no second regime, the dent past the knee is a lower bound
 )
 
 config = AnalysisConfig(

@@ -82,6 +82,9 @@ class TierKeyframe:
     growth_interface: Optional[int]
     dpa_mm2: float
     dent_mm: float
+    #: ``AnalysisResults.dent_basis``: with ``"lower_bound"`` the dent is a
+    #: floor and the damage may be visible below the threshold too.
+    dent_basis: str = "matrix"
 
     @property
     def semi_MPa(self) -> float:
@@ -118,7 +121,10 @@ class TierComparisonTimeline(Timeline):
     halvings of a keyframe step, from just above the onset in the step that
     holds it), each of them a keyframe; ``visible_J`` the energy at which the
     dent reaches ``dent_threshold_mm`` (``None`` when it does not in the
-    sweep); ``fe3d`` the optional fe3d points.
+    sweep); ``dent_floor_J`` the energy from which the predicted dent is
+    only a lower bound (``AnalysisResults.dent_basis``), when that comes
+    before ``visible_J``: the barely visible range ends at the lower of the
+    two; ``fe3d`` the optional fe3d points.
     """
 
     scene: ClassVar[str] = SCENE
@@ -132,6 +138,7 @@ class TierComparisonTimeline(Timeline):
     fe3d: Tuple[Fe3dPoint, ...]
     schedule: Schedule
     dent_threshold_mm: float = BVID_DENT_THRESHOLD_MM
+    dent_floor_J: Optional[float] = None
 
     @property
     def energies(self) -> np.ndarray:
@@ -240,6 +247,7 @@ class _Model:
             growth_interface=iface,
             dpa_mm2=float(r.dpa_mm2),
             dent_mm=float(r.damage.dent_depth_mm),
+            dent_basis=r.dent_basis or "none",
         )
 
 
@@ -384,6 +392,22 @@ def build_timeline(
                 break
         if keys[0].dent_mm >= thr:
             visible = keys[0].energy_J
+        # From where the dent is a floor (past the fibre-failure knee of a
+        # material without a second dent regime), if that is before it
+        # reaches the threshold.
+        floor: Optional[float] = None
+        for a, b in zip(keys, keys[1:]):
+            if a.dent_basis != "lower_bound" and b.dent_basis == "lower_bound":
+                floor = _bisect(
+                    a.energy_J,
+                    b.energy_J,
+                    lambda e: model.at(e, growth_solve=False).dent_basis != "lower_bound",
+                )
+                break
+        if keys[0].dent_basis == "lower_bound":
+            floor = keys[0].energy_J
+        if floor is not None and visible is not None and floor >= visible:
+            floor = None
         fe3d: Tuple[Fe3dPoint, ...] = ()
         if fe3d_points:
             fe3d_e = fe3d_energies(onset, float(grid[-1]), fe3d_points)
@@ -403,6 +427,7 @@ def build_timeline(
         visible_J=visible,
         fe3d=fe3d,
         schedule=schedule_for(len(fe3d)),
+        dent_floor_J=floor,
     )
 
 
@@ -499,10 +524,15 @@ def _plot_axes(fig: Figure, tl: TierComparisonTimeline) -> Axes:
         ha="left",
         va="bottom",
     )
-    # The barely visible range: damaged, the dent below the threshold.
-    top_e = tl.visible_J if tl.visible_J is not None else float(e[-1]) * 1.02
+    # The barely visible range: damaged, the dent below the threshold and
+    # not a mere lower bound.
+    ends = [x for x in (tl.visible_J, tl.dent_floor_J) if x is not None]
+    top_e = min(ends) if ends else float(e[-1]) * 1.02
+    # A band too narrow for its name is named in the label of its end.
+    narrow = tl.onset_J < top_e and (top_e - tl.onset_J) < 0.2 * float(e[-1])
     if tl.onset_J < top_e:
         ax.axvspan(tl.onset_J, top_e, color=BAND, zorder=0, linewidth=0)
+    if tl.onset_J < top_e and not narrow:
         ax.text(
             0.5 * (tl.onset_J + top_e),
             pristine * 1.09,
@@ -513,13 +543,26 @@ def _plot_axes(fig: Figure, tl: TierComparisonTimeline) -> Axes:
             ha="center",
             va="center",
         )
-    if tl.visible_J is not None:
-        ax.axvline(tl.visible_J, color=TEXT_2, linewidth=fr.lw(1.5), linestyle=(0, (1.5, 2.5)))
-        late = tl.visible_J > 0.6 * float(e[-1])
+    # One label on this row: where the barely visible range ends.
+    end_J: Optional[float]
+    if tl.dent_floor_J is not None:
+        end_J, what = tl.dent_floor_J, "a lower bound"
+    elif tl.visible_J is not None:
+        end_J, what = tl.visible_J, f"≥ {tl.dent_threshold_mm:.2f} mm"
+    else:
+        end_J, what = None, ""
+    if end_J is not None:
+        end_txt = (
+            f" barely visible below {end_J:.1f} J; from there the dent is {what}"
+            if narrow
+            else f"dent {what} from {end_J:.1f} J "
+        )
+        ax.axvline(end_J, color=TEXT_2, linewidth=fr.lw(1.5), linestyle=(0, (1.5, 2.5)))
+        late = end_J > 0.6 * float(e[-1])
         ax.text(
-            tl.visible_J,
+            end_J,
             pristine * 1.03,
-            f"dent ≥ {tl.dent_threshold_mm:.2f} mm from {tl.visible_J:.1f} J ",
+            end_txt,
             fontsize=fr.pt(fr.CAPTION_PX),
             color=TEXT_2,
             ha="right" if late else "left",
@@ -694,13 +737,22 @@ def _panel(fig: Figure, tl: TierComparisonTimeline, t: float, cursor: float) -> 
         fig, _RIGHT_X, 186, f"At {kf.energy_J:.1f} J", fr.PANEL_PX, TEXT, weight="bold", ha="left"
     )
     visible = kf.dent_mm >= tl.dent_threshold_mm
+    floor = kf.dent_basis == "lower_bound"
+    alert = visible or floor
+    if visible:
+        verdict = "the dent is visible"
+    elif floor:
+        verdict = "the dent is a lower bound: it may be visible"
+    else:
+        verdict = "barely visible: the dent is below the threshold"
+    dent_txt = f"dent {'≥ ' if floor else ''}{kf.dent_mm:.2f} mm"
     damage = (
-        f"damage area {kf.dpa_mm2:,.0f} mm², dent {kf.dent_mm:.2f} mm"
+        f"damage area {kf.dpa_mm2:,.0f} mm², {dent_txt}"
         if kf.dpa_mm2 > 0
         else (
             "below the damage onset: no damage"
             if kf.energy_J <= tl.onset_J
-            else f"no delamination, dent {kf.dent_mm:.2f} mm"
+            else f"no delamination, {dent_txt}"
         )
     )
     fr.text_px(fig, _RIGHT_X, 220, damage, fr.CAPTION_PX + 2, TEXT_2, ha="left")
@@ -709,11 +761,11 @@ def _panel(fig: Figure, tl: TierComparisonTimeline, t: float, cursor: float) -> 
             fig,
             _RIGHT_X,
             248,
-            "the dent is visible" if visible else "barely visible: the dent is below the threshold",
+            verdict,
             fr.CAPTION_PX + 2,
-            TEXT if visible else TEXT_2,
+            TEXT if alert else TEXT_2,
             ha="left",
-            weight="bold" if visible else "normal",
+            weight="bold" if alert else "normal",
         )
     pristine = kf.pristine_MPa
 

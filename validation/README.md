@@ -824,7 +824,8 @@ strong with the 5% hole), and 3.6% on Körbelin et al.'s, as before.
 than quasi-isotropic (Symons' and Nettles' cross-plies bracket the model
 from both sides); `E / h^1.5` above 4.8, where the hole is extrapolated up
 to the footprint width; and the dent of a predicted damage state, which
-BVID-FE under-predicts above about 1 mm (issue #237) and does not use.
+past the fibre-failure knee is fitted for two materials only (issue #237,
+*Dent depth* below) and is not used.
 
 Other TAI sources looked at and not used as datasets: NASA TP-2981
 (Nettles 1990) tests eight-ply coupons over a 10.3 mm hole with a 4.2 mm
@@ -1181,6 +1182,130 @@ median 8.2× (7.5–8.8×) on Lovejoy & Scotti and 9.0× on Hasebe. Its units
 were consistent (J → N·mm against `G_Ic` in N/mm); the constants had never
 been fitted, and uncapped it was 33× (Hasebe) and 51× (Lovejoy & Scotti)
 the measured dents.
+
+#### Past the fibre-failure knee (issue #237)
+
+Every dent in the fit above is at an impact severity `E / h^1.5` of 3.6
+J/mm^1.5 or less (E in J, h in mm) and below a knee. Past the knee the
+peak load stops rising, fibres fail under the impactor, and the dent
+deepens several-fold within a few joules. The law above does not have
+that: over the hemispherical dents in the table below, 27 of the 47 of
+0.30 mm or more were predicted under 0.30 mm, and on the two materials
+with a series the dents of 1 mm or more were 2.4 to 18 times the
+prediction. A second term is added,
+
+```
+d = dent_beta (E − E_onset)^dent_gamma · S_shape
+    + dent_fibre_coeff_mm · max(0, E / h^1.5 − dent_knee_severity)²
+```
+
+for a hemispherical impactor, still capped at `h / 2`
+(`dent_model.dent_estimate`).
+
+**Data.** `validation/dents/falco_as4_8552_dents.json`: Falcó et al.
+(Compos. Struct. 287, 2022, 115278), 40 dents on five AS4/8552 laminates
+of 2.9 to 6.3 mm (16 to 34 plies of 0.184 mm), one coupon per energy from
+6 to 70 J, a 12.7 mm hemispherical impactor on the 125 × 75 mm window.
+The dents are read from the vector markers of Fig. 2(a) (0.01 mm, 0.1 J);
+thicknesses, layups, window and impactor are printed. The figure prints
+the energy at which each laminate reaches 1 mm (21, 23, 33, 35, 60 J);
+the series read off cross 1 mm within 1 J of each. A 41st point (laminate
+181 at 27 J) sits on the top edge of the axis and is left out. The paper
+reports no residual strength, so this is not a validation dataset.
+
+**Fit.**
+
+1. `E_onset` from the code, on the window, as above; the first term with
+   the constants as used.
+2. Log least squares on the 40 dents for the coefficient and the knee,
+   with the exponent on the excess fixed at 2 and the severity exponent
+   at 1.5: 0.276 mm and 1.99 J/mm^1.5 (0.272 and 2.00 with a soft-L1
+   loss). Used as **0.27 and 2.0** for AS4/8552.
+3. The two fixed exponents. Free, the exponent on the excess is 1.87
+   (typical error 1.44× either way, off the cap). With the severity as
+   `E / h^n`, the typical error is 1.57× at n = 1, 1.48× at 1.25, 1.44× at
+   1.5, 1.41× at 1.75 and 1.47× at 2 (1.61 fitted free): 1.5 is kept, the
+   exponent the TAI hole rule found on another material.
+4. Leave one laminate out, refit, predict it: 1.54×, 1.52×, 1.30×, 1.58×
+   and 1.72× (181, 181T, 252, 351, 361), with knees of 1.89 to 2.18;
+   without the second term those laminates are at 2.1× to 3.2×.
+
+"Typical error" is `exp(mean |ln(predicted / measured)|)`: 1 is exact, 2
+a factor of two either way.
+
+**AS4/3501-6.** Portanova's panels (NASA CR-198265, `[45/0/−45/90]ns`
+of 2.3 to 6.8 mm, the TAI dataset) were impacted to three damage levels
+at nominal dents of 0.005, 0.04 and 0.10 in (0.13, 1.0, 2.5 mm): targets
+per level, not measurements per panel. With the AS4/8552 coefficient, the
+least-squares knee on those twelve is 1.01 (any knee from 0.85 to 1.3 is
+within 5% of it); **1.0** is used. One thickness left out of that fit at
+a time: 1.64×, 1.21×, 1.13× and 1.62× on it (2.7× to 5.4× without the
+second term).
+
+**The other presets.** IM7/8552 and T800S/3900-2B have no dent past a
+knee: Lovejoy & Scotti's reach a severity of 3.63 and Hasebe et al.'s
+3.58 on the first term alone (1.01× and 0.99×). Applying the AS4/8552
+knee to them would over-predict Lovejoy & Scotti 2.3× and Körbelin et
+al.'s M21/T800S dent 3.6×. So their cards carry no coefficient, and a
+knee just past their data (3.65 and 3.6). T700/2510, T800/epoxy and the
+default card have no dent data at all and take the earliest knee measured
+(1.0), also without a coefficient. Past the knee of a card without a
+coefficient, and for a conical or flat-ended impactor on any card, the
+dent is the first term alone and is reported as a **lower bound**
+(`AnalysisResults.dent_basis`, the run's notes, the sweeps' `dent_basis`
+column, the NCR and the animations).
+
+**Results**, hemispherical impactors, with the constants as used.
+"Missed" counts dents of 0.30 mm or more predicted under 0.30 mm.
+
+| Dents | n | Severity | Typical error, before → after | Median pred / meas | Missed |
+|---|---|---|---|---|---|
+| Falcó et al., AS4/8552 (the fit) | 40 | 0.6–5.9 | 2.67× → 1.48× | 0.42 → 1.05 | 15 → 0 of 23 |
+| Portanova, AS4/3501-6, nominal dents (the knee) | 12 | 1.0–4.8 | 3.59× → 1.32× | 0.23 → 0.98 | 5 → 0 of 8 |
+| González et al., AS4/8552 (out of sample) | 9 | 1.1–2.8 | 1.61× → 1.54× | 0.76 → 0.76 | 3 → 3 of 4 |
+| Symons, T300/914 on the AS4/3501-6 card (out of sample, not in the repository) | 4 | 0.9–2.6 | 6.5× → 2.6× | 0.15 → 0.41 | 3 → 0 of 3 |
+| Lovejoy & Scotti, IM7/8552 | 8 | 3.2–3.6 | 1.05× (unchanged) | 1.01 | 0 of 8 |
+| Sun & Hallett, IM7/8552 | 12 | 0.8–2.5 | 1.37× (unchanged) | 1.23 | none ≥ 0.30 |
+| Hasebe et al., T800S/3900-2B | 210 | 0.5–3.6 | 1.43× (unchanged) | 0.99 | 1 of 1 |
+| Körbelin et al., M21/T800S on the T800S/3900-2B card | 1 | 3.0 | 1.71× (unchanged) | 1.71 | none ≥ 0.30 |
+
+Over all of these, 27 of the 47 dents of 0.30 mm or more were predicted
+under 0.30 mm before and 4 are now; 1 of the 249 smaller ones is
+predicted over it, as before.
+
+**What it does not capture.**
+
+- *Ply clustering.* González et al.'s three missed dents are on their
+  clustered laminates (`[(45₂/0₂/−45₂/90₂)₂]s` and `[45₄/0₄/−45₄/90₄]s`):
+  0.48, 0.75 and 0.49 mm at severities of 1.4 to 2.0, below the knee
+  fitted on unclustered laminates. Their unclustered one is on the curve
+  (0.21 mm at 1.4 and 2.0; 0.84 mm at 2.8, predicted 0.48 mm).
+- *The support.* Both fits are on a 125 × 75 mm window (127 × 76 mm).
+  Nettles & Douglas (NASA/TP-2000-210481) impacted `[45/90/−45/0]ns`
+  IM7/8552 plates of 1 to 6 mm on square openings of 51 to 305 mm, with
+  51 dents printed (Tables 15–20), measured 24 h after the impact. On the
+  152 and 305 mm openings the 1 and 2 mm plates kept dents of 0.05 to
+  0.4 mm at severities of 6 to 11; on the 51 and 102 mm openings the
+  2 mm plates reached 0.28 to 0.46 mm at 2.8 to 3.7 and one was
+  penetrated at 4.1. The report does not give the tup diameter, so the
+  set is a check and not a dataset: with 12.7 mm assumed the first term
+  alone is at a median 1.34× on the 50 that have a drop mass (typical
+  1.75×). A run notes a support more than 1.5× the fitted window.
+- *The impactor.* 12.7 mm hemispheres in both fits; the first term's
+  diameter bias (above) carries over. Symons' light impactor (0.24 kg) on
+  a 45 mm ring gave 0.75 to 5.6 mm at severities of 1.9 to 2.6, 1.7 to
+  6 times what the AS4/3501-6 card predicts for them.
+- *Perforation.* The `h / 2` cap binds on 4 of the 40 fitted dents, whose
+  measured values are 0.87 to 3.2 times `h / 2`. Off the cap the fit is at
+  1.44×.
+- *Time.* Falcó et al. do not say when the dent was measured; dents
+  relax (above).
+
+A published form exists for this regime (Caprino, Langella & Lopresto,
+Composites B 34, 2003: indentation against the impact energy over the
+penetration energy, the latter a power of thickness × tup diameter). Its
+constants could not be retrieved while this was written, so none of them
+is used here; the severity `E / h^1.5` has the same thickness scaling.
 
 CI gates the empirical tier on every dataset and the semi-analytical tier on
 the measured ones, at 1.25x each dataset's target. A dataset may set

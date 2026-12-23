@@ -85,7 +85,11 @@ What the frame shows:
   (CAI or TAI) against energy. The curve up to the current energy is solid,
   the rest faint, and a marker follows the energy. The dent panel has the
   0.30 mm detectability threshold (`BVID_DENT_THRESHOLD_MM`) and says
-  "now visible" once the dent reaches it.
+  "now visible" once the dent reaches it. Where the predicted dent is only
+  a lower bound (`AnalysisResults.dent_basis`: past the fibre-failure knee
+  of a material with no measured dent there), it shows "≥" before the
+  depth and "a lower bound: the dent may be visible" instead of "below
+  the threshold". In the preview that is from 13.8 J.
 - **Top**: the material, layup, impactor and panel, the current energy and
   the model tier.
 
@@ -126,7 +130,8 @@ What the frame shows:
   Stacked, these corners read as the stacking sequence.
 - The impactor above the dent on the impact face.
 - On the right, the damage area, dent depth, onset energy and each
-  interface's ellipse size.
+  interface's ellipse size. A dent that is only a lower bound is labelled
+  so and shown with "≥" (the preview's 30 J is past IM7/8552's dent knee).
 
 The intro drops the plies into place one by one, from the back face up;
 then the camera orbits 360°. `--no-intro` leaves the intro out, for an orbit
@@ -311,8 +316,12 @@ What the frame shows:
 - **Left**: the residual strength (MPa, knockdown on the right axis)
   against the impact energy, the pristine strength dashed. The grey band
   is the *barely visible* range: damaged, the dent still below the 0.30 mm
-  detectability threshold (`BVID_DENT_THRESHOLD_MM`). The dashed vertical
-  lines are the crossovers, where the governing mechanism changes.
+  detectability threshold (`BVID_DENT_THRESHOLD_MM`) and not a mere lower
+  bound. It ends at the dotted line, labelled with what ends it: the dent
+  reaching the threshold, or, as in the preview (4.9 J), the energy from
+  which the predicted dent is only a lower bound (`dent_floor_J`). The
+  dashed vertical lines are the crossovers, where the governing mechanism
+  changes.
 - **Below the plot**: what sets the `semi_analytical` strength, energy by
   energy.
 - **Right**: at the frame's energy, the damage area and dent, each

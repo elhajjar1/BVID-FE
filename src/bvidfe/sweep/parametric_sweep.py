@@ -36,9 +36,11 @@ parameters:
 Each returns a ``pandas.DataFrame`` with the swept input first
 (``energy_J``, ``layup`` as a ``"0/45/-45/90"`` string, or
 ``ply_thickness_mm``) followed by ``knockdown``, ``residual_MPa``,
-``pristine_MPa``, ``dpa_mm2``, ``dent_mm``, ``n_delaminations``,
-``tier_used`` and ``error`` (NaN on success). A failed point keeps
-``n_delaminations = 0`` and ``tier_used = ""`` with NaN numbers. With
+``pristine_MPa``, ``dpa_mm2``, ``dent_mm``, ``dent_basis``
+(``AnalysisResults.dent_basis``: ``"lower_bound"`` marks a dent that may be
+several times deeper), ``n_delaminations``, ``tier_used`` and ``error`` (NaN
+on success). A failed point keeps ``n_delaminations = 0`` and ``dent_basis =
+tier_used = ""`` with NaN numbers. With
 ``csv_path`` the frame is also written as CSV (no index). Each impact
 warning category (``SmallMassQuasiStaticWarning``, ``NoInterfaceWarning``,
 ``DPACapClipWarning``) is shown at most once per sweep. The caller's warning filters apply to every
@@ -129,6 +131,7 @@ def _result_row(result: AnalysisResults) -> dict:
         "pristine_MPa": result.pristine_strength_MPa,
         "dpa_mm2": result.dpa_mm2,
         "dent_mm": result.damage.dent_depth_mm,
+        "dent_basis": result.dent_basis or "",
         "n_delaminations": len(result.damage.delaminations),
         "tier_used": result.tier_used,
     }
@@ -143,6 +146,7 @@ def _nan_row() -> dict:
         "pristine_MPa": math.nan,
         "dpa_mm2": math.nan,
         "dent_mm": math.nan,
+        "dent_basis": "",
         "n_delaminations": 0,
         "tier_used": "",
     }
@@ -192,6 +196,7 @@ _RESULT_COLS = (
     "pristine_MPa",
     "dpa_mm2",
     "dent_mm",
+    "dent_basis",
     "n_delaminations",
     "tier_used",
     "error",
@@ -473,7 +478,8 @@ def sweep_transverse_ratios(
     The columns are ``transverse_stress_ratio``, then the other sweeps'
     (``knockdown``, ``residual_MPa`` and ``pristine_MPa``, which are
     ``|sigma_x|`` at failure along the load ray, ``dpa_mm2``, ``dent_mm``,
-    ``n_delaminations``, ``tier_used``), then ``residual_sigma_y_MPa`` and
+    ``dent_basis``, ``n_delaminations``, ``tier_used``), then
+    ``residual_sigma_y_MPa`` and
     ``pristine_sigma_y_MPa`` (the signed sigma_y at damaged and pristine
     failure, ``AnalysisResults.residual_transverse_stress_MPa`` and
     ``pristine_transverse_stress_MPa``), ``biaxial_interaction_factor`` and

@@ -67,6 +67,20 @@ class OrthotropicMaterial:
         thickness). Defaults 0.044 mm/J^0.57 and 0.57, fitted to the
         measured dents of Lovejoy & Scotti (IM7/8552) and Hasebe et al.
         (T800S/3900-2B). The dent does not enter any strength.
+    dent_knee_severity, dent_fibre_coeff_mm : float
+        The dent above the fibre-failure knee (issue #237). Past an impact
+        severity ``E / h ** 1.5`` of ``dent_knee_severity`` (J/mm^1.5; E in
+        J, h the laminate thickness in mm) a hemispherical impactor adds
+        ``dent_fibre_coeff_mm * (E / h ** 1.5 - dent_knee_severity) ** 2``
+        (mm), see :func:`bvidfe.impact.dent_model.dent_estimate`. Measured
+        for two presets: AS4/8552 (knee 2.0, coefficient 0.27 mm, Falcó et
+        al. 2022) and AS4/3501-6 (knee 1.0 with the same coefficient,
+        Portanova's nominal dents). With the default coefficient of 0 there
+        is no second regime and the dent above the knee is reported as a
+        lower bound: IM7/8552 and T800S/3900-2B set the knee to 3.65 and
+        3.6, just past the highest severity their measured dents reach
+        without one; the other presets keep the default 1.0, the earliest
+        knee measured.
     fiber_break_eta, fiber_break_E_threshold : float
         Fibre-break core radius ``r = fiber_break_eta * sqrt(E -
         fiber_break_E_threshold)`` (mm, E in J), used only by fe3d. Off by
@@ -125,7 +139,8 @@ class OrthotropicMaterial:
     negative Puck parameter, ``olsson_alpha``, ``dent_beta``,
     ``fiber_break_eta`` or ``soutis_k_s``, a non-positive ``dent_gamma``,
     ``soutis_m``, ``wn_d0_mm`` or ``tai_dent_exponent``, a negative
-    ``tai_hole_slope_mm``, ``tai_energy_threshold`` or ``tai_dent_hole_mm``,
+    ``tai_hole_slope_mm``, ``tai_energy_threshold``, ``tai_dent_hole_mm``,
+    ``dent_knee_severity`` or ``dent_fibre_coeff_mm``,
     or ``tai_notch_fraction`` or ``fe3d_zone_inplane_factor`` outside
     ``(0, 1]``. Every number must be finite.
     """
@@ -230,6 +245,18 @@ class OrthotropicMaterial:
     # and 0.87, MAE 6.1% (7.0% and 18.6% left out as above).
     tai_dent_hole_mm: float = 19.0
     tai_dent_exponent: float = 0.87
+    # Dent above the fibre-failure knee (issue #237): past an impact severity
+    # E / h^1.5 of dent_knee_severity (J/mm^1.5) a hemispherical impactor adds
+    # dent_fibre_coeff_mm x (E / h^1.5 - dent_knee_severity)^2 (mm) to the law
+    # above, whose constants are fitted below the knee and fall 2.4 to 18
+    # times short of the measured dents of 1 mm or more. Measured for AS4/8552 and
+    # AS4/3501-6 only (their presets). The default coefficient of 0 leaves
+    # the law as it was and marks the dent above the knee as a lower bound
+    # (dent_model.dent_estimate, AnalysisResults.dent_basis); the default
+    # knee is the earliest one measured (AS4/3501-6). See
+    # validation/README.md (Dent depth).
+    dent_knee_severity: float = 1.0
+    dent_fibre_coeff_mm: float = 0.0
 
     def __post_init__(self) -> None:
         # Every numeric field goes through bvidfe._validation so that NaN,
@@ -270,6 +297,8 @@ class OrthotropicMaterial:
             "tai_hole_slope_mm",
             "tai_energy_threshold",
             "tai_dent_hole_mm",
+            "dent_knee_severity",
+            "dent_fibre_coeff_mm",
         ):
             require_non_negative(getattr(self, k), f"{cls}.{k}")
         for k in ("dent_gamma", "soutis_m", "wn_d0_mm", "tai_dent_exponent"):
@@ -395,6 +424,13 @@ MATERIAL_LIBRARY: dict[str, OrthotropicMaterial] = {
         G_Ic=0.26,
         G_IIc=1.0,
         rho=1.58e-6,
+        # Dent knee fitted to the nominal dents of Portanova's coupons (NASA
+        # CR-198265: 0.13, 1.0 and 2.5 mm on [45/0/-45/90]ns of 2.3 to 6.8 mm)
+        # with the AS4/8552 coefficient: least squares 1.01, any knee from
+        # 0.85 to 1.3 within 5% of it. The dents are the report's targets per
+        # damage level, not measurements per panel.
+        dent_knee_severity=1.0,
+        dent_fibre_coeff_mm=0.27,
     ),
     # Hexcel 8552 AS4 unidirectional tape. E11, E22, nu12, G12, strengths and
     # density: NCAMP CAM-RP-2010-002 Rev A (2011), Table 2-1, RTD means
@@ -431,6 +467,12 @@ MATERIAL_LIBRARY: dict[str, OrthotropicMaterial] = {
         G_IIc=0.79,
         rho=1.59e-6,
         fe3d_zone_inplane_factor=0.21,
+        # Dent knee and coefficient: log least squares on the 40 dents of
+        # Falco et al. (Compos Struct 287, 2022, 115278, Fig. 2(a)), five
+        # AS4/8552 laminates of 2.9 to 6.3 mm struck at 6 to 70 J (2.00 and
+        # 0.272; typical error 1.5x against 2.8x without the second regime).
+        dent_knee_severity=2.0,
+        dent_fibre_coeff_mm=0.27,
     ),
     # Xt is NCAMP's F1tu derived from the [0/90] cross-ply tension tests with
     # the back-out factor: CAM-RP-2009-015 Rev B (2019), Table 2-1, RTD,
@@ -453,6 +495,10 @@ MATERIAL_LIBRARY: dict[str, OrthotropicMaterial] = {
         G_Ic=0.28,
         G_IIc=0.79,
         rho=1.57e-6,
+        # Dent: no knee up to here. Lovejoy & Scotti's dents (E / h^1.5 of
+        # 3.22 to 3.63, 15.9 mm tup) follow the law below the knee at 1.01x,
+        # so the knee is above 3.63; past 3.65 the dent is a lower bound.
+        dent_knee_severity=3.65,
     ),
     "T700/2510": OrthotropicMaterial(
         name="T700/2510",
@@ -508,6 +554,10 @@ MATERIAL_LIBRARY: dict[str, OrthotropicMaterial] = {
         # tai_notch_fraction is fitted to on them. With the default 0.85 they
         # would keep 0.33. One condition, on a proxy card: a lower bound.
         tai_energy_threshold=2.9,
+        # Dent: no knee up to here either. Hasebe et al.'s hemispherical
+        # dents reach E / h^1.5 = 3.58 on the law below the knee (median
+        # 0.99x); past 3.6 the dent is a lower bound.
+        dent_knee_severity=3.6,
     ),
     "T800/epoxy": OrthotropicMaterial(
         name="T800/epoxy",

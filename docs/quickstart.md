@@ -76,11 +76,13 @@ BVID Analysis Results
   residual_strength_MPa  : 225.4
   knockdown              : 0.375
   dpa_mm2                : 1810.9
-  dent_depth_mm          : 0.219
+  dent_depth_mm          : 0.219  (lower bound)
   n_delaminations        : 15
   E11_MPa                : 62434 pristine, residual not modelled by this tier
   E22_MPa                : 62434 pristine, residual not modelled by this tier
   G12_MPa                : 23885 pristine, residual not modelled by this tier
+  notes:
+    - Dent: at least 0.22 mm, a lower bound. E / h^1.5 = 5.27 J/mm^1.5 is past 3.65, where fibre failure under the impactor can set in, and no dent past it is measured for IM7/8552. On the two materials tested there (AS4/8552, AS4/3501-6) the measured dents of 1 mm or more are 2.4 to 18 times this law. The damage may be visible.
 ```
 
 `knockdown` is `residual_strength_MPa / pristine_strength_MPa`, and
@@ -96,6 +98,15 @@ The weakest sublaminate here grows its delamination at about 311 MPa
 (interface 11). The per-interface ellipses are in
 `result.damage.delaminations`, the governing interface in
 `result.critical_sublaminate`, and the runtime notes in `result.notes`.
+
+The dent is marked a lower bound because 20 J on these 2.4 mm is a severe
+impact (`E / h^1.5` = 5.3 J/mm^1.5): past about 3.65 no dent is measured
+for IM7/8552, and on the materials where one is, fibre failure under the
+impactor makes the dent several times deeper. `result.dent_basis` is then
+`"lower_bound"`, and the damage should not be taken as barely visible on
+the strength of this number. At 10 J the same panel gives 0.13 mm with
+`dent_basis == "matrix"` and no note. See
+[the dent depth](physics_models.md#impact-to-damage-mapping).
 
 ### Inspection-driven path (C-scan import)
 

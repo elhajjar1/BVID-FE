@@ -117,6 +117,44 @@ def test_visibility_energy_is_the_dent_threshold():
     assert model.at(t.visible_J - step, growth_solve=False).dent_mm < tc.BVID_DENT_THRESHOLD_MM
 
 
+def test_barely_visible_range_ends_where_the_dent_becomes_a_lower_bound():
+    """Issue #237: on these 1.2 mm of IM7/8552 the dent knee (severity
+    3.65) is at 4.9 J, long before the predicted dent reaches 0.30 mm. From
+    there the dent is a floor, and the range is not called barely visible."""
+    cfg = small_config(impact=ImpactEvent(energy_J=35.0))
+    t = tc.build_timeline(cfg, n_energies=4)
+    knee_J = 3.65 * (8 * 0.152) ** 1.5
+    step = 35.0 / 2**tc._BISECT_STEPS
+    assert t.dent_floor_J == pytest.approx(knee_J, abs=step)
+    assert t.dent_floor_J < t.visible_J
+    model = tc._Model(cfg)
+    assert model.at(t.dent_floor_J, growth_solve=False).dent_basis == "lower_bound"
+    assert model.at(t.dent_floor_J - step, growth_solve=False).dent_basis == "matrix"
+    _, texts = _render(t, 1.0)
+    # The band (0.8 to 4.9 J of 35) is too narrow for its name: the label of
+    # its end carries it.
+    end = f" barely visible below {t.dent_floor_J:.1f} J; from there the dent is a lower bound"
+    assert end in texts and "barely visible" not in texts
+    assert not any("the dent is ≥ 0.30 mm" in s for s in texts)
+    assert "the dent is visible" in texts  # 35 J: past the threshold as well
+    # A wide band keeps its name, and the end its short label.
+    wide = tc.build_timeline(small_config(impact=ImpactEvent(energy_J=8.0)), n_energies=3)
+    _, texts = _render(wide, 1.0)
+    assert "barely visible" in texts
+    assert f"dent a lower bound from {wide.dent_floor_J:.1f} J " in texts
+    assert "the dent is a lower bound: it may be visible" in texts
+    # A sweep that stays below the knee has no such energy.
+    low = tc.build_timeline(small_config(impact=ImpactEvent(energy_J=4.0)), n_energies=3)
+    assert low.dent_floor_J is None and low.visible_J is None
+    assert "barely visible: the dent is below the threshold" in _render(low, 1.0)[1]
+    # A material with a second regime reports the dent itself: no floor.
+    as4 = tc.build_timeline(
+        small_config(material="AS4/8552", impact=ImpactEvent(energy_J=35.0)), n_energies=4
+    )
+    assert as4.dent_floor_J is None and as4.visible_J is not None
+    assert any("from there the dent is ≥ 0.30 mm" in s for s in _render(as4, 1.0)[1])
+
+
 def test_schedule_cursor_and_reveal(tl):
     assert [p.name for p in tl.schedule.phases] == [
         "hold_start",
@@ -268,7 +306,9 @@ def test_no_delamination_above_the_onset_is_not_called_undamaged():
     assert t.keyframes[-1].dent_mm > 0 and t.keyframes[-1].dpa_mm2 == 0
     _, texts = _render(t, 1.0)
     assert "No delamination in this sweep: every tier gives the pristine strength" in texts
-    assert f"no delamination, dent {t.keyframes[-1].dent_mm:.2f} mm" in texts
+    # 3 J on the 1 mm ply is past IM7/8552's dent knee: the depth is a floor.
+    assert t.keyframes[-1].dent_basis == "lower_bound"
+    assert f"no delamination, dent ≥ {t.keyframes[-1].dent_mm:.2f} mm" in texts
     assert "the lower: no delamination" in texts
     assert not any("no damage" in s or "onset: " in s for s in texts)
     _, texts = _render(t, 0.0)

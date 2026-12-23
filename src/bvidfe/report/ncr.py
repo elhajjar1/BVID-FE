@@ -158,7 +158,11 @@ def recommend_disposition(
         :meth:`AnalysisResults.to_dict` output: ``knockdown``, ``dpa_mm2``,
         ``residual_strength_MPa``, ``pristine_strength_MPa``, ``tier_used``
         and ``damage`` (``dent_depth_mm``, ``fiber_break_radius_mm``,
-        ``delaminations``).
+        ``delaminations``); ``dent_basis`` when present. With
+        ``"lower_bound"`` a dent below the threshold is not taken as
+        barely visible: the predicted depth is a floor, the damage may be
+        visible, and Use-As-Is without substantiation is not recommended
+        on the strength of it.
     dent_threshold_mm : float
         Detectability threshold: a dent at or above it is flagged visible.
 
@@ -177,6 +181,13 @@ def recommend_disposition(
     kd_txt = _knockdown_text(kd)
     dent_limit = _limit_text(dent_threshold_mm, 3)
 
+    # A predicted dent past the material's fibre-failure knee, with no second
+    # regime on its card, is a floor (issue #237): below the threshold it
+    # does not show the damage to be barely visible.
+    dent_may_be_visible = (
+        result_dict.get("dent_basis") == "lower_bound" and dent < dent_threshold_mm
+    )
+
     flags: list[str] = []
     if dent >= dent_threshold_mm:
         flags.append(
@@ -184,6 +195,16 @@ def recommend_disposition(
             f"threshold {dent_limit} mm — damage is visible (VID, not "
             "BVID); disposition under the visible-damage damage-tolerance "
             "branch."
+        )
+    elif dent_may_be_visible:
+        flags.append(
+            f"Residual dent {_value_text(dent, 3, dent_threshold_mm)} mm is a LOWER BOUND — "
+            "the impact is past the severity at which fibre failure under the impactor "
+            "can set in, and no dent is measured there for this material or impactor; "
+            "on the two materials tested the dents of 1 mm or more are 2.4 to 18 times "
+            "deeper than this law. The damage "
+            f"may be visible (≥ {dent_limit} mm): measure the dent before treating it as "
+            "BVID."
         )
     if fbr > 0.0:
         flags.append(
@@ -234,7 +255,9 @@ def recommend_disposition(
     if fbr > 0.0:
         path = "Repair"
         band = "fiber breakage present"
-    elif kd >= KD_USE_AS_IS and dent < dent_threshold_mm and n_delam == 0:
+    elif (
+        kd >= KD_USE_AS_IS and dent < dent_threshold_mm and not dent_may_be_visible and n_delam == 0
+    ):
         path = "Use-As-Is (UAI)"
         band = f"knockdown {kd_txt} ≥ {uai}, no delamination, sub-threshold dent"
     elif kd >= KD_SUBSTANTIATE:
@@ -242,6 +265,7 @@ def recommend_disposition(
         if kd >= KD_USE_AS_IS:
             damage = [f"{n_delam} delamination(s)"] if n_delam else []
             damage += ["a visible dent"] if dent >= dent_threshold_mm else []
+            damage += ["a dent that may be visible"] if dent_may_be_visible else []
             band = f"knockdown {kd_txt} ≥ {uai}, but with {' and '.join(damage)}"
         else:
             band = f"{substantiate} ≤ knockdown {kd_txt} < {uai}"
@@ -332,6 +356,7 @@ def build_ncr(
             "knockdown": result_dict["knockdown"],
             "projected_damage_area_mm2": result_dict["dpa_mm2"],
             "dent_depth_mm": result_dict["damage"]["dent_depth_mm"],
+            "dent_basis": result_dict.get("dent_basis"),
             "fiber_break_radius_mm": result_dict["damage"]["fiber_break_radius_mm"],
             "n_delaminations": len(result_dict["damage"]["delaminations"]),
             "pristine_transverse_stress_MPa": result_dict.get("pristine_transverse_stress_MPa"),
@@ -437,7 +462,13 @@ def build_ncr(
         lines.append(
             f"- **Projected damage area:** {analysis['projected_damage_area_mm2']:.0f} mm²"
         )
-        lines.append(f"- **Dent depth:** {dent_txt} mm")
+        if analysis.get("dent_basis") == "lower_bound":
+            lines.append(
+                f"- **Dent depth:** at least {dent_txt} mm (a lower bound: the damage "
+                "may be visible)"
+            )
+        else:
+            lines.append(f"- **Dent depth:** {dent_txt} mm")
         fiber_break_txt = _fiber_break_text(analysis["fiber_break_radius_mm"])
         lines.append(f"- **Fiber-break radius:** {fiber_break_txt} mm")
         lines.append(f"- **Delaminations modelled:** {analysis['n_delaminations']}")
