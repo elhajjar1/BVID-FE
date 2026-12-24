@@ -120,6 +120,12 @@ class OrthotropicMaterial:
         diameter ``tai_dent_hole_mm * dent_depth_mm ** tai_dent_exponent``
         (mm), with the same bounds. Defaults 19.0 and 0.87, fitted to the
         nominal dents of the same coupons. 0 switches it off.
+    olsson_layer_thickness_mm : float
+        Layers of adjacent same-angle plies that are thicker than this on
+        average delaminate over a larger area, in proportion: the damage area
+        of an impact is multiplied by
+        :attr:`bvidfe.core.laminate.Laminate.thick_layer_factor`. Default
+        0.25 (issue #233, from tests of five sources); 0 turns it off.
     olsson_onset_share : float
         Share of the onset energy that counts towards the damage area once
         the impact is past it (``>= 0``), see ``olsson_alpha``. At the
@@ -299,6 +305,17 @@ class OrthotropicMaterial:
     # impact leaves less stiffness in the zone. See
     # fe_mesh.DAMAGE_ZONE_INPLANE_FACTOR for the fit.
     fe3d_zone_severity_exponent: float = 0.4
+    # Mean thickness (mm) of the layers of same-angle plies above which the
+    # damage area grows in proportion to it (issue #233,
+    # Laminate.thick_layer_factor). Areas over those of thinner layers in the
+    # same laboratory at the same energy: 0.55 at 0.27 mm (Yamada et al.), 1.1
+    # at 0.25 (Sun & Hallett), 3.3 at 0.26 (Sasikumar et al., thin panels of
+    # single plies), 1.6 at 0.36 and 2.7 at 0.73 (Gonzalez et al.), 3.1 dry and
+    # 1.6 wet at 0.55 (Liv et al.). Typical error over the five a factor 1.65,
+    # 2.1 without the rule. The best limit is 0.24, 0.22 to 0.27 with one of
+    # them left out. Above 0.27 mm the tests are all of one laboratory
+    # (Girona). See validation/README.md (Layers of same-angle plies).
+    olsson_layer_thickness_mm: float = 0.25
 
     def __post_init__(self) -> None:
         # Every numeric field goes through bvidfe._validation so that NaN,
@@ -343,6 +360,7 @@ class OrthotropicMaterial:
             "dent_fibre_coeff_mm",
             "olsson_onset_share",
             "fe3d_zone_severity_exponent",
+            "olsson_layer_thickness_mm",
         ):
             require_non_negative(getattr(self, k), f"{cls}.{k}")
         for k in ("dent_gamma", "soutis_m", "wn_d0_mm", "tai_dent_exponent"):

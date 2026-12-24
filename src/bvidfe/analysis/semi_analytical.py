@@ -79,6 +79,7 @@ from bvidfe.failure.soutis_openhole import (
     fibre_damage_tai,
     lekhnitskii_kt_infinity,
     soutis_cai,
+    soutis_damage_area_mm2,
 )
 
 
@@ -2037,6 +2038,7 @@ def semi_analytical_cai(
     boundary: BoundaryKind = "simply_supported",
     *,
     transverse_stress_ratio: float = 0.0,
+    law_area_mm2: Optional[float] = None,
 ) -> SemiAnalyticalResult:
     """Semi-analytical compression-after-impact residual strength (MPa).
 
@@ -2083,6 +2085,12 @@ def semi_analytical_cai(
         ``sigma_pristine_MPa``, which is then the pristine strength along
         the ray), so the result stays at or below the empirical tier's.
         ``0.0``: the uniaxial code unchanged.
+    law_area_mm2 : float, optional
+        Keyword only; matters for thick layers of same-angle plies alone.
+        The area of the impact that ``damage`` is predicted from, without
+        their factor, for the Soutis bound
+        (:func:`~bvidfe.failure.soutis_openhole.soutis_damage_area_mm2`);
+        ``None`` for a measured damage state.
 
     Returns
     -------
@@ -2109,7 +2117,7 @@ def semi_analytical_cai(
         )
 
     # Soutis bound
-    dpa = damage.projected_damage_area_mm2
+    dpa = soutis_damage_area_mm2(lam, damage, law_area_mm2)
     sigma_soutis = soutis_cai(lam.material, dpa, A_ref_mm2, sigma_pristine_MPa)
 
     # Delamination growth bound (damage.delaminations is non-empty here)
