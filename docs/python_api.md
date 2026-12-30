@@ -66,7 +66,8 @@ Internally `BvidAnalysis.run()` dispatches `impact_to_damage()` (Olsson
 threshold + energy-balance damage area + peanut-template distribution +
 dent model) to build a `DamageState`, then runs the selected tier's
 residual-strength engine. The predicted damage area is capped at 80% of
-the panel area, with a `DPACapClipWarning`, and the delaminations are kept
+the panel area, with a `DPACapClipWarning` (the area and the strength then
+no longer change with the energy), and the delaminations are kept
 inside the impacted panel. On this panel no damage is predicted below
 the onset energy (0.84 J, `result.onset_energy_J`, good to about a factor
 of 2); past it the area is about 97 mm² per joule of impact energy, so it

@@ -294,6 +294,21 @@ also bounds the delamination footprint (step 5).
     6.1 mm coupons at the same 8.9 J/mm. Thickness now enters only through
     `E_onset`.
 
+    The support enters only through `E_onset` too, and with `s` = 1 not at
+    all past it. Measured areas are smaller on supports more flexible than
+    the ASTM D7136 window the law is fitted on: less than half on a window
+    twice the size (Sun & Hallett's ply-blocked IM7/8552 at 12 J, where the
+    law gives 2.2 and 2.0 times the measured area). From a
+    `mapping.support_onset_ratio` of 1.5 (the onset energy on the support
+    over that on the window; 1.2 to 1.5 for a 150 × 100 mm coupon on its own
+    edges, 2.3 for that window) a run notes "Flexible support": the area is
+    probably too large, which errs on the safe side for the strength. Near
+    perforation, where the predicted dent is cut to half the thickness, the
+    law is less certain (0.7 to 2.0 times the measured area at 19 impacts)
+    and the dent's note says so. Two corrections for the support and one
+    for perforation were tried and not adopted (issue #233;
+    `validation/README.md`, *Flexible supports and perforation*).
+
     `m` is the impactor mass (kg), `D` its diameter (mm; the diameter
     factor is 1 for a cone, whose contact is set by its angle) and
     `f_shape` = 1.0 (hemispherical), 0.2 (flat) or 1.9 (conical). `f_shape`
@@ -312,7 +327,9 @@ also bounds the delamination footprint (step 5).
     0.2. The per-impactor median predicted / measured area is then
     0.94–1.07×. At the ASTM D7136 reference
     (5.5 kg, 16 mm, hemispherical) the three correction factors are 1. DPA
-    is capped at 80% of the panel area (`DPACapClipWarning`). On a
+    is capped at 80% of the panel area (`DPACapClipWarning`): the area is
+    then set by the size of the impacted panel, and it and the strength no
+    longer change with the energy or the toughness. On a
     150 × 100 mm IM7/8552 panel the area is about 97 mm² per joule of
     impact energy whatever the laminate, once past its onset: 484 mm² at
     5 J, 968 mm² at 10 J and 2,905 mm² at 30 J. The footprint confinement of step 5 then caps it below
@@ -2005,6 +2022,30 @@ rows equal the runs one by one with four solves for five ratios.
 
 ## Limitations
 
+- **Static strength only.** BVID-FE predicts the strength under one
+  monotonic loading after the impact. It has no fatigue model: it gives no
+  life, no growth of the damage under cyclic loading and no strength after
+  cycling, and its static strengths are not allowables for cyclic loading.
+- **The presets are aerospace prepregs.** A laminate of another process or
+  matrix (hand lay-up, infusion, a toughened or nano-modified resin) needs
+  its own card: its ply stiffnesses and strengths, `G_Ic` and `G_IIc`,
+  and a measured undamaged strength to check the card against. A tougher
+  matrix enters the model through `G_IIc` (a smaller damage area and a
+  later onset) and the growth toughness, and through nothing else. Where
+  it also raises the compression strength of the laminate, that has to be
+  in the card: in one study of nano-modified matrices the CAI strength
+  rose by 18% with 12% less damage area, where the area alone gives 1 to
+  3% here (`validation/README.md`, *Looked at and not used*).
+- **Impacts past `E / h^1.5` = 4.8 J/mm^1.5 are outside the compression
+  coupons the strength is checked against** (406 of 407 are within it;
+  the one at 7.8 is predicted 24% too weak). The closed-form compression
+  strength follows from the delaminations alone, without the fibre
+  failure and perforation of such impacts, and a run notes "Severe
+  impact"; fe3d holds its damage-zone factor at that severity and says so.
+- **A measured damage state should come from an ultrasonic C-scan**: the
+  strength constants are fitted with ultrasonic projected areas, and an
+  area from single-sided thermography can be smaller
+  (`docs/cscan_schema.md`, *Which inspection method*).
 - `soutis_k_s` is calibrated on measured CAI data of the 8552 matrix (see
   `validation/README.md`): 5.5 for AS4/8552, on NCAMP's and González et al.'s
   coupons at measured damage areas, and the default 4.8, which rests on Lovejoy

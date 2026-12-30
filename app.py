@@ -1272,7 +1272,12 @@ with st.sidebar:
         uploaded = st.file_uploader(
             "C-scan JSON",
             type=["json"],
-            help="JSON conforming to docs/cscan_schema.md.",
+            help=(
+                "JSON conforming to docs/cscan_schema.md. Give the delaminations as an "
+                "ultrasonic C-scan shows them: the strength constants are fitted with "
+                "ultrasonic projected areas, and an area from single-sided thermography "
+                "can be smaller."
+            ),
         )
         override_dent = st.checkbox(
             "Override file value: dent depth",

@@ -989,6 +989,7 @@ def _solve_failure_strain_analytic_scalar_ref(
                 idx_ref = tsai_wu_index(material, sigma_ref)
             if idx_ref <= 0:
                 continue
+            c_crit: float
             if criterion == "larc05":
                 c_crit = 1.0 / np.sqrt(idx_ref)
             elif criterion == "puck":

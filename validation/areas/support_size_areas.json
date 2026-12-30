@@ -1,0 +1,454 @@
+{
+  "name": "support_size_areas",
+  "kind": "measured",
+  "description": "Projected damage areas on supports more flexible than the ASTM D7136 window (125 x 75 mm), where the damage-area law over-predicts (issue #233). They check the law and the 'Flexible support' note of a run (mapping.FLEXIBLE_SUPPORT_ONSET_RATIO); tests/impact/test_support_size_areas.py repeats the comparison. Nothing is fitted to them. Not validation datasets.",
+  "sources": [
+    {
+      "source": "sun_hallett_large_plate",
+      "reference": "X.C. Sun, S.R. Hallett, 'Barely visible impact damage in scaled composite laminates: Experiments and numerical simulations', Int J Impact Eng 109 (2017) 178-195, doi:10.1016/j.ijimpeng.2017.06.008, accepted manuscript (University of Bristol), section 4.2 and Fig. 10",
+      "obtained": "FIGURE, measured on the published C-scan images: each scan of Fig. 10 is an embedded picture with its own millimetre axes (a 31 x 31 mm frame). The damage was separated from the dark-blue undamaged background by hue, the largest connected region filled, and its pixels counted at the scale of the frame. area_mm2 counts the pale rim at the edge of the damage, area_without_rim_mm2 leaves it out. Energies, locations, window and laminate are printed (Table 1, Fig. 2, caption of Fig. 10).",
+      "checks": "The scale of each frame's axes agrees with the picture's own 15 mm bar within 1%. The paper says the three impacts gave 'largely the same area' (section 4.2); the measured ones are within 10% of each other.",
+      "material": "IM7/8552",
+      "window_mm": [
+        250.0,
+        150.0
+      ],
+      "boundary": "simply_supported",
+      "impactor": {
+        "shape": "hemispherical",
+        "diameter_mm": 16.0,
+        "mass_kg": 6.35
+      },
+      "caveats": [
+        "The areas are this project's measurement of published pictures, not numbers printed by the authors; the two values per scan bracket the reading.",
+        "The width-offset impact is 15 mm from the edge of the window, and its damage reaches the top and bottom of the scan frame: its area is a lower bound.",
+        "One plate per location."
+      ],
+      "laminates": [
+        {
+          "laminate": "Ls",
+          "layup_deg": [
+            45,
+            45,
+            0,
+            0,
+            90,
+            90,
+            -45,
+            -45,
+            45,
+            45,
+            0,
+            0,
+            90,
+            90,
+            -45,
+            -45,
+            -45,
+            -45,
+            90,
+            90,
+            0,
+            0,
+            45,
+            45,
+            -45,
+            -45,
+            90,
+            90,
+            0,
+            0,
+            45,
+            45
+          ],
+          "thickness_mm": 4.0,
+          "standard_window": {
+            "dataset": "sun_hallett_im7_8552_cai",
+            "layup_label": "Ps QI, plies blocked x2",
+            "energy_J": 12.0,
+            "area_mm2": 1350.0
+          },
+          "impacts": [
+            {
+              "location": "centre",
+              "location_xy_mm": null,
+              "energy_J": 12.0,
+              "area_mm2": 520,
+              "area_without_rim_mm2": 468
+            },
+            {
+              "location": "offset 90 mm along the length",
+              "location_xy_mm": [
+                215.0,
+                75.0
+              ],
+              "energy_J": 12.0,
+              "area_mm2": 569,
+              "area_without_rim_mm2": 549
+            },
+            {
+              "location": "offset 60 mm along the width",
+              "location_xy_mm": [
+                125.0,
+                15.0
+              ],
+              "energy_J": 5.0,
+              "area_mm2": 542,
+              "area_without_rim_mm2": 526,
+              "lower_bound": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "source": "ambur_kemmerly",
+      "reference": "D.R. Ambur, H.L. Kemmerly, 'Influence of impactor mass on the damage characteristics and failure strength of laminated composite plates', AIAA Paper 98-1784 (NASA/TM-1998-208123, https://ntrs.nasa.gov/citations/19990007785)",
+      "obtained": "FIGURE, read by eye: the markers of Fig. 5 (C-scan damage area, in^2, against impact energy, ft-lb) and Fig. 6 (compression failure load, kip) on the page scanned at 300 dpi, with the axes calibrated on their tick marks. Layup, impactor, weights, nominal energies (Table 2) and support are printed. area_mm2_by_energy_J is read_area_in2_by_energy_ftlb converted.",
+      "checks": "Each reading was drawn back on the scanned figure over a grid at the calibrated scale and lies on its marker. Reading uncertainty about 0.05 in^2 (30 mm^2) and 0.3 kip, more where markers overlap (12.5 and 15 ft-lb).",
+      "material": "AS4/3502",
+      "window_mm": [
+        228.6,
+        127.0
+      ],
+      "boundary": "simply_supported",
+      "impactor": {
+        "shape": "hemispherical",
+        "diameter_mm": 12.7
+      },
+      "not_stated": [
+        "The ply thickness and the plate thickness. Where the model is run, 0.127 mm (0.005 in) per ply is assumed.",
+        "The plate's width and length (only the unsupported 9 x 5 in), so the failure loads cannot be turned into stresses.",
+        "The undamaged failure load."
+      ],
+      "caveats": [
+        "BVID-FE has no AS4/3502 card: the comparison uses AS4/3501-6 as a stand-in.",
+        "The 2.5 lb plate at 10 ft-lb is hidden behind the 5 lb marker in Fig. 5, and the 2.5 lb plates at 15 and 20 ft-lb cannot be told apart in Fig. 6: they are left out.",
+        "Markers are plotted within 0.3 ft-lb of the nominal energies of Table 2, which are used.",
+        "The failure loads are recorded as read and are not used: the two plates with no C-scan damage (2.5 lb at 7.5 ft-lb, 20 lb at 10 ft-lb) failed at 40.7 and 38.7 kip, the load of plates with 1.3 to 1.8 in^2 of damage (35 to 39 kip), and the section is not stated.",
+        "The authors call the C-scan areas 'qualitative indications of damage'."
+      ],
+      "laminates": [
+        {
+          "laminate": "48-ply quasi-isotropic",
+          "layup_deg": [
+            45,
+            0,
+            -45,
+            90,
+            45,
+            0,
+            -45,
+            90,
+            45,
+            0,
+            -45,
+            90,
+            45,
+            0,
+            -45,
+            90,
+            45,
+            0,
+            -45,
+            90,
+            45,
+            0,
+            -45,
+            90,
+            90,
+            -45,
+            0,
+            45,
+            90,
+            -45,
+            0,
+            45,
+            90,
+            -45,
+            0,
+            45,
+            90,
+            -45,
+            0,
+            45,
+            90,
+            -45,
+            0,
+            45,
+            90,
+            -45,
+            0,
+            45
+          ],
+          "series": [
+            {
+              "impactor_weight_lb": 2.5,
+              "mass_kg": 1.134,
+              "read_area_in2_by_energy_ftlb": [
+                [
+                  7.5,
+                  0.0
+                ],
+                [
+                  12.5,
+                  1.57
+                ],
+                [
+                  15,
+                  1.84
+                ],
+                [
+                  20,
+                  1.97
+                ]
+              ],
+              "area_mm2_by_energy_J": [
+                [
+                  10.17,
+                  0
+                ],
+                [
+                  16.95,
+                  1013
+                ],
+                [
+                  20.34,
+                  1187
+                ],
+                [
+                  27.12,
+                  1271
+                ]
+              ],
+              "failure_load_kip_by_energy_ftlb": [
+                [
+                  7.5,
+                  40.7
+                ],
+                [
+                  10,
+                  38.9
+                ],
+                [
+                  12.5,
+                  35.0
+                ]
+              ]
+            },
+            {
+              "impactor_weight_lb": 5.0,
+              "mass_kg": 2.268,
+              "read_area_in2_by_energy_ftlb": [
+                [
+                  10,
+                  1.33
+                ],
+                [
+                  12.5,
+                  1.68
+                ],
+                [
+                  15,
+                  2.02
+                ],
+                [
+                  20,
+                  3.65
+                ],
+                [
+                  25,
+                  3.0
+                ]
+              ],
+              "area_mm2_by_energy_J": [
+                [
+                  13.56,
+                  858
+                ],
+                [
+                  16.95,
+                  1084
+                ],
+                [
+                  20.34,
+                  1303
+                ],
+                [
+                  27.12,
+                  2355
+                ],
+                [
+                  33.9,
+                  1935
+                ]
+              ],
+              "failure_load_kip_by_energy_ftlb": [
+                [
+                  10,
+                  36.5
+                ],
+                [
+                  12.5,
+                  37.4
+                ],
+                [
+                  15,
+                  34.6
+                ],
+                [
+                  20,
+                  32.3
+                ],
+                [
+                  25,
+                  29.7
+                ]
+              ]
+            },
+            {
+              "impactor_weight_lb": 10.0,
+              "mass_kg": 4.536,
+              "read_area_in2_by_energy_ftlb": [
+                [
+                  10,
+                  1.82
+                ],
+                [
+                  12.5,
+                  1.8
+                ],
+                [
+                  15,
+                  1.85
+                ],
+                [
+                  20,
+                  3.1
+                ],
+                [
+                  25,
+                  2.91
+                ]
+              ],
+              "area_mm2_by_energy_J": [
+                [
+                  13.56,
+                  1174
+                ],
+                [
+                  16.95,
+                  1161
+                ],
+                [
+                  20.34,
+                  1194
+                ],
+                [
+                  27.12,
+                  2000
+                ],
+                [
+                  33.9,
+                  1877
+                ]
+              ],
+              "failure_load_kip_by_energy_ftlb": [
+                [
+                  10,
+                  35.6
+                ],
+                [
+                  12.5,
+                  36.4
+                ],
+                [
+                  15,
+                  34.3
+                ],
+                [
+                  20,
+                  30.0
+                ],
+                [
+                  25,
+                  27.1
+                ]
+              ]
+            },
+            {
+              "impactor_weight_lb": 20.0,
+              "mass_kg": 9.072,
+              "read_area_in2_by_energy_ftlb": [
+                [
+                  10,
+                  0.0
+                ],
+                [
+                  12.5,
+                  1.55
+                ],
+                [
+                  15,
+                  1.8
+                ],
+                [
+                  20,
+                  3.46
+                ],
+                [
+                  25,
+                  4.29
+                ]
+              ],
+              "area_mm2_by_energy_J": [
+                [
+                  13.56,
+                  0
+                ],
+                [
+                  16.95,
+                  1000
+                ],
+                [
+                  20.34,
+                  1161
+                ],
+                [
+                  27.12,
+                  2232
+                ],
+                [
+                  33.9,
+                  2768
+                ]
+              ],
+              "failure_load_kip_by_energy_ftlb": [
+                [
+                  10,
+                  38.7
+                ],
+                [
+                  12.5,
+                  38.1
+                ],
+                [
+                  15,
+                  34.9
+                ],
+                [
+                  20,
+                  34.5
+                ],
+                [
+                  25,
+                  32.6
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

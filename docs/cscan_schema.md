@@ -42,6 +42,19 @@ Each delamination object (all five fields required):
 - `minor_mm` (number, > 0): semi-minor axis length in millimeters. Nothing requires `minor_mm <= major_mm`; the names only label the axis that `orientation_deg` rotates.
 - `orientation_deg` (number): angle in degrees from the panel +x axis to the `major_mm` axis, positive from +x towards +y. This is the same sense as the ply angles in `layup_deg` (a fibre at +45° and an ellipse at +45° are parallel). Any real value is accepted; 0° and 180° describe the same ellipse.
 
+### Which inspection method
+
+Give the delaminations as an ultrasonic C-scan shows them. The strength
+constants (`soutis_k_s`, the fe3d damage-zone factor) are fitted with
+projected delamination areas from ultrasonic C-scans, the envelope of the
+delaminations at every depth. An area from another method is not the same
+measure. Single-sided infrared thermography shows the damage near the face
+it views: in Meola et al.'s comparison (ECNDT 2014) lock-in thermography
+from the back face of a 2.4 mm laminate found 13.9 × 11 mm where
+phased-array ultrasound found 11 × 12.3 mm, and nothing from the struck
+face. An area read that way can be smaller than the projected one, which
+puts the predicted strength on the high side.
+
 ### Which face is which
 
 The file has no field for the impacted face; the convention comes from

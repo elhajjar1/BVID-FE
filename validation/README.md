@@ -1254,19 +1254,12 @@ note, and an NCR does not clear a panel reported undamaged there.
 **Solved since:** AS4/8552, whose areas were over-predicted by 1.4 to 1.5,
 [has its own constants](#as48552-its-own-area-and-strength-constants).
 
-**Not solved** (issue #233):
+**Not solved**, and noted on a run instead (issue #233):
 
-- **Wide supports.** Nettles & Douglas's IM7/8552 plates on a 305 mm
-  opening are over-predicted by 4 to 8 times (median 4.4; 4.3 before): a
-  flexible plate keeps the energy in bending. Taking the plate's bending
-  energy out of the law does not fix it: over seven sources on standard
-  coupons the typical error of one constant rises from a factor 1.6 to 1.9
-  (rms log error 0.46 to 0.63), and on the wide plates themselves it rises
-  too. The measured areas grow as about `E^0.8 h^0.6` within a source, but a
-  law of that form does not predict a source left out any better than `E`.
-  The error is on the safe side.
-- **Perforation.** Falcó et al.'s areas stop growing once the impactor goes
-  through; the model's do not.
+- **Supports more flexible than the window** and **perforation:** the law
+  over-predicts the area on the first and is less certain near the
+  second. Three corrections were tried and none adopted, see
+  [Flexible supports and perforation](#flexible-supports-and-perforation).
 - **The stacking sequence** is not in the law, but for
   [thick layers of same-angle plies](#layers-of-same-angle-plies).
 
@@ -1388,6 +1381,81 @@ coupons with Falcó et al.'s area for the same layup (2,011 mm² at 30 J) ask fo
   AS4/8552 check this.
 - **The other materials keep 4.8.** Their measured areas ask for 4.9 (Lovejoy
   & Scotti) and 5.2 (Poe et al., Portanova), and 4.3 (Sun & Hallett).
+
+### Flexible supports and perforation
+
+Past the onset the area law gives the same area on any support (with `s`
+= 1, [above](#damage-area-at-the-onset)). Tests say that a support more
+flexible than the ASTM D7136 window leaves less damage at the same energy:
+
+| Source | Support | Laminate | Predicted / measured area |
+|---|---|---|---|
+| Sun & Hallett (2017), `areas/support_size_areas.json` | 250 × 150 mm window, twice the standard one | ply-blocked IM7/8552, 4 mm | 2.2 at the centre and 2.0 offset along the length, both at 12 J: 520 and 569 mm² measured on the published C-scans, against the 1,350 mm² printed for the same laminate at 12 J on the standard window (0.85 there). 0.9 at 5 J beside the window's edge, where the plate is as stiff as on the standard window |
+| Ambur & Kemmerly (1998), same file | 9 × 5 in opening, simply supported | 48-ply quasi-isotropic AS4/3502, run with the AS4/3501-6 card and an assumed 0.127 mm ply | 1.2 over 17 plates at 14 to 34 J (0.86 to 1.85) |
+| Nettles & Douglas (NASA/TP-2000-210481), not in the repo | 305 mm square openings | IM7/8552, 2 and 6 mm | 4.1 to 6.8 by group. X-ray areas; their 51 and 102 mm openings are at 1.6 to 3.3 already |
+| Demuts et al., `datasets/demuts_as4_3501_6_cai.json` | 127 × 127 mm | AS4/3501-6, 6 to 13 mm, 124 to 136 J | 0.68: under-predicted |
+
+Two more studies say the same in kind. Jackson & Poe (NASA TM-104189,
+1992) found the delamination diameter of AS4/3501-6 plates set by the
+impact force alone, whatever the plate size, the support or the way of
+impacting, and conclude that at a given kinetic energy the damage
+decreases with increasing plate size. Minak & Ghelli (Composites Part B
+39 (2008) 962–972; the numbers are from chapter 3 of Ghelli's Bologna
+thesis) give 570 mm² for the largest delamination of a T300/epoxy plate
+clamped on a 76 mm opening and 428 mm² on a 200 mm one after the same
+1.5 m drop.
+
+`mapping.support_onset_ratio` measures the support in the model's own
+terms: the onset energy on the support over that of the same laminate and
+impactor on the window. It is 2.3 and 1.7 for Sun & Hallett's two
+over-predicted impacts and 0.84 for the one beside the edge, 2.2 for Ambur
+& Kemmerly's plates, 1.7 to 5.3 for Nettles & Douglas's 305 mm openings,
+1.3 to 1.6 for Demuts' three thicknesses, and 1.2 to 1.5 for a standard
+150 × 100 mm coupon resting on its own edges.
+
+**Tried, and not adopted:**
+
+1. *The same first delamination on every support.* The step at the onset
+   is taken as that on the window: `α (E − E_onset + E_onset,window) /
+   G_IIc`, with no new constant. Sun & Hallett's two impacts go from 2.2
+   and 2.0 to 1.2 and 1.5 and Ambur & Kemmerly's plates from 1.20 to 0.93.
+   Nettles & Douglas's 305 mm groups stay at 3.8 to 6.3, Demuts' at 0.66.
+2. *The force keeps rising past the onset.* The energy the more flexible
+   plate stores as the load rises past the threshold is taken out as well,
+   with the measured rise of the peak force (`F / P_c = (E / E_onset)^0.36`
+   on the window, from the peak forces of 74 impacts of two studies, rms
+   log error 0.15). Sun & Hallett's go to 1.1 and 1.3 and Nettles &
+   Douglas's 305 mm groups to 2.3 to 5.2, but Ambur & Kemmerly's fall to
+   0.68 and Demuts' to 0.58: the unsafe side.
+3. *No growth past perforation.* The area is held at the energy at which
+   the predicted dent reaches half the thickness. Falcó et al.'s seven
+   such coupons improve (typical error a factor of 1.4 → 1.2); with
+   Portanova's and Demuts', twelve in all, it gets worse (1.4 → 1.5):
+   Falcó's laminates 351 and 361 and Portanova's 48-ply one stop growing
+   there, the thinner ones do not.
+
+**Why not.** Rules 1 and 2 raise the predicted strength of a panel on a
+wide support, by 5 to 18% and 12 to 34% on four panels of 250 × 150 to
+500 × 300 mm struck at 12 to 30 J, and no strength measured after an
+impact on such a support is at hand to check that. Demuts' coupons are
+under-predicted in area and strength already (−33%). Ambur & Kemmerly's
+failure loads are in the data file but cannot be used: the paper gives
+neither the width nor the thickness of the plates, and the two plates
+with no C-scan damage failed at the load of plates with 850 to 1,200 mm²
+of it. The present error is on the safe side. Rule 1 is the lead to
+follow once a strength series on a wide support turns up.
+
+**What a run does.** From a `support_onset_ratio` of 1.5
+(`mapping.FLEXIBLE_SUPPORT_ONSET_RATIO`) a run that predicts damage notes
+"Flexible support": the area is probably too large, which errs on the safe
+side, and a measured C-scan gives a closer estimate. T800S/3900-2B, whose
+`s` is 0, gets no such note: its law takes the support's onset energy out.
+A dent cut to half the thickness was noted already as a probable
+perforation. The note now adds that the area is less certain there: over
+the 19 measured impacts in `validation/` whose predicted dent is on that
+bound the law gives 0.7 to 2.0 times the measured area (median 1.0).
+`tests/impact/test_support_size_areas.py` repeats the comparisons with the
+data in the repo.
 
 ### Dent depth
 
@@ -1786,6 +1854,38 @@ used as listed:
 - Caprino 1984 is paywalled and covers tension only.
 - Sánchez-Sáez et al. 2005 tested AS4/3501-6, not IM7/8552.
 - No "NASA/TM-2007" CAI round robin was found on NTRS.
+
+### Looked at and not used
+
+- **Jen & Wang, Polymers 18 (2026) 3220** (open access). T700SC fabric in a
+  solvent-based epoxy, hand lay-up, `[0/90/90/0]2S`, 4.5 mm; six matrices
+  (neat, and 0.5 wt% of carbon nanotubes and graphene platelets in five
+  ratios); one impact energy, 70 J; then CAI (n = 5) and compression
+  fatigue at 80% and 85% of each laminate's CAI strength. It is not a
+  dataset and nothing is fitted to it:
+  - It gives no ply properties, no fracture toughness and no undamaged
+    compression strength, and the material has no preset.
+  - 70 J on 4.5 mm is `E / h^1.5` = 7.3, with 92 to 94% of the energy
+    absorbed and back-face fibre breakage: visible damage, past every
+    range tested here.
+  - The specimen was clamped under a plate with a 60 mm circular opening,
+    on a base that is not described. The force record is about 1 kN/mm,
+    an order of magnitude softer than a 4.5 mm plate clamped on that
+    opening.
+  - The damage areas are from back-face thermography, and the outlines of
+    its Fig. 6, scaled by their own bars, enclose 0.9 to 2.1 times the
+    areas of its Table 3.
+  - Table 3 prints the rows of the 9:1 and 1:9 laminates under each
+    other's label (the text and Figs 7 and 11 give the 159.67 MPa row to
+    9:1), the abstract quotes the 10:0 laminate's gains for 9:1, and the
+    neat laminate's lives in Table 4 average 33,087 cycles, not the
+    printed 36,421.
+
+  Its direction holds: the nanotube-rich matrices gave 10 to 18% higher
+  CAI strength, with 10 to 12% less damage area. With those areas as input
+  the closed-form tiers give 1 to 3% (T700/2510 card as a stand-in): in
+  this model a tougher matrix raises the strength through the damage area
+  alone (see *Limitations* in `docs/physics_models.md`).
 
 Each case record requires: `material` (a preset name), `layup_deg`,
 `ply_thickness_mm`, `panel_Lx_mm`, `panel_Ly_mm`, `impactor_diameter_mm`
