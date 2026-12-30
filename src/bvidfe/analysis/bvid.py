@@ -57,12 +57,14 @@ from bvidfe.failure.soutis_openhole import (
 )
 from bvidfe.impact.dent_model import DENT_FIBRE_EXPONENT, DentEstimate
 from bvidfe.impact.mapping import (
+    FLEXIBLE_SUPPORT_ONSET_RATIO,
     ONSET_ENERGY_SCATTER,
     OnsetEstimate,
     impact_dent_estimate,
     impact_onset_estimate,
     impact_strength_area_mm2,
     impact_to_damage,
+    support_onset_ratio,
 )
 
 
@@ -158,6 +160,18 @@ _DENT_FIT_WINDOW_MM = 75.0
 _DENT_WIDE_WINDOW_MM = 1.5 * _DENT_FIT_WINDOW_MM
 
 
+#: What a dent on its ``h / 2`` bound says about the damage area as well
+#: (issue #233). The counts are those of the measured areas in
+#: ``validation/`` whose predicted dent is on the bound
+#: (``tests/impact/test_support_size_areas.py``).
+_DENT_CAP_NOTE = (
+    " It is cut to half the laminate thickness: the impact probably perforates the laminate. "
+    "The damage area is less certain there: at 19 measured impacts with a dent on this bound "
+    "the area law gave 0.7 to 2.0 times the measured area, and in some laminates the measured "
+    "area stopped growing with the energy."
+)
+
+
 def _dent_note(
     mat: OrthotropicMaterial,
     dent: DentEstimate,
@@ -168,11 +182,7 @@ def _dent_note(
     fibre-failure knee or on its ``h / 2`` cap (issue #237); ``None`` for a
     dent below the knee, which needs no caveat."""
     x, knee = dent.severity, mat.dent_knee_severity
-    cap = (
-        " It is cut to half the laminate thickness: the impact probably perforates the laminate."
-        if dent.capped
-        else ""
-    )
+    cap = _DENT_CAP_NOTE if dent.capped else ""
     if dent.basis == "fibre":
         note = (
             f"Dent: {dent.depth_mm:.2f} mm, with fibre failure under the impactor. "
@@ -229,6 +239,29 @@ def _onset_note(onset: OnsetEstimate, energy_J: float) -> str | None:
         note += f"Just past the onset the model gives {onset.area_mm2:.0f} mm^2 of damage. "
     return note + (
         "Inspect the panel, or analyse a higher energy, before relying on the undamaged strength."
+    )
+
+
+def _flexible_support_note(
+    mat: OrthotropicMaterial, onset: OnsetEstimate, onset_ratio: float
+) -> str | None:
+    """``AnalysisResults.notes`` entry for a damage area predicted on a
+    support much more flexible than the ASTM D7136 window the area law is
+    fitted on (issue #233): ``onset_ratio`` is
+    ``mapping.support_onset_ratio``. ``None`` below
+    ``FLEXIBLE_SUPPORT_ONSET_RATIO``, and for a material whose area grows
+    from zero at the onset (``olsson_onset_share = 0``): its law takes the
+    onset energy of the support out already."""
+    if onset_ratio < FLEXIBLE_SUPPORT_ONSET_RATIO or mat.olsson_onset_share <= 0:
+        return None
+    return (
+        f"Flexible support: damage starts at {onset.energy_J:.1f} J on this support, "
+        f"{onset_ratio:.1f} times the {onset.energy_J / onset_ratio:.1f} J of the ASTM D7136 "
+        "window (125 x 75 mm, simply supported) on which the damage-area law is fitted. Past "
+        "the onset the law gives nearly the same area on any support, while tests found "
+        "smaller areas on more flexible ones at the same energy (less than half on a window "
+        "twice the size, Sun & Hallett 2017). The area is probably too large here, which errs "
+        "on the safe side for the strength; a measured C-scan gives a closer estimate."
     )
 
 
@@ -727,6 +760,16 @@ class BvidAnalysis:
             onset_note = _onset_note(onset, self.config.impact.energy_J)
             if onset_note and lam.n_plies > 1 and mat.olsson_alpha > 0:
                 notes.append(onset_note)
+            if damage.delaminations:
+                support_note = _flexible_support_note(
+                    mat,
+                    onset,
+                    support_onset_ratio(
+                        self.config.impact, lam, self.config.impact_panel or self.config.panel
+                    ),
+                )
+                if support_note:
+                    notes.append(support_note)
         if dent is not None:
             impact_panel = self.config.impact_panel or self.config.panel
             assert self.config.impact is not None

@@ -294,6 +294,21 @@ also bounds the delamination footprint (step 5).
     6.1 mm coupons at the same 8.9 J/mm. Thickness now enters only through
     `E_onset`.
 
+    The support enters only through `E_onset` too, and with `s` = 1 not at
+    all past it. Measured areas are smaller on supports more flexible than
+    the ASTM D7136 window the law is fitted on: less than half on a window
+    twice the size (Sun & Hallett's ply-blocked IM7/8552 at 12 J, where the
+    law gives 2.2 and 2.0 times the measured area). From a
+    `mapping.support_onset_ratio` of 1.5 (the onset energy on the support
+    over that on the window; 1.2 to 1.5 for a 150 × 100 mm coupon on its own
+    edges, 2.3 for that window) a run notes "Flexible support": the area is
+    probably too large, which errs on the safe side for the strength. Near
+    perforation, where the predicted dent is cut to half the thickness, the
+    law is less certain (0.7 to 2.0 times the measured area at 19 impacts)
+    and the dent's note says so. Two corrections for the support and one
+    for perforation were tried and not adopted (issue #233;
+    `validation/README.md`, *Flexible supports and perforation*).
+
     `m` is the impactor mass (kg), `D` its diameter (mm; the diameter
     factor is 1 for a cone, whose contact is set by its angle) and
     `f_shape` = 1.0 (hemispherical), 0.2 (flat) or 1.9 (conical). `f_shape`

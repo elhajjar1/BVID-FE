@@ -6,6 +6,32 @@ All notable changes to BVID-FE are documented in this file.
 
 ### Added
 
+- A run that predicts damage on a support much more flexible than the ASTM
+  D7136 window now says so (issue #233). Past the onset the damage-area law
+  gives the same area on any support, and tests found smaller areas on
+  flexible ones: less than half on a 250 × 150 mm window (Sun & Hallett
+  2017). From a `mapping.support_onset_ratio` of 1.5 (new: the onset energy
+  on the support over that on the 125 × 75 mm window;
+  `mapping.FLEXIBLE_SUPPORT_ONSET_RATIO`) `AnalysisResults.notes` carries a
+  "Flexible support" entry: the area is probably too large, which errs on
+  the safe side for the strength, and a measured C-scan gives a closer
+  estimate. No prediction changes. A standard 150 × 100 mm coupon on its own
+  edges (1.2 to 1.5) and T800S/3900-2B, whose area law takes the onset
+  energy out, get no note.
+- The note of a dent cut to half the thickness (a probable perforation) now
+  adds that the damage area is less certain there: 0.7 to 2.0 times the
+  measured area over the 19 such impacts in `validation/`.
+- `validation/areas/support_size_areas.json`: the measured areas behind the
+  two notes that were not in the repo. Sun & Hallett's three impacts on
+  their 250 × 150 mm window, measured on the published C-scans (520 and
+  569 mm² at 12 J, against 1,350 mm² on the standard window), and Ambur &
+  Kemmerly's 19 plates of 48 plies on a 9 × 5 in opening (AIAA 98-1784),
+  read from their Fig. 5. Nothing is fitted to them.
+  `validation/README.md`, *Flexible supports and perforation*, records the
+  three corrections that were tried and why none is adopted: the two for
+  the support would raise predicted strengths by 5 to 34% on wide panels
+  with no strength measured there to check against, and the one for
+  perforation helps one source and hurts the others.
 - 1080p animations of the predicted damage (`bvidfe.viz.anim`, and the new
   `bvidfe-animate` command): MP4 (H.264, 1920 × 1080, 30 fps) by default,
   a PNG sequence, or a reduced-size GIF preview.

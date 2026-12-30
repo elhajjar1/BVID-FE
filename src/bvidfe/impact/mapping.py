@@ -239,6 +239,19 @@ class ImpactEvent:
 #: the square of the load: 0.44 to 2.0 times.
 ONSET_ENERGY_SCATTER = 2.0
 
+#: The support the damage-area law is fitted on: the ASTM D7136 window,
+#: ``(Lx_mm, Ly_mm)``, simply supported, struck at its centre.
+AREA_FIT_WINDOW_MM = (125.0, 75.0)
+
+#: ``support_onset_ratio`` from which a run notes that the predicted damage
+#: area is probably too large (issue #233). Past the onset the area law
+#: gives the same area on any support, and tests on more flexible supports
+#: found smaller ones: less than half on Sun & Hallett's 250 x 150 mm
+#: window (a ratio of 2.3 at its centre, 1.7 at the offset impact along its
+#: length). A standard 150 x 100 mm coupon resting on its own edges is at
+#: 1.2 to 1.5, below the limit.
+FLEXIBLE_SUPPORT_ONSET_RATIO = 1.5
+
 
 @dataclass(frozen=True)
 class OnsetEstimate:
@@ -306,6 +319,19 @@ def impact_onset_estimate(event: ImpactEvent, lam: Laminate, panel: PanelGeometr
         return OnsetEstimate(E_onset, 0.0)
     area = _dpa_target_mm2(event, lam, panel, E_onset, E_onset) * lam.thick_layer_factor
     return OnsetEstimate(E_onset, min(area, 0.8 * panel.Lx_mm * panel.Ly_mm))
+
+
+def support_onset_ratio(event: ImpactEvent, lam: Laminate, panel: PanelGeometry) -> float:
+    """Onset energy of ``event`` on ``panel`` over its onset energy at the
+    centre of the ASTM D7136 window (``AREA_FIT_WINDOW_MM``, simply
+    supported), for the same laminate and impactor: how much more of the
+    impact energy this support takes up in bending before damage starts
+    than the support the damage-area law is fitted on (issue #233). 1 on
+    that window, above 1 on a more flexible support, below on a stiffer one.
+    """
+    window = PanelGeometry(*AREA_FIT_WINDOW_MM, boundary="simply_supported")
+    here = onset_energy(lam, panel, event.impactor, location_xy_mm=_impact_point(event, panel))
+    return here / onset_energy(lam, window, event.impactor)
 
 
 def impact_strength_area_mm2(event: ImpactEvent, lam: Laminate, panel: PanelGeometry) -> float:
