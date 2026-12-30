@@ -1,0 +1,263 @@
+{
+  "name": "nettles_scharber_im7_resins",
+  "kind": "measured",
+  "description": "IM7 fibre in seven epoxy resins of different toughness, impacted at the same energy: measured G_I and G_II, damage width and CAI strength per resin. An outside check of how the model responds to matrix toughness (area as 1 / G_IIc, then the strength); tests/analysis/test_toughness_check.py repeats it. Nothing is fitted to it. Not a validation dataset: the resins have no preset.",
+  "reference": "A.T. Nettles, L.L. Scharber, 'The influence of GI and GII on the compression after impact strength of carbon fiber/epoxy laminates and sandwich structure', NASA/TP-2017-219635, Marshall Space Flight Center, July 2017 (https://ntrs.nasa.gov/citations/20170006997)",
+  "obtained": "PRINTED: Table 1 (ply thickness, fibre volume fraction), Table 2 (ENF G_II and DCB G_I), Table 3 (open-hole compression strength) and Table 4 (impact energy, damage width, CAI strength), each as mean and standard deviation; at least six specimens per resin and test.",
+  "checks": "All four tables were read on the rendered pages (16, 22, 23 and 24 of the PDF) as well as from the text layer; they agree.",
+  "fibre": "IM7",
+  "layup_deg": [
+    45,
+    0,
+    -45,
+    90,
+    45,
+    0,
+    -45,
+    90,
+    45,
+    0,
+    -45,
+    90,
+    45,
+    0,
+    -45,
+    90,
+    90,
+    -45,
+    0,
+    45,
+    90,
+    -45,
+    0,
+    45,
+    90,
+    -45,
+    0,
+    45,
+    90,
+    -45,
+    0,
+    45
+  ],
+  "impact": {
+    "support": "clamped over a circular opening",
+    "opening_diameter_mm": 63.5,
+    "impactor_diameter_mm": 12.7
+  },
+  "cai_test": "ASTM D7137",
+  "not_stated": [
+    "The resins' trade names: they are numbered in order of G_II, since some prepregs were out of shelf life or not cured to the manufacturer's cycle.",
+    "Ply elastic constants and strengths. The comparison uses the IM7/8552 card with each resin's G_Ic and G_IIc.",
+    "The impactor's mass and tip shape (5.5 kg and a hemisphere are assumed; 2 to 10 kg moves the predicted strength by 4%).",
+    "The CAI specimen's size (the 150 x 100 mm of ASTM D7137 is assumed).",
+    "Undamaged compression strengths."
+  ],
+  "caveats": [
+    "The damage is a width read on a flash thermography image (the report's Fig. 9), not an ultrasonic projected area. It is compared with the diameter of a circle of the predicted area.",
+    "The CAI strengths are normalised to a fibre volume fraction of 60% by the authors.",
+    "G_II is from end-notched flexure by the area method, on a crack grown from the insert."
+  ],
+  "resins": [
+    {
+      "resin": 1,
+      "ply_thickness_mm": 0.137,
+      "fibre_volume_pct": 56,
+      "G_II_J_m2": [
+        2275,
+        280
+      ],
+      "G_I_J_m2": [
+        420,
+        35
+      ],
+      "impact_energy_J": [
+        11.0,
+        0.5
+      ],
+      "damage_width_mm": [
+        14.2,
+        1.5
+      ],
+      "cai_strength_MPa": [
+        452,
+        30
+      ],
+      "ohc_strength_MPa": [
+        346,
+        9
+      ]
+    },
+    {
+      "resin": 2,
+      "ply_thickness_mm": 0.135,
+      "fibre_volume_pct": 58,
+      "G_II_J_m2": [
+        1995,
+        157
+      ],
+      "G_I_J_m2": [
+        507,
+        87
+      ],
+      "impact_energy_J": [
+        11.0,
+        0.3
+      ],
+      "damage_width_mm": [
+        21.1,
+        1.0
+      ],
+      "cai_strength_MPa": [
+        365,
+        26
+      ],
+      "ohc_strength_MPa": [
+        326,
+        5
+      ]
+    },
+    {
+      "resin": 3,
+      "ply_thickness_mm": 0.135,
+      "fibre_volume_pct": 58,
+      "G_II_J_m2": [
+        1487,
+        245
+      ],
+      "G_I_J_m2": [
+        455,
+        87
+      ],
+      "impact_energy_J": [
+        10.8,
+        0.3
+      ],
+      "damage_width_mm": [
+        25.1,
+        1.3
+      ],
+      "cai_strength_MPa": [
+        304,
+        6
+      ],
+      "ohc_strength_MPa": [
+        324,
+        9
+      ]
+    },
+    {
+      "resin": 4,
+      "ply_thickness_mm": 0.119,
+      "fibre_volume_pct": 61,
+      "G_II_J_m2": [
+        1452,
+        210
+      ],
+      "G_I_J_m2": [
+        665,
+        157
+      ],
+      "impact_energy_J": [
+        10.7,
+        0.1
+      ],
+      "damage_width_mm": [
+        25.4,
+        1.5
+      ],
+      "cai_strength_MPa": [
+        303,
+        14
+      ],
+      "ohc_strength_MPa": [
+        331,
+        8
+      ]
+    },
+    {
+      "resin": 5,
+      "ply_thickness_mm": 0.137,
+      "fibre_volume_pct": 57,
+      "G_II_J_m2": [
+        1120,
+        105
+      ],
+      "G_I_J_m2": [
+        350,
+        70
+      ],
+      "impact_energy_J": [
+        10.8,
+        0.1
+      ],
+      "damage_width_mm": [
+        29.7,
+        1.8
+      ],
+      "cai_strength_MPa": [
+        288,
+        22
+      ],
+      "ohc_strength_MPa": [
+        339,
+        11
+      ]
+    },
+    {
+      "resin": 6,
+      "ply_thickness_mm": 0.137,
+      "fibre_volume_pct": 57,
+      "G_II_J_m2": [
+        857,
+        157
+      ],
+      "G_I_J_m2": [
+        245,
+        35
+      ],
+      "impact_energy_J": [
+        10.6,
+        0.05
+      ],
+      "damage_width_mm": [
+        31.2,
+        1.0
+      ],
+      "cai_strength_MPa": [
+        279,
+        12
+      ],
+      "ohc_strength_MPa": null
+    },
+    {
+      "resin": 7,
+      "ply_thickness_mm": 0.142,
+      "fibre_volume_pct": 54,
+      "G_II_J_m2": [
+        840,
+        70
+      ],
+      "G_I_J_m2": [
+        402,
+        70
+      ],
+      "impact_energy_J": [
+        11.1,
+        0.1
+      ],
+      "damage_width_mm": [
+        32.8,
+        1.3
+      ],
+      "cai_strength_MPa": [
+        269,
+        6
+      ],
+      "ohc_strength_MPa": [
+        328,
+        14
+      ]
+    }
+  ]
+}
