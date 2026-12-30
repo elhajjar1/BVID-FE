@@ -1457,6 +1457,48 @@ bound the law gives 0.7 to 2.0 times the measured area (median 1.0).
 `tests/impact/test_support_size_areas.py` repeats the comparisons with the
 data in the repo.
 
+### Matrix toughness
+
+In the model a tougher matrix acts through `G_IIc`: the damage area goes as
+`1 / G_IIc`, the onset comes later, and the strength follows the area.
+Nettles & Scharber (NASA/TP-2017-219635) give an outside check of that:
+IM7 fibre in seven epoxy resins whose `G_II` runs from 840 to 2,275 J/m²
+(IM7/8552's card has 790), as 32-ply quasi-isotropic laminates struck at
+about 11 J on a clamped 63.5 mm opening, with the damage width and the CAI
+strength of each (`toughness/nettles_scharber_im7_resins.json`). The
+resins are anonymous, so the comparison takes the IM7/8552 card and
+changes only `G_Ic` and `G_IIc` to each resin's measured values. Nothing is
+fitted.
+
+| Resin | `G_II` (J/m²) | Damage width (mm) | Diameter of the predicted area / width | CAI measured (MPa) | From the impact | From the measured width |
+|---|---|---|---|---|---|---|
+| 1 | 2,275 | 14.2 | 1.56 | 452 | 339 (−25%) | 403 (−11%) |
+| 2 | 1,995 | 21.1 | 1.12 | 365 | 330 (−10%) | 347 (−5%) |
+| 3 | 1,487 | 25.1 | 1.08 | 304 | 309 (+2%) | 321 (+6%) |
+| 4 | 1,452 | 25.4 | 1.08 | 303 | 308 (+2%) | 319 (+5%) |
+| 5 | 1,120 | 29.7 | 1.06 | 288 | 288 (0%) | 296 (+3%) |
+| 6 | 857 | 31.2 | 1.14 | 279 | 269 (−4%) | 289 (+3%) |
+| 7 | 840 | 32.8 | 1.12 | 269 | 264 (−2%) | 281 (+4%) |
+
+- **Damage size.** For six of the seven resins the diameter of a circle of
+  the predicted area is 6 to 14% above the measured width. The measured
+  width falls as `G_II^−0.69`, the predicted diameter as `G_II^−0.49` (the
+  area as `1 / G_IIc`), so the model under-states the gain of the toughest
+  resin: 1.56 times at 2.9 times IM7/8552's toughness.
+- **Strength.** 6.2% mean absolute error from the impact (bias −5.2%), and
+  5.4% (+0.8%) with a circular delamination of the measured width as the
+  damage. Five resins are within 4% from the impact; the two toughest are
+  under-predicted, by 10 and 25%, which is the safe side. Measured strength
+  goes as `G_II^0.43`, predicted as `G_II^0.25`.
+- **What it does not show.** The damage is a width on a flash thermography
+  image, compared with the diameter of an area. The elastic constants and
+  strengths are IM7/8552's for every resin, the CAI strengths are
+  normalised to 60% fibre volume by the authors, and the impactor's mass
+  is not given (2 to 10 kg moves the predicted strength by 4%). One energy
+  and one laminate.
+
+`tests/analysis/test_toughness_check.py` repeats the table.
+
 ### Dent depth
 
 The validator prints, for each dataset that records `measured_dent_mm`,

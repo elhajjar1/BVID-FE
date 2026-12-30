@@ -2035,7 +2035,12 @@ rows equal the runs one by one with four solves for five ratios.
   it also raises the compression strength of the laminate, that has to be
   in the card: in one study of nano-modified matrices the CAI strength
   rose by 18% with 12% less damage area, where the area alone gives 1 to
-  3% here (`validation/README.md`, *Looked at and not used*).
+  3% here (`validation/README.md`, *Looked at and not used*). The response
+  to `G_IIc` itself is checked on NASA's seven resins on IM7 fibre, with
+  nothing fitted: the CAI strength is within 6.2% on average, and the two
+  toughest resins (2.5 and 2.9 times IM7/8552's `G_IIc`) are
+  under-predicted by 10 and 25% (`validation/README.md`, *Matrix
+  toughness*).
 - **Impacts past `E / h^1.5` = 4.8 J/mm^1.5 are outside the compression
   coupons the strength is checked against** (406 of 407 are within it;
   the one at 7.8 is predicted 24% too weak). The closed-form compression

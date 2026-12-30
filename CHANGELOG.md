@@ -6,6 +6,15 @@ All notable changes to BVID-FE are documented in this file.
 
 ### Added
 
+- An outside check of the model's response to matrix toughness
+  (`validation/toughness/nettles_scharber_im7_resins.json`,
+  `validation/README.md`, *Matrix toughness*): Nettles & Scharber's IM7
+  laminates in seven resins with measured `G_I` and `G_II` (NASA/TP-2017-219635),
+  run with the IM7/8552 card and each resin's toughness, nothing fitted.
+  The diameter of the predicted area is 6 to 14% above the measured damage
+  width for six resins and 56% above it for the toughest; the CAI strength
+  is within 6.2% on average (5.4% with the measured widths), with the two
+  toughest resins under-predicted by 10 and 25%. No prediction changes.
 - A run that predicts damage on a support much more flexible than the ASTM
   D7136 window now says so (issue #233). Past the onset the damage-area law
   gives the same area on any support, and tests found smaller areas on
