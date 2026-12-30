@@ -55,7 +55,7 @@ from bvidfe.failure.soutis_openhole import (
     tai_hole,
     transverse_damage_width_mm,
 )
-from bvidfe.impact.dent_model import DENT_FIBRE_EXPONENT, DentEstimate
+from bvidfe.impact.dent_model import DENT_FIBRE_EXPONENT, DentEstimate, impact_severity
 from bvidfe.impact.mapping import (
     FLEXIBLE_SUPPORT_ONSET_RATIO,
     ONSET_ENERGY_SCATTER,
@@ -262,6 +262,34 @@ def _flexible_support_note(
         "smaller areas on more flexible ones at the same energy (less than half on a window "
         "twice the size, Sun & Hallett 2017). The area is probably too large here, which errs "
         "on the safe side for the strength; a measured C-scan gives a closer estimate."
+    )
+
+
+#: Impact severity ``E / h^1.5`` (J/mm^1.5) at which the compression
+#: coupons in ``validation/datasets`` end: 406 of the 407 are at or below it
+#: (the last is Portanova's 48-ply laminate at 85 J, 4.83). The one far
+#: past it, Demuts et al.'s 6.3 mm laminate at 124 J (7.75), is predicted
+#: 24% too weak. ``tests/analysis/test_severe_impact_note.py`` recounts.
+CAI_TESTED_SEVERITY_MAX = 4.8
+
+
+def _severe_impact_note(lam: Laminate, impact_energy_J: float | None, tier: str) -> str | None:
+    """``AnalysisResults.notes`` entry for a closed-form compression strength
+    after an impact more severe than those it is checked against; ``None``
+    up to ``CAI_TESTED_SEVERITY_MAX`` (to one decimal) and for a damage
+    state given without its impact energy. fe3d says the same of its
+    damage-zone factor (``_fe3d_zone_note``)."""
+    if impact_energy_J is None:
+        return None
+    severity = impact_severity(impact_energy_J, lam.thickness_mm)
+    if severity < CAI_TESTED_SEVERITY_MAX + 0.05:
+        return None
+    return (
+        f"Severe impact: E / h^1.5 = {severity:.2f} J/mm^1.5 is past "
+        f"{CAI_TESTED_SEVERITY_MAX:g}, where the compression coupons this strength is "
+        "checked against end (406 of 407; the one well past it, at 7.8, was predicted 24% "
+        f"too weak). The {tier} compression strength follows from the delaminations alone: "
+        "the fibre failure and perforation of such an impact are not in it."
     )
 
 
@@ -746,6 +774,14 @@ class BvidAnalysis:
             notes.append(
                 _tai_note(lam, damage, self.config.panel.Ly_mm, beta, self._impact_energy_J())
             )
+        if (
+            self.config.loading == "compression"
+            and self.config.tier != "fe3d"
+            and damage.delaminations
+        ):
+            severe_note = _severe_impact_note(lam, self._impact_energy_J(), self.config.tier)
+            if severe_note:
+                notes.append(severe_note)
         first_note = None if first is None else _first_growth_note(first, float(sigma))
         if first_note:
             notes.append(first_note)

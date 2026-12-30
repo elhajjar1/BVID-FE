@@ -436,9 +436,11 @@ def impact_to_damage(event: ImpactEvent, lam: Laminate, panel: PanelGeometry) ->
     elif dpa_target > A_cap:
         warn(
             f"Olsson-predicted DPA ({dpa_target:.0f} mm^2) exceeds 80% of panel "
-            f"area ({A_cap:.0f} mm^2). Clipping to {A_cap:.0f} mm^2. The impact "
-            f"energy may exceed the panel's capacity to contain damage without "
-            f"edge effects; consider a larger panel or lower energy.",
+            f"area ({A_cap:.0f} mm^2). Clipping to {A_cap:.0f} mm^2. The damage "
+            f"area is then set by the size of the impacted panel, not by the impact: "
+            f"it and the strength no longer change with the energy or the toughness. "
+            f"If the real panel or support is larger, give that one; if it is not, "
+            f"the impact is beyond what the damage-area law can size.",
             DPACapClipWarning,
             stacklevel=2,
         )

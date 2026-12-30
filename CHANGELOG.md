@@ -21,6 +21,27 @@ All notable changes to BVID-FE are documented in this file.
 - The note of a dent cut to half the thickness (a probable perforation) now
   adds that the damage area is less certain there: 0.7 to 2.0 times the
   measured area over the 19 such impacts in `validation/`.
+- A closed-form compression result after an impact past `E / h^1.5` =
+  4.8 J/mm^1.5 carries a "Severe impact" note: 406 of the 407 compression
+  coupons in `validation/` are within that severity and the one past it is
+  predicted 24% too weak, and the strength follows from the delaminations
+  alone, without the fibre failure and perforation of such an impact.
+  Tension results and fe3d said so of their own ranges already.
+- `DPACapClipWarning` now says what the clip means: the damage area is set
+  by the size of the impacted panel, and it and the strength no longer
+  change with the energy or the toughness. It used to advise a larger
+  panel or a lower energy, which does not fit a support window.
+- Docs: which inspection method a measured damage state should come from
+  (`docs/cscan_schema.md`: the constants are fitted with ultrasonic
+  projected areas, and an area from single-sided thermography can be
+  smaller; the app's C-scan upload says so too), and two limitations
+  stated outright: static strength only, with no fatigue model, and
+  presets that describe aerospace prepregs.
+- `validation/README.md`, *Looked at and not used*: Jen & Wang (Polymers
+  2026) on nano-modified T700SC laminates, with the reasons it is not a
+  dataset (no ply properties or undamaged strength, a 70 J impact past
+  every tested range, a support that does not fit its force record,
+  thermography areas, and tables that disagree with its text).
 - `validation/areas/support_size_areas.json`: the measured areas behind the
   two notes that were not in the repo. Sun & Hallett's three impacts on
   their 250 × 150 mm window, measured on the published C-scans (520 and

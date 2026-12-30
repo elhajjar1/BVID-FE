@@ -327,7 +327,9 @@ also bounds the delamination footprint (step 5).
     0.2. The per-impactor median predicted / measured area is then
     0.94–1.07×. At the ASTM D7136 reference
     (5.5 kg, 16 mm, hemispherical) the three correction factors are 1. DPA
-    is capped at 80% of the panel area (`DPACapClipWarning`). On a
+    is capped at 80% of the panel area (`DPACapClipWarning`): the area is
+    then set by the size of the impacted panel, and it and the strength no
+    longer change with the energy or the toughness. On a
     150 × 100 mm IM7/8552 panel the area is about 97 mm² per joule of
     impact energy whatever the laminate, once past its onset: 484 mm² at
     5 J, 968 mm² at 10 J and 2,905 mm² at 30 J. The footprint confinement of step 5 then caps it below
@@ -2020,6 +2022,30 @@ rows equal the runs one by one with four solves for five ratios.
 
 ## Limitations
 
+- **Static strength only.** BVID-FE predicts the strength under one
+  monotonic loading after the impact. It has no fatigue model: it gives no
+  life, no growth of the damage under cyclic loading and no strength after
+  cycling, and its static strengths are not allowables for cyclic loading.
+- **The presets are aerospace prepregs.** A laminate of another process or
+  matrix (hand lay-up, infusion, a toughened or nano-modified resin) needs
+  its own card: its ply stiffnesses and strengths, `G_Ic` and `G_IIc`,
+  and a measured undamaged strength to check the card against. A tougher
+  matrix enters the model through `G_IIc` (a smaller damage area and a
+  later onset) and the growth toughness, and through nothing else. Where
+  it also raises the compression strength of the laminate, that has to be
+  in the card: in one study of nano-modified matrices the CAI strength
+  rose by 18% with 12% less damage area, where the area alone gives 1 to
+  3% here (`validation/README.md`, *Looked at and not used*).
+- **Impacts past `E / h^1.5` = 4.8 J/mm^1.5 are outside the compression
+  coupons the strength is checked against** (406 of 407 are within it;
+  the one at 7.8 is predicted 24% too weak). The closed-form compression
+  strength follows from the delaminations alone, without the fibre
+  failure and perforation of such impacts, and a run notes "Severe
+  impact"; fe3d holds its damage-zone factor at that severity and says so.
+- **A measured damage state should come from an ultrasonic C-scan**: the
+  strength constants are fitted with ultrasonic projected areas, and an
+  area from single-sided thermography can be smaller
+  (`docs/cscan_schema.md`, *Which inspection method*).
 - `soutis_k_s` is calibrated on measured CAI data of the 8552 matrix (see
   `validation/README.md`): 5.5 for AS4/8552, on NCAMP's and González et al.'s
   coupons at measured damage areas, and the default 4.8, which rests on Lovejoy

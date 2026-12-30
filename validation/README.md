@@ -1855,6 +1855,38 @@ used as listed:
 - Sánchez-Sáez et al. 2005 tested AS4/3501-6, not IM7/8552.
 - No "NASA/TM-2007" CAI round robin was found on NTRS.
 
+### Looked at and not used
+
+- **Jen & Wang, Polymers 18 (2026) 3220** (open access). T700SC fabric in a
+  solvent-based epoxy, hand lay-up, `[0/90/90/0]2S`, 4.5 mm; six matrices
+  (neat, and 0.5 wt% of carbon nanotubes and graphene platelets in five
+  ratios); one impact energy, 70 J; then CAI (n = 5) and compression
+  fatigue at 80% and 85% of each laminate's CAI strength. It is not a
+  dataset and nothing is fitted to it:
+  - It gives no ply properties, no fracture toughness and no undamaged
+    compression strength, and the material has no preset.
+  - 70 J on 4.5 mm is `E / h^1.5` = 7.3, with 92 to 94% of the energy
+    absorbed and back-face fibre breakage: visible damage, past every
+    range tested here.
+  - The specimen was clamped under a plate with a 60 mm circular opening,
+    on a base that is not described. The force record is about 1 kN/mm,
+    an order of magnitude softer than a 4.5 mm plate clamped on that
+    opening.
+  - The damage areas are from back-face thermography, and the outlines of
+    its Fig. 6, scaled by their own bars, enclose 0.9 to 2.1 times the
+    areas of its Table 3.
+  - Table 3 prints the rows of the 9:1 and 1:9 laminates under each
+    other's label (the text and Figs 7 and 11 give the 159.67 MPa row to
+    9:1), the abstract quotes the 10:0 laminate's gains for 9:1, and the
+    neat laminate's lives in Table 4 average 33,087 cycles, not the
+    printed 36,421.
+
+  Its direction holds: the nanotube-rich matrices gave 10 to 18% higher
+  CAI strength, with 10 to 12% less damage area. With those areas as input
+  the closed-form tiers give 1 to 3% (T700/2510 card as a stand-in): in
+  this model a tougher matrix raises the strength through the damage area
+  alone (see *Limitations* in `docs/physics_models.md`).
+
 Each case record requires: `material` (a preset name), `layup_deg`,
 `ply_thickness_mm`, `panel_Lx_mm`, `panel_Ly_mm`, `impactor_diameter_mm`
 and `impactor_mass_kg` (no defaults: a dataset whose source omits them
